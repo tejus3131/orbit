@@ -79,8 +79,14 @@ board but is never lost, and I can bring it back."
   never both get it. An expired claim counts as none, everywhere, without a
   clean-up job. The holder renews or releases with the token it was given;
   the row keeps only the token's hash. A person with `edit` access can
-  release any claim in the app. Resolving ends it. A claim is a sign, not a
-  lock: people and agents can still edit a claimed card.
+  release any claim in the app. Resolving ends it. People can always change a
+  claimed card. Agents are held to it (`0166`, ADR-0039): an edit, move,
+  resolve or status line is refused when its `claim_token` is no longer the
+  card's, or when it has none and another connection holds the card.
+- **Retries and stale edits by agents**: `client_op` makes a repeated
+  `create_card`, `add_comment` or `post_board_message` answer with the first
+  one. `expected` on `update_card` and `move_card` refuses a change to a field
+  someone else changed since the agent read it.
 
 ## Data
 

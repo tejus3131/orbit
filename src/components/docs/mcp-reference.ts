@@ -173,15 +173,15 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   },
   {
     name: 'create_card',
-    args: 'list_id, title, description?, priority?, tag_ids?, assignees?, links?',
+    args: 'list_id, title, description?, priority?, tag_ids?, assignees?, links?, client_op?',
     returns: 'card_id, number',
-    note: 'appended to the end of the list; priority: low | medium | high | urgent; assignees and people the description mentions are notified; links: [{ url, title? }], refused when another open card of the board has one of them',
+    note: 'appended to the end of the list; priority: low | medium | high | urgent; assignees and people the description mentions are notified; links: [{ url, title? }], refused when another open card of the board has one of them; client_op: a random UUID, the same one on a retry gives the card already made',
   },
   {
     name: 'update_card',
-    args: 'card_id, title?/description?/priority?/assignees?/tag_ids?',
+    args: 'card_id, title?/description?/priority?/assignees?/tag_ids?, expected?, claim_token?',
     returns: '—',
-    note: "priority: 'low' | 'medium' | 'high' | 'urgent' | '' (clear); assignees = full replacement set of team ids (a person_id or a group), newly added people get notified; tag_ids = full replacement set",
+    note: "priority: 'low' | 'medium' | 'high' | 'urgent' | '' (clear); assignees = full replacement set of team ids (a person_id or a group), newly added people get notified; tag_ids = full replacement set; expected: { title?, description?, priority? } as you read them, refused with ORB_CONFLICT if someone changed one since",
   },
   {
     name: 'list_tags',
@@ -204,13 +204,13 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   },
   {
     name: 'move_card',
-    args: 'card_id, list_id, position?',
+    args: 'card_id, list_id, position?, expected?, claim_token?',
     returns: '—',
-    note: 'position omitted = append at the end (atomic, concurrency-safe); explicit position is absolute (whole numbers)',
+    note: 'position omitted = append at the end (atomic, concurrency-safe); explicit position is absolute (whole numbers); expected: { list_id } where you saw it, refused with ORB_CONFLICT if someone moved it since',
   },
   {
     name: 'set_card_status',
-    args: 'card_id, line?, needs_you?',
+    args: 'card_id, line?, needs_you?, claim_token?',
     returns: 'status_line, needs_you',
     note: 'one line people read on the board, up to 140 characters, and a mark that you wait for a person; a comment, a move or a click by a person clears the mark; adds no comment',
   },
@@ -266,7 +266,7 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     name: 'claim_card',
     args: 'card_id, ttl_seconds, label?, claim_token?',
     returns: 'claim_token, expires_at, renewed',
-    note: 'says you are working on it: of several callers one gets it, the others hear who and until when; pass claim_token to renew; ends by itself after 30 to 86400 seconds, or when the card is resolved',
+    note: 'says you are working on it: of several callers one gets it, the others hear who and until when; pass claim_token to renew, and with every change to the card, which is refused once another run holds it; ends by itself after 30 to 86400 seconds, or when the card is resolved',
   },
   {
     name: 'claim_next_card',
@@ -295,7 +295,7 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   },
   {
     name: 'resolve_card',
-    args: 'card_id',
+    args: 'card_id, claim_token?',
     returns: 'resolved',
     note: 'cards are never deleted; a finished or unwanted one is resolved',
   },
@@ -305,7 +305,7 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     returns: 'resolved: false',
     note: 'reopens the card in its list',
   },
-  { name: 'add_comment', args: 'card_id, body', returns: 'comment_id' },
+  { name: 'add_comment', args: 'card_id, body, client_op?', returns: 'comment_id' },
   { name: 'edit_comment', args: 'comment_id, body', returns: '—', note: 'own comments only' },
   {
     name: 'delete_comment',
@@ -365,7 +365,7 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   },
   {
     name: 'post_board_message',
-    args: 'board_id, body',
+    args: 'board_id, body, client_op?',
     returns: 'message_id',
     note: 'posts to the board chat',
   },

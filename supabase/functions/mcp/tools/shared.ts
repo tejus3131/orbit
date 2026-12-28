@@ -36,6 +36,18 @@ export const LINK_URL_PARAM = {
   description: 'A web address, starting with https:// or http://.',
 };
 
+export const CLAIM_TOKEN_PARAM = {
+  type: 'string',
+  format: 'uuid',
+  description:
+    'If you claimed the card: the token you got. The change is refused once another run holds the card.',
+};
+export const CLIENT_OP_PARAM = {
+  type: 'string',
+  format: 'uuid',
+  description:
+    'A new random UUID for each thing you write. Send the same one when you retry after a timeout: you get the first result, not a second copy.',
+};
 export const ORDER_PARAM = {
   type: 'string',
   enum: ['oldest', 'newest'],

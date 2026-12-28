@@ -103,6 +103,11 @@ settings, and changing work that someone else is on.
   caller gets a card. Keep the `claim_token` it returns. Choose a few minutes
   and renew (`claim_card` again, with the token) while you work, so a run that
   dies frees its card by itself. `label` is what people see: your run's name.
+- **Pass `claim_token` with every change** to the card: `update_card`,
+  `move_card`, `resolve_card`, `set_card_status`. If another run took the card
+  meanwhile you get `ORB_CONFLICT`: stop, and leave the card to it. A card that
+  another connection holds refuses your change without a token too. Comments
+  always work.
 - `claim_next_card(list_id, ttl_seconds)` finds and claims in one step: the
   highest-priority free card. `claimed: false` means there is nothing to do.
 - Done, or giving up? `release_card` with the token. Resolving releases too.
@@ -231,6 +236,13 @@ with no position appends atomically, and the response carries where it landed.
   (same for `create_list`). You never need to compute a position. Pass
   `description`, `priority`, `tag_ids`, `assignees` and `links` to make it
   complete in one call; assignees and people you mention are notified.
+- **A call timed out?** Pass `client_op`, a new random UUID, to `create_card`,
+  `add_comment` and `post_board_message`, and repeat the call with the same
+  one. You get the first card or message, never a second.
+- **Changing what someone else may be changing?** Pass `expected` with the
+  value you read: `update_card(…, description, expected: { description })`,
+  `move_card(…, expected: { list_id })`. If it changed since, you get
+  `ORB_CONFLICT` and their version stays: read again and decide anew.
 - `move_card(card_id, list_id)` without a position appends at the end. With
   a position it is absolute (whole numbers: 1, 2, 3…).
 - Finished, or no longer wanted? `resolve_card`. Cards are never deleted;
@@ -343,6 +355,8 @@ unexpected (a malformed id, for example): read it and don't retry blindly.
   retrying the same call.
 - `ORB_VALIDATION` — the arguments: one is missing, misspelled or not an
   allowed value. The message names it and what the tool takes.
+- `ORB_CONFLICT` — someone was there first: another run holds the card, or it
+  changed since you read it. Read it again; don't repeat the same call.
 - `ORB_PRECONDITION` — a state to change first: a list or board that
   still holds cards, a resolved card. Do what the reason describes,
   then retry.

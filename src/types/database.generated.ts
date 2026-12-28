@@ -1052,6 +1052,9 @@ isOneToOne: false
 "answer_card_question":
 { Args: { "p_answer": string,"p_card_id": string,"p_question_id": string }; Returns: Json
                            },
+"assert_claim_held":
+{ Args: { "p_arg": Json,"p_op": string,"p_scope": (string)[],"p_ws_ops": Json }; Returns: undefined
+                           },
 "assert_links_free":
 { Args: { "p_board_id": string,"p_card_id"?: string,"p_links": Json }; Returns: undefined
                            },

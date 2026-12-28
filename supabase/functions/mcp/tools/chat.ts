@@ -1,7 +1,7 @@
 // Board chat messages — a contiguous run of the TOOLS registry
 // (../tools.ts).
 
-import { type ToolDef, ORDER_PARAM, PAGE_PARAMS, MENTION_SYNTAX, UNTRUSTED_NOTE } from './shared.ts';
+import { type ToolDef, CLIENT_OP_PARAM, ORDER_PARAM, PAGE_PARAMS, MENTION_SYNTAX, UNTRUSTED_NOTE } from './shared.ts';
 
 export const chatTools: ToolDef[] = [
   {
@@ -10,7 +10,11 @@ export const chatTools: ToolDef[] = [
     description: `Post a message to a board chat (max 4000 chars). ${MENTION_SYNTAX} Board chat needs edit access — on view-only boards this fails with a read-only error (card comments are still allowed).`,
     inputSchema: {
       type: 'object',
-      properties: { board_id: { type: 'string', format: 'uuid' }, body: { type: 'string', maxLength: 4000 } },
+      properties: {
+        board_id: { type: 'string', format: 'uuid' },
+        body: { type: 'string', maxLength: 4000 },
+        client_op: CLIENT_OP_PARAM,
+      },
       required: ['board_id', 'body'],
       additionalProperties: false,
     },

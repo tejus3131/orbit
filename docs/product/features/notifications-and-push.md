@@ -30,7 +30,8 @@ quiet, and each chat can be set to as loud or quiet as I like."
   So an agent's comment, mention or assignment reaches the person it
   works for, by the same rules and levels as a teammate's, and reads
   "Your agent …". **Settings → Notifications → Your agents** turns it off
-  (`status_settings.agent_notices`, on by default).
+  (`status_settings.agent_notices`, on by default). A card that waits for a
+  person is told either way (`0166`): an agent would wait for ever.
 - **A card that waits** (`0161`): when a card starts to need a person, or an
   agent asks another question on it, whoever is on the card and the person
   the agent works for are told, if they can see the board. One unread row per
