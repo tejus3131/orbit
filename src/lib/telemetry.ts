@@ -38,8 +38,7 @@ import type { ErrorCode } from './errors/catalogue';
 import { stackFrames } from './errors/sanitize';
 import type { NotificationRow } from './notifications';
 import { setPerfSink } from './perf';
-import { cleanAddresses, cleanUrl } from './telemetry-urls';
-import { onTrackingChoice, readTrackingChoice, type TrackingChoice } from './tracking-choice';
+import { onTrackingChoice, readTrackingChoice } from './tracking-choice';
 
 /** The posthog-js surface this app uses (flags lifecycle + capture). */
 export type TelemetryRuntime = FlagClient & {
@@ -52,7 +51,7 @@ let instance: TelemetryRuntime | null = null;
 let testRuntime: TelemetryRuntime | null = null;
 /** The real posthog-js instance once the idle import resolved (null
  *  until then, and forever when the import fails — offline, blocked). */
-let sdk: ConsentingRuntime | null = null;
+let sdk: TelemetryRuntime | null = null;
 /** Ordered calls made before the SDK landed; replayed on arrival. */
 const buffered: Array<[keyof TelemetryRuntime, unknown[]]> = [];
 /** Bounded so a permanently failed load can't grow without limit. */
@@ -80,164 +79,20 @@ function bufferedRuntime(): TelemetryRuntime {
   };
 }
 
-/** On every event, also those posthog-js sends in the middle of a change of
- *  consent, when it has forgotten what was registered. */
-const buildProperties = () => ({
-  app_environment: env.VITE_APP_ENV ?? 'local',
-  // The deploy's release tag (preview-rN / release-rN — the same
-  // label GitHub releases use, docs/runbooks/ci-cd.md): the dashboard
-  // slices p50/p95 by it to attribute a shift to a deploy. Absent
-  // (local dev, PR builds) → null; local dev sends nothing anyway.
-  release: env.VITE_RELEASE ?? null,
-});
-
-/** The consent calls of posthog-js, beside the surface the app uses. */
-export type ConsentSdk = TelemetryRuntime & {
-  opt_in_capturing(): void;
-  opt_out_capturing(): void;
-  has_opted_in_capturing(): boolean;
-};
-type ConsentingRuntime = TelemetryRuntime & { setChoice(choice: TrackingChoice | null): void };
-
-/** posthog-js forgets who is signed in and what was registered whenever it
- *  changes mode, and forgets the consent itself on a sign-out. This keeps all
- *  three, so a yes counts from the moment it is given. */
-export function consentingRuntime(
-  posthog: ConsentSdk,
-  stored: TrackingChoice | null,
-): ConsentingRuntime {
-  let choice = stored;
-  let userId: string | null = null;
-  let flagProperties: Record<string, string> | null = null;
-  const registered: Record<string, unknown> = {};
-  const apply = () => {
-    if (choice === 'on') {
-      if (!posthog.has_opted_in_capturing()) posthog.opt_in_capturing();
-    } else if (posthog.has_opted_in_capturing()) {
-      posthog.opt_out_capturing();
-    }
-    posthog.register(registered);
-    if (choice === 'on' && userId) posthog.identify(userId);
-    if (flagProperties) posthog.setPersonPropertiesForFlags(flagProperties);
-  };
-  apply();
-  return {
-    setChoice: (next) => {
-      choice = next;
-      apply();
-    },
-    // Without a yes the account's id stays out of analytics.
-    identify: (id) => {
-      userId = id;
-      if (choice === 'on') posthog.identify(id);
-    },
-    reset: () => {
-      userId = null;
-      flagProperties = null;
-      posthog.reset();
-      apply();
-    },
-    setPersonPropertiesForFlags: (properties) => {
-      flagProperties = properties;
-      posthog.setPersonPropertiesForFlags(properties);
-    },
-    resetPersonPropertiesForFlags: () => {
-      flagProperties = null;
-      posthog.resetPersonPropertiesForFlags();
-    },
-    reloadFeatureFlags: () => posthog.reloadFeatureFlags(),
-    capture: (event, properties) => posthog.capture(event, properties),
-    register: (properties) => {
-      Object.assign(registered, properties);
-      posthog.register(properties);
-    },
-  };
-}
-
-function initSdk(posthog: (typeof import('posthog-js'))['default'], key: string): void {
-  posthog.init(key, {
-    // Our own origin under /ingest — the worker's allowlisted proxy
-    // forwards to PostHog (docs/runbooks/posthog.md), past the ad-blocker
-    // lists that match *.posthog.com. posthog-js appends its
-    // endpoint paths directly to api_host, so the /ingest prefix
-    // must be part of the host itself.
-    api_host: `${window.location.origin}/ingest`,
-    // Until someone says yes, events are counted without cookies, an id or
-    // a recording. After a yes (applyChoice) the visit is linked to the
-    // account and recorded (ADR-0038, and the privacy policy says so).
-    cookieless_mode: 'on_reject',
-    opt_out_capturing_by_default: true,
-    // Page speed, the timing of each request, and where people click.
-    capture_performance: { web_vitals: true, network_timing: true },
-    capture_heatmaps: true,
-    // Lets a server log line and trace name the session they belong to.
-    tracing_headers: [window.location.hostname],
-    // The server resolves every flag (lib/flags), so the browser asks for
-    // none. Those requests skip before_send and carry the first address of
-    // the visit whole, with its search text or invite link.
-    advanced_disable_feature_flags: true,
-    before_send: (event) => {
-      if (event && event.event !== '$snapshot') {
-        // Searches and invite links never leave in an address, and the
-        // page's title can be the name of a board or a tag.
-        event.properties = { ...buildProperties(), ...cleanAddresses(event.properties) };
-        delete event.properties.title;
-        if (event.$set) event.$set = cleanAddresses(event.$set);
-        if (event.$set_once) event.$set_once = cleanAddresses(event.$set_once);
-      }
-      return event;
-    },
-    // A SPA: pageviews ride the history API.
-    capture_pageview: 'history_change',
-    capture_pageleave: true,
-    // $exception autocapture is OFF (card #122): the SDK would send
-    // the raw exception MESSAGE, which can carry card titles and
-    // emails. The sanitized path is ours — $exception events built by
-    // hand from the allowlist (the boundary tiers and the unhandled
-    // paths, both emitted below in the SDK's ErrorTracking shape minus
-    // the message, via lib/errors/report.ts) — and replays stay masked
-    // by the config below.
-    capture_exceptions: false,
-    // Dead clicks are a friction signal; rage clicks ride the same
-    // autocapture. Element text and attributes are masked everywhere:
-    // the signals are read as RATES per element, never as content.
-    capture_dead_clicks: true,
-    mask_all_text: true,
-    mask_all_element_attributes: true,
-    session_recording: {
-      // Replays show layout and interaction, never content — masking
-      // everything is the only config that is provably complete
-      // (names and titles appear on too many surfaces to sweep).
-      maskTextSelector: '*',
-      maskAllElementAttributes: true,
-      maskAllInputs: true,
-      recordHeaders: false,
-      recordBody: false,
-      // Page and request addresses inside a recording, cut the same way.
-      maskCapturedNetworkRequestFn: (request) => ({
-        ...request,
-        name: request.name ? cleanUrl(request.name) : request.name,
-        requestHeaders: undefined,
-        requestBody: undefined,
-        responseHeaders: undefined,
-        responseBody: undefined,
-      }),
-    },
-  });
-  sdk = consentingRuntime(posthog as unknown as ConsentSdk, readTrackingChoice());
-  onTrackingChoice((choice) => sdk?.setChoice(choice));
-  for (const [method, args] of buffered.splice(0)) {
-    (sdk[method] as (...a: unknown[]) => void)(...args);
-  }
-}
-
 /** Kick the idle dynamic import once per load (idempotent). A failed
  *  import (offline, blocked) discards the buffer and leaves the proxy
  *  a quiet sink — telemetry stays best-effort, never app-loading. */
 function loadPosthogOnIdle(key: string): void {
   const kick = () => {
-    import('posthog-js')
-      .then((m) => initSdk(m.default, key))
+    import('./telemetry-sdk')
+      .then((m) => {
+        const loaded = m.startSdk(key, readTrackingChoice());
+        onTrackingChoice(loaded.setChoice);
+        sdk = loaded;
+        for (const [method, args] of buffered.splice(0)) {
+          (loaded[method] as (...a: unknown[]) => void)(...args);
+        }
+      })
       .catch(() => {
         buffered.length = 0;
       });

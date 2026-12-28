@@ -3,7 +3,7 @@ import { Show } from 'solid-js';
 
 import { PRIVACY } from '../../lib/nav/addresses';
 import { trackingChoice } from '../../lib/tracking-choice';
-import { TrackingSwitch } from '../TrackingNotice';
+import { TrackingSwitch } from '../TrackingSwitch';
 import { Section } from './Section';
 
 export function TrackingSection() {

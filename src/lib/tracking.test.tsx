@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flush } from 'solid-js';
 
 import { cleanAddresses, cleanUrl } from './telemetry-urls';
-import { consentingRuntime, type ConsentSdk } from './telemetry';
+import { consentingRuntime, type ConsentSdk } from './telemetry-sdk';
 import {
   chooseTracking,
   mustAskFirst,

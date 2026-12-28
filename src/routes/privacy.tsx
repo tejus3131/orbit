@@ -4,7 +4,7 @@
 // rights, complaint right. Linked at signup. NOT legal advice — the
 // maintainer reviews the text before it ships.
 import { LegalPage, LegalSection } from '../components/legal/LegalPage';
-import { TrackingSwitch } from '../components/TrackingNotice';
+import { TrackingSwitch } from '../components/TrackingSwitch';
 import { brand } from '../lib/brand';
 
 export default function PrivacyPolicy() {
