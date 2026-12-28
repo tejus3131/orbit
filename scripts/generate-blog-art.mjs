@@ -244,3 +244,239 @@ await draw('connect-claude-code-to-orbit-access', [
     ),
   ),
 ]);
+
+const pill = (text, on = false) =>
+  box(
+    {
+      padding: '16px 24px',
+      borderRadius: 12,
+      fontSize: 25,
+      fontWeight: 600,
+      backgroundColor: on ? C.accent : C.bg2,
+      color: on ? C.bg : C.text,
+      border: `2px solid ${on ? C.accent : C.line}`,
+    },
+    text,
+  );
+const head = (title, note = '') =>
+  box(
+    { justifyContent: 'space-between', alignItems: 'center' },
+    label(title, 28, C.text, 600),
+    label(note, 23, C.text3),
+  );
+const stack = (gap, ...children) => box({ flexDirection: 'column', gap }, ...children);
+const row = (gap, ...children) => box({ gap, alignItems: 'center' }, ...children);
+const list = (name, count, left, ...children) =>
+  panel(
+    { left, top: 150, width: 295, height: 540, padding: 22, gap: 18 },
+    head(name, count),
+    ...children,
+  );
+
+await draw(
+  'agent-factory-on-one-board',
+  [
+    list(
+      'To do',
+      '3',
+      65,
+      card('#44', 'Pick a demo date', 'MK'),
+      card('#45', 'Shorten the intro', 'PN'),
+      card('#46', 'Check old links', 'PN'),
+    ),
+    list(
+      'In progress',
+      '2',
+      443,
+      card('#38', 'Fix the invite email', 'Agent 1', true),
+      card('#39', 'Write the guide', 'Agent 2', true),
+    ),
+    list('In review', '1', 821, card('#35', 'New price page', 'Needs you', true)),
+    list('Done', '', 1199, card('#31', 'Sign in by passkey', 'PN')),
+  ],
+  { cx: 800, cy: 420 },
+);
+
+const step = (left, name, note, who, on) =>
+  panel(
+    { left, top: 290, width: 270, height: 260, padding: 30, gap: 16 },
+    label(name, 34, C.text, 600),
+    label(note, 25, C.text2),
+    box({ flex: 1 }),
+    label(who, 24, on ? C.accent : C.text3, 600),
+  );
+await draw('agent-factory-on-one-board-flow', [
+  step(70, 'To do', 'Ready to start', 'You write it', false),
+  step(446, 'In progress', 'Claimed', 'An agent', true),
+  step(822, 'In review', 'Checked, with proof', 'An agent', true),
+  step(1198, 'Done', 'Off the board', 'You decide', false),
+]);
+
+const question = (left, top, width) =>
+  panel(
+    { left, top, width, padding: 40, gap: 26 },
+    row(16, label('Priya’s agent', 27, C.accent, 600), label('asks', 27, C.text3)),
+    label('Keep the old price for current customers?', 36, C.text, 600),
+    stack(16, pill('Yes, for a year  ·  Recommended', true), pill('Yes, for good'), pill('No')),
+  );
+await draw(
+  'agents-ask-on-the-card',
+  [
+    panel(
+      { left: 100, top: 230, width: 480, padding: 28, gap: 18 },
+      head('Launch', 'In progress'),
+      card('#35', 'New price page', 'Needs you', true),
+      card('#39', 'Write the guide', 'PS'),
+    ),
+    question(690, 165, 730),
+  ],
+  { cx: 640, cy: 420 },
+);
+await draw('agents-ask-on-the-card-question', [question(360, 170, 800)]);
+
+await draw(
+  'one-agent-per-card',
+  [
+    panel(
+      { left: 105, top: 300, width: 292, padding: 32, gap: 12 },
+      label('Agent 1', 32, C.accent, 600),
+      label('Holds #38', 26, C.text2),
+      label('until 14:20', 26, C.text3),
+    ),
+    panel(
+      { left: 532, top: 130, width: 480, padding: 28, gap: 18 },
+      head('To do', '3'),
+      card('#38', 'Fix the invite email', 'Agent 1', true),
+      card('#39', 'Write the guide', 'Agent 2', true),
+      card('#44', 'Pick a demo date', 'Free'),
+    ),
+    panel(
+      { left: 1135, top: 300, width: 292, padding: 32, gap: 12 },
+      label('Agent 2', 32, C.accent, 600),
+      label('Holds #39', 26, C.text2),
+      label('until 14:35', 26, C.text3),
+    ),
+  ],
+  { cx: 800, cy: 420 },
+);
+
+const allowed = (name, on) =>
+  row(18, tick(on), label(name, 27, on ? C.text : C.text3, on ? 600 : 400));
+const setup = (left, top, name, note, on) =>
+  panel(
+    { left, top, width: 368, padding: 36, gap: 22 },
+    label(name, 36, C.text, 600),
+    label(note, 25, C.text2),
+    stack(
+      18,
+      allowed('Read', true),
+      allowed('Create cards', on.includes('create')),
+      allowed('Update cards', on.includes('update')),
+      allowed('Post comments', on.includes('post')),
+    ),
+  );
+await draw(
+  'decide-what-an-agent-may-do',
+  [
+    panel(
+      { left: 850, top: 135, width: 560, padding: 44, gap: 30 },
+      label('What may this agent do?', 38, C.text, 600),
+      stack(
+        22,
+        allowed('Read boards and cards', true),
+        allowed('Update cards', true),
+        allowed('Post comments', true),
+        allowed('Invite people', false),
+        allowed('Delete lists', false),
+      ),
+    ),
+  ],
+  { cx: 430, cy: 420, mark: 300 },
+);
+await draw('decide-what-an-agent-may-do-setups', [
+  setup(80, 170, 'The reader', 'Answers questions', []),
+  setup(580, 170, 'The worker', 'Takes cards, reports back', ['update', 'post']),
+  setup(1080, 170, 'The planner', 'Turns notes into cards', ['create']),
+]);
+
+await draw(
+  'orbit-inside-your-ai-app',
+  [
+    panel(
+      { left: 310, top: 85, width: 900, padding: 40, gap: 26 },
+      box(
+        { justifyContent: 'flex-end' },
+        box(
+          { padding: '16px 24px', borderRadius: 18, backgroundColor: C.line, fontSize: 27 },
+          label('Show me the Launch board.', 27),
+        ),
+      ),
+      label('Here it is:', 27, C.text2),
+      box(
+        {
+          gap: 20,
+          padding: 24,
+          borderRadius: 18,
+          backgroundColor: C.bg,
+          border: `2px solid ${C.accent}`,
+        },
+        ...[
+          ['To do', card('#44', 'Pick a demo date', 'MK'), card('#45', 'Shorten the intro', 'PN')],
+          [
+            'In progress',
+            card('#38', 'Fix the invite email', 'PN', true),
+            card('#39', 'Write the guide', 'PS'),
+          ],
+        ].map(([name, ...cards]) =>
+          box(
+            { flexDirection: 'column', gap: 16, flex: 1 },
+            label(name, 25, C.text2, 600),
+            ...cards,
+          ),
+        ),
+      ),
+    ),
+  ],
+  { cx: 800, cy: 420 },
+);
+
+await draw(
+  'status-that-clears-itself',
+  [
+    panel(
+      { left: 110, top: 220, width: 516, padding: 42, gap: 28 },
+      label('On holiday', 40, C.text, 600),
+      stack(
+        14,
+        row(20, label('Starts', 27, C.text3), label('Monday, 9:00', 27, C.text, 600)),
+        row(20, label('Ends', 27, C.text3), label('Friday, 18:00', 27, C.text, 600)),
+      ),
+      row(18, tick(true), label('Do not disturb', 27, C.text, 600)),
+    ),
+    panel(
+      { left: 890, top: 220, width: 516, padding: 42, gap: 28 },
+      label('Work hours', 40, C.text, 600),
+      row(20, pill('9:00'), label('to', 27, C.text3), pill('18:00')),
+      row(
+        10,
+        ...['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day, i) =>
+          box(
+            {
+              width: 62,
+              height: 62,
+              borderRadius: 12,
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: 25,
+              fontWeight: 600,
+              color: i < 5 ? C.bg : C.text3,
+              backgroundColor: i < 5 ? C.accent : C.bg2,
+            },
+            day,
+          ),
+        ),
+      ),
+    ),
+  ],
+  { cx: 800, cy: 420 },
+);
