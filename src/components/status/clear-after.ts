@@ -27,3 +27,8 @@ export function minutesFor(
   midnight.setHours(24, 0, 0, 0);
   return Math.ceil((midnight.getTime() - now.getTime()) / 60_000);
 }
+
+/** How a saved choice reads: "1 hour", "Today", or an agent's "45 minutes". */
+export function afterLabel(after: string): string {
+  return CLEAR_AFTER.find((choice) => choice.value === after)?.label ?? `${after} minutes`;
+}

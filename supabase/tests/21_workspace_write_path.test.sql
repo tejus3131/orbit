@@ -183,18 +183,17 @@ select is((select presets @> '[{"emoji":"🏝️","label":"vacation","dnd":false
            from public.status_settings
            where account_id = '5eed0000-0000-4000-8000-000000000004'::uuid), true,
           'web: the replacement carried the new dnd');
--- The cap: nine distinct presets keep the first eight (the app's slice).
+-- The cap: 20, and one more is refused instead of dropped (0169).
 insert into public.status_settings (account_id, presets)
 values ('5eed0000-0000-4000-8000-000000000005'::uuid,
         (select jsonb_agg(jsonb_build_object('emoji', 'e' || n, 'label', 'l' || n, 'dnd', false))
-         from generate_series(1, 8) as n));
-select is((pg_temp.web('5eed0000-0000-4000-8000-000000000005'::uuid, 'mcp_save_status_preset',
-              jsonb_build_object('emoji', 'NEW', 'label', 'ninth', 'dnd', false))
-            ->> 'ok'), 'true',
-          'web: a ninth preset save is allowed');
+         from generate_series(1, 20) as n));
+select throws_like($$ select pg_temp.web('5eed0000-0000-4000-8000-000000000005'::uuid, 'mcp_save_status_preset',
+              jsonb_build_object('emoji', 'NEW', 'label', 'one more', 'dnd', false)) $$,
+          '%VALIDATION%', 'web: a full list says so');
 select is((select jsonb_array_length(presets) from public.status_settings
-            where account_id = '5eed0000-0000-4000-8000-000000000005'::uuid), 8,
-          'web: the list keeps its first eight (the app cap)');
+            where account_id = '5eed0000-0000-4000-8000-000000000005'::uuid), 20,
+          'web: a refused save changes nothing');
 select is((select presets @> '[{"emoji":"e1","label":"l1","dnd":false}]'::jsonb
            from public.status_settings
            where account_id = '5eed0000-0000-4000-8000-000000000005'::uuid), true,

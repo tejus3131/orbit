@@ -39,6 +39,8 @@ export function EmojiPicker(props: { value: string; onPick: (emoji: string) => v
 
   return (
     <Popover
+      variant="ghost"
+      size="sm"
       label={props.value ? `Status emoji: ${props.value}` : 'Choose an emoji'}
       button={
         <span class={['text-orb-lg', props.value ? '' : 'opacity-50 grayscale']}>
