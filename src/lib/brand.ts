@@ -53,3 +53,8 @@ export const art = (path: string): string => `${path}?v=${brand.artVersion}`;
 
 /** The app's display name — the one accessor most call sites want. */
 export const appName = brand.name;
+
+/** What an agent app calls the connection. One word: a space would split
+ *  the command people copy. */
+export const serverNameOf = (name: string): string => name.toLowerCase().replace(/\s+/g, '-');
+export const serverName = serverNameOf(brand.name);
