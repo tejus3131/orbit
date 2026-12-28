@@ -15,8 +15,9 @@ fixes bumps the patch.
   find out, so your notifications stay unread until you read them
 - An agent says once that it is finished, `finish_card`: a summary, the link and
   the move in one step, and one quiet line in your bell
-- A notice when you first come in says what Orbit records and lets you say no.
-  The privacy policy and terms are new and say it in plain words
+- A notice when you first come in says what Orbit records. Where the law wants
+  it, Orbit asks first. The privacy policy and terms are new and say it in plain
+  words
 
 ### Changed
 
