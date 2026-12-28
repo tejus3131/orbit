@@ -16,10 +16,9 @@ import { Button, IconButton } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import { Field, Input } from '../ui/Input';
 import { Select } from '../ui/Select';
+import { EmojiPicker } from './EmojiPicker';
 import { CLEAR_AFTER, KEEP, minutesFor } from './clear-after';
 import { Icon } from '../ui/Icon';
-
-const EMOJI = ['🌴', '🤒', '🏠', '🎯', '📅', '☕'];
 
 export function StatusDialog(props: { onClose: () => void }) {
   const offline = useOffline();
@@ -67,15 +66,7 @@ export function StatusDialog(props: { onClose: () => void }) {
         }}
       >
         <div class="flex gap-orb-2">
-          <div class="w-16 shrink-0">
-            <Input
-              aria-label="Status emoji"
-              maxlength={4}
-              placeholder="🙂"
-              value={emoji()}
-              onInput={setEmoji}
-            />
-          </div>
+          <EmojiPicker value={emoji()} onPick={setEmoji} />
           <div class="min-w-0 flex-1">
             <Input
               aria-label="Status text"
@@ -85,20 +76,6 @@ export function StatusDialog(props: { onClose: () => void }) {
               onInput={setText}
             />
           </div>
-        </div>
-        <div class="flex flex-wrap gap-orb-1">
-          <For each={EMOJI}>
-            {(choice) => (
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-pressed={emoji() === choice ? 'true' : 'false'}
-                onClick={() => setEmoji(choice)}
-              >
-                {choice}
-              </Button>
-            )}
-          </For>
         </div>
         <Field label="Clear after">
           <Select
