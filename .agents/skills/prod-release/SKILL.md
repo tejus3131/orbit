@@ -55,6 +55,19 @@ picks the bump up without new commits. The deploy then tags `vX.Y.Z`
 and publishes CHANGELOG.md's section as the GitHub Release notes
 automatically (`docs/runbooks/ci-cd.md` → Releases).
 
+## 1c. Choose the emails
+
+Ask the maintainer, and write only what they choose
+(`docs/runbooks/ci-cd.md` → W12):
+
+- **Release email:** none by default. If they want one:
+  `node scripts/release.mjs email`, then edit it for people.
+- **Blog email:** only when there are new posts and it is time for one:
+  `node scripts/release.mjs blog-email`.
+- **Policy email:** only when the terms or the privacy policy changed.
+
+After the deploy, each email waits in its own `send-emails` run.
+
 ## 2. Open the release PR — base `main`, head `preview`
 
 ```bash
