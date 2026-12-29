@@ -15,7 +15,6 @@
   "ignoreBinaries": ["supabase", "psql"],
   "ignoreDependencies": [
     "@solidjs/diagnostics",
-    "@types/dompurify",
     "tailwindcss",
     "server-only",
     "oxlint",

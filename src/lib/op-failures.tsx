@@ -14,7 +14,7 @@ import {
   createEffect,
   createSignal,
   createStore,
-  onCleanup,
+  onSettled,
   untrack,
   useContext,
 } from 'solid-js';
@@ -207,7 +207,8 @@ export function createOpFailures(): OpFailuresApi {
       // The route unmounted: the engine is gone and the change was
       // reverted with it. The entries stay listed — the tray survives
       // navigation (#121) — but retry has no engine to talk to anymore.
-      onCleanup(() => {
+      // Returned from onSettled, because onCleanup may not write to a store.
+      onSettled(() => () => {
         for (const id of seen) {
           handlers.delete(id);
           setStore((draft) => {

@@ -827,6 +827,25 @@ live in Cloudflare, not GitHub — `SUPABASE_URL` rides `wrangler.jsonc`
 `vars` per env, and CI's `server` job passes placeholder values for its
 tests (`quality.yml`); no GitHub secret or variable holds any of them.
 
+## Dependencies
+
+Dependabot opens its pull requests once a week: one for all small updates, one for
+each new major version. Work through them as they come, and leave none open at a
+release:
+
+1. `gh pr list --author app/dependabot` and the
+   [security alerts](https://github.com/tejus3131/orbit/security/dependabot).
+2. `pnpm outdated` shows the rest, also what `.github/dependabot.yml` holds back.
+   Each hold has a reason next to it. When the reason is gone, remove the hold.
+3. Green checks: merge. Red checks: fix our code in a branch of our own with the same
+   update. Dependabot closes its pull request when that lands.
+
+Read the notes of a Solid release even when it is a patch. Since 2.0.5 writing to a
+signal or a store in `onCleanup` is an error in development (return the cleanup from
+the effect or from `onSettled` instead). Between 2.0.4 and 2.0.6 `snapshot` stopped
+unwrapping stores inside a plain object, which would have ended offline saving without
+an error.
+
 ## CI hardening checklist (enforced in every workflow)
 
 - `permissions:` block per workflow — top level read-only:

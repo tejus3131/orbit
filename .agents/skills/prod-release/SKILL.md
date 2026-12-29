@@ -18,6 +18,9 @@ of truth it distills.
   and the smoke probe passed. Never release from a red preview.
 - Every merged PR's required checks were green (they were, or the
   merge would have been blocked).
+- No open Dependabot pull request and no open security alert
+  (`docs/runbooks/ci-cd.md` → Dependencies). Merge or fix them first, and
+  check if a hold in `.github/dependabot.yml` can go.
 - You are `tejus3131` — the `production` environment's required
   approver.
 

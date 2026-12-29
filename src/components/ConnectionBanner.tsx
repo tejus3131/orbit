@@ -31,7 +31,8 @@ function BannerDot(props: { degraded: boolean }) {
 
 export function ConnectionBanner() {
   const [status, setStatus] = createSignal(connectivity());
-  const [pending, setPending] = createSignal(pendingOpCount());
+  // An engine that goes away says so from its cleanup.
+  const [pending, setPending] = createSignal(pendingOpCount(), { ownedWrite: true });
   // The durable queue (#258): non-empty is what makes the chip an
   // entry — the same list the panel shows, so the two can't disagree.
   const [queue, setQueue] = createSignal(listQueue());
