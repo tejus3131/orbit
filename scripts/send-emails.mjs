@@ -1,4 +1,4 @@
-// The release and policy emails in content/emails (ADR-0042).
+// The release, blog and policy emails in content/emails (ADR-0042).
 //
 //   node scripts/send-emails.mjs changed <git ref>  names of the emails added or
 //                                                   changed since then
@@ -14,6 +14,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { brand } from '../src/lib/brand.ts';
 import { newsEmail, renderEmail } from '../src/lib/emails.ts';
+import { postFacts } from './release.mjs';
 
 const [mode, ...names] = process.argv.slice(2);
 const environment = process.env;
@@ -23,7 +24,13 @@ const sender = {
   contactEmail: environment.VITE_CONTACT_EMAIL || brand.contactEmail,
 };
 const render = (name) =>
-  renderEmail(newsEmail(sender, name, readFileSync(`content/emails/${name}.md`, 'utf8')), sender);
+  renderEmail(
+    newsEmail(sender, name, readFileSync(`content/emails/${name}.md`, 'utf8'), (slug) => {
+      const file = `content/blog/${slug}.md`;
+      return existsSync(file) ? postFacts(readFileSync(file, 'utf8')) : undefined;
+    }),
+    sender,
+  );
 
 const text = (value) => `'${String(value).replaceAll("'", "''")}'`;
 

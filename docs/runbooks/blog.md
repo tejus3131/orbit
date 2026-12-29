@@ -4,8 +4,8 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-12-28  
-**Last reviewed:** 2026-12-28  
-**Last verified:** 2026-12-28  
+**Last reviewed:** 2026-12-29  
+**Last verified:** 2026-12-29  
 **Describes:** current (the schedule is a plan)  
 **Review trigger:** the way a post is published changes, or the list below runs out  
 **Purpose:** Publish a post without forgetting a part, and always know the next one.
@@ -39,6 +39,19 @@ its date.
 
 If a week has fewer good ideas than days, post less. A useful post stays useful; a
 filler makes people stop reading.
+
+## Tell people about new posts
+
+Weekly, or every two weeks when there is less to tell:
+
+1. `node scripts/release.mjs blog-email` writes `content/emails/blog-<today>.md`
+   with the posts no email has named yet. The first one becomes the subject. Move
+   the best one up, and delete a line to leave a post out.
+2. Merge it with the posts. The email goes the
+   [same way as every other](./ci-cd.md#w12--send-emails-workflow_dispatch-started-by-deploy-prod):
+   a test copy first, then a `production` approval of its own.
+
+Whoever turned news off does not get it.
 
 ## The next ones
 

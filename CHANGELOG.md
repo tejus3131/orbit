@@ -8,6 +8,11 @@ fixes bumps the patch.
 
 ## [Unreleased]
 
+### Added
+
+- An email now and then with the new blog posts. The same switch in Notifications turns
+  it off
+
 ### Changed
 
 - The title bar of the installed app is dark or light like the page, not yellow

@@ -1,12 +1,14 @@
-# Sends release and policy emails to everyone, after the maintainer read them
-# (ADR-0042). deploy-prod starts it once a release is live and the test copy is
-# sent; it then waits for the `production` approval. The approval page links to
-# this run, which shows the full text. To change a text, do not approve: edit
-# content/emails and release again.
+# Sends one release, blog or policy email to everyone, after the maintainer read
+# it (ADR-0042). deploy-prod starts a run for each email once a release is live and
+# the test copies are sent. Each run waits for its own `production` approval, so
+# one email can go out and another not. The approval page links to the run, which
+# shows the full text. To change a text, do not approve: edit content/emails and
+# release again.
 #
 # Run it by hand to go on after a failure or after the daily limit. Nobody gets
 # the same email twice.
 name: send-emails
+run-name: 'Send ${{ inputs.emails }}'
 
 on:
   workflow_dispatch:
@@ -19,7 +21,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: send-emails
+  # By email: with one group for all, a third run would cancel a waiting one.
+  group: send-emails-${{ inputs.emails }}
   cancel-in-progress: false
 
 jobs:

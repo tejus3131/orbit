@@ -1,7 +1,7 @@
 -- 0168: an approved email reaches everybody once, and nothing else is sent.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(18);
+select plan(20);
 
 delete from public.news_emails;
 create function pg_temp.olivia() returns uuid language sql as $$ select '5eed0000-0000-4000-8000-000000000001'::uuid $$;
@@ -34,6 +34,11 @@ delete from public.news_email_deliveries where account_id <> pg_temp.olivia();
 insert into public.account_deletions (account_id) values (pg_temp.olivia());
 select is((select count(*) from public.news_email_people('policy-2030-01-01')), pg_temp.people() - 1, 'a policy goes to everybody but who is leaving');
 delete from public.account_deletions;
+
+insert into public.news_emails (key, subject, html, plain, approved_at)
+values ('blog-2030-01-01', 's', 'h', 'p', now() + interval '1 second');
+select is((select count(*) from public.news_email_people('blog-2030-01-01')), pg_temp.people() - 1, 'new posts go to everybody but who turned news off');
+select throws_ok($$ insert into public.news_emails (key, subject, html, plain) values ('advert-1', 's', 'h', 'p') $$, '23514', null, 'and there is no other kind');
 
 select ok(public.unsubscribe_news((select id from public.news_email_deliveries where account_id = pg_temp.olivia())), 'the link in the email works');
 select ok(not (select news_emails from public.status_settings where account_id = pg_temp.olivia()), 'and turns the news off');

@@ -1,4 +1,4 @@
-// The switch for release emails. Also turned off by the link in each of them.
+// The switch for release and blog emails. Also turned off by the link in each of them.
 import { Show, createEffect, createSignal } from 'solid-js';
 
 import { getNewsEmails, setNewsEmails } from '../../lib/news-emails';
@@ -39,8 +39,8 @@ export function NewsEmailsSection() {
   return (
     <Section title="Email">
       <p class="mb-orb-3 text-orb-text-2">
-        A short email when Orbit gets something new. Sign-in links, invitations and changes to the
-        terms or the privacy policy always come.
+        A short email when Orbit gets something new or has new posts on its blog. Sign-in links,
+        invitations and changes to the terms or the privacy policy always come.
       </p>
       <Show when={on() !== null}>
         <div class="flex flex-wrap items-center gap-orb-3">

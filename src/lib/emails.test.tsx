@@ -41,6 +41,22 @@ describe('emails about releases and policies', () => {
     expect(policy.html + policy.text).not.toContain(UNSUBSCRIBE);
   });
 
+  it('names one post in the subject, and links every title of several', () => {
+    const find = (slug: string) =>
+      slug === 'none' ? undefined : { title: `About ${slug}`, description: `Why ${slug}` };
+    const email = (source: string) =>
+      renderEmail(newsEmail(sender, 'blog-2030-01-31', source, find), sender);
+    const one = email('- a');
+    expect(one.subject).toBe('About a');
+    expect(one.text).toContain('Read the post: https://orbit.test/blog/a');
+    const two = email('- a\n- b');
+    expect(two.subject).toBe('About a, and 1 more from the Orbit blog');
+    expect(two.html).toContain('href="https://orbit.test/blog/b"');
+    expect(two.text).toContain('About b\nWhy b\nhttps://orbit.test/blog/b');
+    expect(two.html).toContain(UNSUBSCRIBE);
+    expect(() => email('- none')).toThrow('no post content/blog/none.md');
+  });
+
   it('refuses a name or a text it does not understand', () => {
     expect(() => newsEmail(sender, 'hello', '- One')).toThrow('release-1.2.3');
     expect(() => newsEmail(sender, 'release-1.2.0', 'One')).toThrow('no lines');

@@ -432,7 +432,7 @@ jobs:
           VITE_CONTACT_EMAIL: ${{ vars.VITE_CONTACT_EMAIL }}
         run: node scripts/send-emails.mjs test $EMAILS
 
-      # A run of its own, so that it always asks for its own approval.
+      # One run for each email, so that each is approved or rejected by itself.
       - name: Ask to send the emails to everyone
         if: needs.changes.outputs.emails != ''
         continue-on-error: true
@@ -440,4 +440,4 @@ jobs:
           EMAILS: ${{ needs.changes.outputs.emails }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh workflow run send-emails.yml --ref main -f emails="$EMAILS"
+        run: for name in $EMAILS; do gh workflow run send-emails.yml --ref main -f emails="$name"; done
