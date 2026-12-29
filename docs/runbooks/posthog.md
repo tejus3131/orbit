@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-27  
-**Last verified:** 2026-12-03  
+**Last verified:** 2026-12-28  
 **Describes:** current  
 **Review trigger:** PostHog settings, environments, or flag governance change  
 **Purpose:** The operational record of the PostHog integration and flag governance.
@@ -153,13 +153,14 @@ first-party delivery).
 The leg is deliberately not a dumb pipe, for two session-safety and
 hygiene reasons:
 
-- **Nothing browser-sent reaches upstream except Content-Type.** The
+- **Only Content-Type, User-Agent and the caller's address go upstream.**
+  PostHog needs the last two to tell visitors without an id apart. The
   browser sends these requests with the app's own cookies (the Supabase
   session JWT among them) and auth headers; the proxy drops all of
   them, and strips any upstream `Set-Cookie` from the response —
   PostHog never reads our credentials nor writes cookies on our origin.
 - **It is not a generic relay.** An unmatched `/ingest/*` path is a 404,
-  and a best-effort per-isolate rate limit (120 req/min/IP) caps abusive
+  and a best-effort per-isolate rate limit (600 req/min/IP) caps abusive
   clients; Cloudflare's edge remains the global backstop.
 
 Cost: **$0 at our scale** — the Workers free tier allows 100k
@@ -170,13 +171,18 @@ forwarding is free. Server-side evaluation does NOT ride the proxy
 
 ## Runtime wiring (where the values live)
 
-The browser SDK runs **cookieless** (`cookieless_mode: 'always'` in
-`src/lib/telemetry.ts`): no `ph_*` cookies, no localStorage identity —
-the distinct ID is a per-session random UUID. Analytics can never
-re-identify a person across sessions, which is what the privacy policy
-claims; the config is the enforcement, not the prose. The project's
-PostHog setting must match (Settings → Data management → cookieless
-"always") so server-side ingestion agrees with the client.
+The browser SDK runs with `cookieless_mode: 'on_reject'` and starts opted out
+(`src/lib/telemetry.ts`, [ADR-0038](../decisions/0038-tracking-with-consent.md)):
+until someone accepts the notice, events carry no cookie, no id and no
+recording. After a yes, PostHog keeps an id in the browser, the visit is linked
+to the Orbit user UUID, and recordings, heatmaps and web vitals run. The answer
+is kept in `orbit:tracking`. Addresses are cut before they leave
+(`src/lib/telemetry-urls.ts`): no search text and no invite links. The project's
+cookieless setting must stay on, or the events before a yes are dropped.
+
+The browser asks PostHog for no flags (`advanced_disable_feature_flags`): the server
+resolves them, and those requests cannot be cleaned. A flag that must be read in
+the browser needs that solved first.
 
 | Variable                                 | Where                                                                                                                   | Visibility                          |
 | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |

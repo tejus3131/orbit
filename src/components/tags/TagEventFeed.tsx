@@ -106,11 +106,11 @@ export function TagEventFeed(props: {
                   >
                     <Avatar src={row.avatar_url} name={row.author} size="sm" />
                     <span class="min-w-0 flex-1">
-                      <span class="flex items-center gap-2 text-[11px] text-neutral-400">
+                      <span class="flex items-center gap-2 text-orb-xs text-neutral-400">
                         <span class="font-semibold text-neutral-500 dark:text-neutral-300">
                           {row.author}
                         </span>
-                        <span class="rounded bg-neutral-100 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
+                        <span class="rounded bg-neutral-100 px-1 py-0.5 text-orb-xs font-semibold uppercase tracking-wide text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
                           {kindLabel[row.kind]}
                         </span>
                         <time>

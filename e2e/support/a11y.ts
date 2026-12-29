@@ -25,13 +25,11 @@ const CONTRAST_DEBT =
   'systemic low-contrast secondary text (≈2.4:1, neutral-400) + oklch button pairs axe misreads — dies with the design-token contrast pass';
 
 export const A11Y_ALLOWLIST: readonly A11yAllowEntry[] = [
-  { rule: 'color-contrast', page: '/', reason: CONTRAST_DEBT },
   {
     rule: 'color-contrast',
     page: '/b/:boardId',
     reason: CONTRAST_DEBT,
   },
-  { rule: 'color-contrast', page: '/docs/mcp', reason: CONTRAST_DEBT },
   {
     rule: 'color-contrast',
     page: '/mcp/authorize',

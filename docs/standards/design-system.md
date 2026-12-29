@@ -64,6 +64,15 @@ One family: Inter (variable), with system monospace for code. Weights 400,
 | `text-orb-xl`   | 20 / 28     | page titles                     |
 | `text-orb-2xl`  | 28 / 36     | landing and empty headlines     |
 
+This dense scale is for the app. Pages that people read from top to bottom
+(terms, privacy, the docs, blog posts) use `.prose-page`: 17px text with a
+line height of 1.7, in a column of 44rem. Build them with `ContentPage`,
+`Facts` and `CodeBlock` from `src/components/public/`. The public pages'
+headlines are 36px, and 48 or 60px from the `sm` width.
+
+11px is the smallest text. Only initials inside a 20 or 24px avatar are
+smaller, and the avatar also has the full name.
+
 Counts and times use tabular figures. Reading text is at most
 `--orb-measure` wide.
 
@@ -119,6 +128,7 @@ before writing a new one.
 | act                       | `Button`, `IconButton`                            |
 | enter                     | `Input`, `Textarea`, `Field`, `Select`            |
 | choose                    | `Checkbox`, `Radio`, `Switch`, `ColorPicker`      |
+| choose a day or a time    | `DatePicker`, `TimePicker`                        |
 | show who or what          | `EntityChip`, `Avatar`, `Badge`, `Icon`           |
 | float                     | `Menu`, `Popover`, `Tooltip`, `Dialog`, `Sheet`   |
 | answer                    | `ToastRegion`                                     |

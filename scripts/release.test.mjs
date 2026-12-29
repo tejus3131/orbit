@@ -5,7 +5,7 @@
 // accepting the history it inherits.
 import { describe, expect, it } from 'vitest';
 
-import { draftSection, extractNotes, nextVersion } from './release.mjs';
+import { draftEmail, draftSection, extractNotes, nextVersion } from './release.mjs';
 
 const COMMITS = [
   // Real subjects (parsed through the commit grammar): feat, fix, perf
@@ -102,5 +102,13 @@ describe('extractNotes', () => {
   it('returns empty when the version has no section — the caller falls back, never fails', () => {
     expect(extractNotes(CHANGELOG, '9.9.9')).toBe('');
     expect(extractNotes('', '0.1.0')).toBe('');
+  });
+});
+
+describe('draftEmail', () => {
+  it('takes five points, what is new before what is fixed', () => {
+    const notes = '### Fixed\n\n- f1\n\n### Added\n\n- a1\n  goes on\n- a2\n- a3\n- a4\n- a5\n- a6';
+    expect(draftEmail(notes)).toBe('- a1\n  goes on\n- a2\n- a3\n- a4\n- a5');
+    expect(draftEmail('### Fixed\n\n- f1')).toBe('- f1');
   });
 });

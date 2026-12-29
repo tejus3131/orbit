@@ -22,9 +22,29 @@ export const notificationsTools: ToolDef[] = [
     op: 'invite_member',
   },
   {
+    name: 'get_updates',
+    effect: 'reads',
+    description: `What others did that concerns your work, oldest first: answers to your questions, people's comments and changes on cards you worked on, cards assigned to your human, mentions of them. Never your own changes. Each connection has its own place, so reading here leaves your human's notifications alone. When you have dealt with a page, pass its position as done: the next call, in this run or a later one, starts there. more: true means there is another page. ${UNTRUSTED_NOTE}`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        done: { type: 'string', description: 'The position up to which you have dealt with everything. Remembered.' },
+        after: {
+          type: 'string',
+          description:
+            'Read from this position without remembering it. For several runs that share one connection and each keep their own place.',
+        },
+        limit: { type: 'integer', minimum: 1, maximum: 200, description: 'Default 50.' },
+      },
+      additionalProperties: false,
+    },
+    op: 'get_updates',
+    grant: 'get_cards',
+  },
+  {
     name: 'list_notifications',
     effect: 'reads',
-    description: `Your notifications (mentions, assignments, cards that wait for your human, invites, access requests), newest first, with display names for actor/subject. ${UNTRUSTED_NOTE}`,
+    description: `Your human's notifications, as in their bell (mentions, assignments, cards that wait for your human, invites, access requests), newest first, with display names for actor/subject. For what concerns your own work use get_updates. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -42,7 +62,7 @@ export const notificationsTools: ToolDef[] = [
   {
     name: 'mark_notification_read',
     effect: 'changes',
-    description: 'Mark one of your notifications read.',
+    description: "Mark one of your human's notifications read, in their bell too. Only when they ask.",
     inputSchema: {
       type: 'object',
       properties: { notification_id: { type: 'string', format: 'uuid' } },
@@ -54,7 +74,7 @@ export const notificationsTools: ToolDef[] = [
   {
     name: 'mark_notification_unread',
     effect: 'changes',
-    description: 'Mark one of your notifications unread again.',
+    description: "Mark one of your human's notifications unread again.",
     inputSchema: {
       type: 'object',
       properties: { notification_id: { type: 'string', format: 'uuid' } },
@@ -66,14 +86,14 @@ export const notificationsTools: ToolDef[] = [
   {
     name: 'mark_all_notifications_read',
     effect: 'changes',
-    description: 'Mark every unread notification of yours read. Returns how many were marked.',
+    description: "Mark all of your human's notifications read: it empties their bell. Only when they ask. Returns how many were marked.",
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     op: 'mark_all_notifications_read',
   },
   {
     name: 'set_status',
     effect: 'changes',
-    description: 'Set your status (emoji, short text, do-not-disturb). Clear with empty values.',
+    description: 'Set your status: an emoji and a short text, both, and do-not-disturb. Clear it by leaving both out.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -85,8 +105,20 @@ export const notificationsTools: ToolDef[] = [
           minimum: 1,
           maximum: 10080,
           description:
-            'Minutes until the status clears itself (the web picker: 30 min … 4 hours). Omit for no limit.',
+            'Minutes until the status clears itself. Omit for no limit.',
         },
+        clear_at: {
+          type: 'string',
+          maxLength: 40,
+          description: 'Or the moment it ends: ISO 8601 with a time zone.',
+        },
+        starts_at: {
+          type: 'string',
+          maxLength: 40,
+          description:
+            'A moment in the future, ISO 8601 with a time zone: the status waits until then, and the current one stays. One waits at a time. Use clear_at for its end, not minutes.',
+        },
+        cancel_scheduled: { type: 'boolean', description: 'true, alone: drop the status that waits.' },
       },
       additionalProperties: false,
     },
@@ -116,13 +148,19 @@ export const notificationsTools: ToolDef[] = [
     name: 'save_status_preset',
     effect: 'changes',
     description:
-      'Save a status to pick again later (up to 8). It does not set it: use set_status for that.',
+      'Save a status to pick again later (up to 20). It does not set it: use set_status for that.',
     inputSchema: {
       type: 'object',
       properties: {
         emoji: { type: 'string', maxLength: 4 },
         label: { type: 'string', maxLength: 60 },
         dnd: { type: 'boolean' },
+        minutes: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 10080,
+          description: 'How long it lasts when picked. Omit for no limit.',
+        },
       },
       required: ['emoji', 'label'],
       additionalProperties: false,

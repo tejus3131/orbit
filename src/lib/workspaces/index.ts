@@ -37,6 +37,7 @@ export {
   renameWorkspace,
   updateBoardCreation,
   updateInviteDomains,
+  saveWorkspaceColour,
   deleteWorkspace,
 } from './settings';
 

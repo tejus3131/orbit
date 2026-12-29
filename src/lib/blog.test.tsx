@@ -15,6 +15,8 @@ test('every post is in the sitemap and the feed and has a social card', async ()
     expect(sitemap).toContain(`${postPath(post.slug)}</loc>`);
     expect(feed).toContain(`${postPath(post.slug)}</link>`);
     expect(existsSync(`public/og/blog/${post.slug}.png`)).toBe(true);
+    expect(existsSync(`public/blog/${post.slug}.webp`)).toBe(true);
+    expect(post.minutes).toBeGreaterThan(0);
   }
 });
 

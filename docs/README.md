@@ -40,6 +40,7 @@ was last verified against the code. The rules are in
 ## `rfcs/` — proposals and their outcomes
 
 - [Offline model](./rfcs/2026-12-offline-model.md) — the capability matrix, conflict policy, queue semantics, and queued-data security for offline edits (card #143, accepted as ADR-0022)
+- [Automations and sprints](./rfcs/2026-12-automations-and-sprints.md) — GitHub events move cards, cards start agents, and where sprints fit (in review)
 - [Realtime transport v2](./rfcs/2026-12-realtime-transport-v2.md) — typed broadcast events on one board topic + one workspace topic per viewer (card #133); direction agreed, spike pending
 - [UI redesign foundations](./rfcs/2026-12-ui-redesign-foundations.md) — theme engine, tokens, and the technical foundations under the redesign journeys (card #165); proposed
 
@@ -70,6 +71,8 @@ was last verified against the code. The rules are in
 - [Capacity ceilings](./runbooks/capacity.md) — every free-tier ceiling, what breaks when it is hit, and the escape hatch
 - [CI/CD](./runbooks/ci-cd.md) — branch model, environments, workflows, deploy matrix
 - [Development setup](./runbooks/dev-setup.md) — local stack, commands, MCP connections
+- [Blog](./runbooks/blog.md) — what a post needs, and the next ones
+- [Move the database to Mumbai](./runbooks/database-region-move.md) — a plan; nothing has moved
 - [Observability](./runbooks/observability.md) — event taxonomy and the free-tier budget
 - [PostHog](./runbooks/posthog.md) — settings, environments, flag governance
 - [Hotfix](./runbooks/hotfix.md) · [Rollback](./runbooks/rollback.md) · [Backup & restore](./runbooks/backup-restore.md) · [Rotate secrets](./runbooks/rotate-secrets.md) · [Incident response](./runbooks/incident.md)

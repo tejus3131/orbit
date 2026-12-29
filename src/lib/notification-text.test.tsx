@@ -61,6 +61,16 @@ describe('an agent', () => {
     expect(notificationLine(mention, 'me').text).toBe('Tejus’s agent mentioned you on #12');
   });
 
+  it('that is finished says so, or that it stopped', () => {
+    const of = (body: string) =>
+      notificationLine({ ...row('finished' as never, body), agent: true, card_number: 12 }, 'a1');
+    expect(of('Done: login works')).toEqual({
+      text: 'Your agent finished #12',
+      detail: 'Done: login works',
+    });
+    expect(of('Gave up: no access').text).toBe('Your agent stopped work on #12');
+  });
+
   it('that waits for you says what it asks', () => {
     const waiting = { ...row('waiting' as never, 'Ship it?'), agent: true, card_number: 12 };
     expect(notificationLine(waiting, 'a1')).toEqual({

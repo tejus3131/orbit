@@ -37,12 +37,24 @@ export const brand = {
    *  advertised (VITE_APP_URL), the prod URL otherwise. */
   url: import.meta.env?.VITE_APP_URL ?? 'https://orbit.tejusgupta.dev',
   /** Manifest + <meta name="theme-color">. */
-  themeColor: '#4f46e5',
+  themeColor: '#f4d249',
+  /** Added to icon and card addresses. Installed apps and link previews
+   *  keep an image for as long as its address stays the same, so raise
+   *  this when the artwork changes. */
+  artVersion: '2',
   /** The OG/Twitter card image (1200×630), site-absolute. */
   ogImage: '/og.png',
   /** Organization JSON-LD `sameAs` — the public GitHub repo. */
   social: ['https://github.com/tejus3131/orbit'] as string[],
 } as const;
 
+/** The address of a brand image, with the artwork's version. */
+export const art = (path: string): string => `${path}?v=${brand.artVersion}`;
+
 /** The app's display name — the one accessor most call sites want. */
 export const appName = brand.name;
+
+/** What an agent app calls the connection. One word: a space would split
+ *  the command people copy. */
+export const serverNameOf = (name: string): string => name.toLowerCase().replace(/\s+/g, '-');
+export const serverName = serverNameOf(brand.name);

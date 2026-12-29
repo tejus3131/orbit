@@ -10,6 +10,7 @@ import { DangerZone } from '../../../components/members/DangerZone';
 import { InviteAllowlist } from '../../../components/members/InviteAllowlist';
 import { LeaveWorkspace } from '../../../components/members/LeaveWorkspace';
 import { RetiredBoards } from '../../../components/members/RetiredBoards';
+import { WorkspaceColours } from '../../../components/members/WorkspaceColours';
 import { WorkspaceName } from '../../../components/members/WorkspaceName';
 import { createMembersSync } from '../../../components/members/route/create-members-sync';
 import { OfflineNote } from '../../../components/OfflineNote';
@@ -43,6 +44,10 @@ export default function SettingsPage(props: RouteProps<'/w/:workspaceId/settings
               <WorkspaceName
                 workspaceId={props.params.workspaceId}
                 name={data().workspace.name}
+                isOwner={data().myRole === 'owner'}
+              />
+              <WorkspaceColours
+                workspaceId={props.params.workspaceId}
                 isOwner={data().myRole === 'owner'}
               />
               <BoardCreationPolicy

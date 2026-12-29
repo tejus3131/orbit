@@ -471,6 +471,8 @@ describe('the local/fresh split under a revoked session', () => {
       clearAt: null,
       dnd: false,
       presets: [],
+      recents: [],
+      scheduled: null,
       workStart: null,
       workEnd: null,
       workdays: [1, 2, 3, 4, 5],

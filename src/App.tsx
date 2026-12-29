@@ -31,7 +31,13 @@ import {
   homeLandingSettled,
   onSessionEnded,
 } from './lib/session-events';
-import { swNavigated, ensureServiceWorker } from './lib/sw-update';
+import {
+  ensureServiceWorker,
+  swNavigated,
+  swPageFailed,
+  watchMissingChunks,
+} from './lib/sw-update';
+import { trackingNoticeOpen } from './lib/tracking-choice';
 import { StatusPage } from './components/StatusPage';
 import { RouteBoundary } from './components/RouteBoundary';
 import { VARIANT_HTTP_STATUS, statusVariantForCause } from './lib/errors/status-variant';
@@ -42,6 +48,7 @@ import { FlagSync } from './components/FlagSync';
 import { NotificationFeed } from './components/NotificationFeed';
 import { PushSetup } from './components/PushSetup';
 import { OfflinePredownload } from './components/OfflinePredownload';
+import { TrackingNotice } from './components/TrackingNotice';
 import { SwUpdateChip } from './components/SwUpdateChip';
 import { ConnectionBanner } from './components/ConnectionBanner';
 import { QueuePanel } from './components/QueuePanel';
@@ -85,6 +92,8 @@ function AppBoundaryError(props: {
   const location = useLocation();
   const errorId = crypto.randomUUID();
   onSettled(() => {
+    // An old tab after a release: the update is the likeliest cure.
+    if (props.variant === '500' || props.variant === 'offline') swPageFailed();
     // The sanitized report (card #122): name, code, route pattern,
     // release and this ID — never the message.
     reportClientError({
@@ -179,6 +188,7 @@ export default function App() {
           // with the app root.
           return installUnloadGuard();
         });
+        onSettled(() => watchMissingChunks());
         const navigate = useNavigate();
         onSettled(() =>
           installOfflineBoardGuard(
@@ -348,10 +358,10 @@ export default function App() {
                 <Show
                   when={framed()}
                   fallback={
-                    <>
+                    <div class="public-page">
                       <PublicHeader me={me} />
                       {page()}
-                    </>
+                    </div>
                   }
                 >
                   <Loading fallback={<RouteLoading />}>
@@ -375,6 +385,7 @@ export default function App() {
                 {/* The SW update chip — app-wide, not auth-gated (the update
                   applies whenever it's safe, signed in or not). */}
                 <SwUpdateChip />
+                <TrackingNotice />
                 {/* The offline banner — passive, never blocks editing. */}
                 <ConnectionBanner />
                 {/* The offline queue panel (#258) — the banner (offline)
@@ -389,7 +400,7 @@ export default function App() {
                 {/* The install affordance — its lazy chunk loads only when
                   the gate can actually show something (an armed prompt,
                   or iOS instructions), never on a cold public-page visit. */}
-                <Show when={mounted() && installCard()}>
+                <Show when={mounted() && installCard() && !trackingNoticeOpen()}>
                   <InstallCard />
                 </Show>
                 {/* The perf debug panel (?perf=1) — a devtool, mounted app-wide. */}

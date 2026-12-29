@@ -1,7 +1,7 @@
 // The signed-in nav menu: avatar (or initial) → profile link, theme control,
 // sign out. Click-away and Escape close it.
 import { revalidate, useNavigate } from '@solidjs/router';
-import { Show, createSignal, onSettled, For } from 'solid-js';
+import { For, Show, createEffect, createSignal, onSettled } from 'solid-js';
 
 import { Avatar } from './Avatar';
 import type { MeProfile } from '../lib/auth';
@@ -45,6 +45,17 @@ export function UserMenu(props: {
   onSettled(() => {
     void refreshMyStatus();
   });
+  // The database puts a waiting status on within a minute of its time; look
+  // again then. Long waits look in between: timers don't reach far.
+  createEffect(
+    () => myStatus()?.scheduled,
+    (waiting) => {
+      if (!waiting) return;
+      const wait = Math.max(0, Date.parse(waiting.startsAt) - Date.now()) + 65_000;
+      const timer = setTimeout(() => void refreshMyStatus(), Math.min(wait, 12 * 3_600_000));
+      return () => clearTimeout(timer);
+    },
+  );
 
   onSettled(() => {
     // Document-level click-away: active for the page's life, cheap to no-op.

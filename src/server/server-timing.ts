@@ -35,6 +35,8 @@ export type ServerTimingTotals = {
   dbMs: number;
   /** Every Supabase HTTP round trip this request made (auth + db). */
   trips: number;
+  /** When each round trip ran, for the request's trace. */
+  parts: { name: string; start: number; end: number }[];
 };
 
 declare module '@solidjs/web' {
@@ -83,8 +85,12 @@ export function timedFetch(totals: ServerTimingTotals): typeof fetch {
     } finally {
       totals.trips += 1;
       const ms = Date.now() - startedAt;
-      if (timingBucketOf(url) === 'auth') totals.authMs += ms;
+      const bucket = timingBucketOf(url);
+      if (bucket === 'auth') totals.authMs += ms;
       else totals.dbMs += ms;
+      if (totals.parts.length < 50) {
+        totals.parts.push({ name: `supabase ${bucket}`, start: startedAt, end: startedAt + ms });
+      }
     }
   };
 }
@@ -99,7 +105,7 @@ export const serverTiming: StartMiddleware = async (event, next) => {
   if (!path.startsWith(SERVER_FN_MOUNT)) return next();
 
   const startedAt = Date.now();
-  const totals: ServerTimingTotals = { authMs: 0, dbMs: 0, trips: 0 };
+  const totals: ServerTimingTotals = { authMs: 0, dbMs: 0, trips: 0, parts: [] };
   event.locals.serverTiming = totals;
   const response = await next();
   // Append (never set): the transport may already carry the frame's own

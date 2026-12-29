@@ -14,6 +14,7 @@ import { safeErrorName, sanitizeStack } from '../lib/errors/sanitize';
 import { routeNameOf } from '../lib/route-name';
 
 import { forwardServerException } from './exceptions';
+import { recordRequest, startTrace } from './telemetry';
 
 export type ServerLogLevel = 'info' | 'warn' | 'error';
 
@@ -84,6 +85,19 @@ declare module '@solidjs/web' {
 export const requestLogger: StartMiddleware = async (event, next) => {
   const requestId = crypto.randomUUID();
   event.locals.requestId = requestId;
+  const trace = startTrace();
+  event.locals.trace = trace;
+  const startedAt = Date.now();
+  const record = (status: number, code: string | null) =>
+    recordRequest({
+      request: event.request,
+      requestId,
+      trace,
+      startedAt,
+      status,
+      code,
+      timing: event.locals.serverTiming,
+    });
   // Echo BEFORE next(): the stub write survives both the page render's
   // early head commit and the server-function transport (the
   // [LATE_HEADER_WRITE] lesson, server-timing.ts).
@@ -99,8 +113,10 @@ export const requestLogger: StartMiddleware = async (event, next) => {
         fields: { status: response.status },
       });
     }
+    record(response.status, response.status >= 500 ? `http_${response.status}` : null);
     return response;
   } catch (error) {
+    record(500, serverErrorCodeOf(error));
     serverLog('error', {
       request_id: requestId,
       route,

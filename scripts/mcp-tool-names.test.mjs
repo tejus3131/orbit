@@ -8,7 +8,7 @@ const namesIn = (text) => [...text.matchAll(/^\s*(?:\{ )?name: '([a-z_]+)'/gm)].
 const served = readdirSync(TOOLS_DIR).flatMap((file) =>
   namesIn(readFileSync(`${TOOLS_DIR}/${file}`, 'utf8')),
 );
-const reference = readFileSync('src/components/docs/mcp-reference.ts', 'utf8');
+const reference = readFileSync('src/components/docs/mcp-tools.ts', 'utf8');
 const documented = namesIn(reference.slice(reference.indexOf('export const TOOLS')));
 
 describe('the MCP tools', () => {
@@ -20,7 +20,7 @@ describe('the MCP tools', () => {
   it('are the only ones the skill tells agents to call', () => {
     const skill = readFileSync('.agents/skills/orbit/SKILL.md', 'utf8');
     const verbs = new Set(served.map((name) => name.split('_')[0]));
-    const fields = ['claim_token'];
+    const fields = ['claim_token', 'client_op', 'list_id'];
     const former = ['delete_board', 'delete_team', 'change_board_access', 'resolve_access_request'];
     const called = [...skill.matchAll(/`([a-z]+(?:_[a-z]+)+)(?:\([^`]*\))?`/g)].map((m) => m[1]);
     const unknown = called.filter(

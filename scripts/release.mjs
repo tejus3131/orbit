@@ -14,6 +14,10 @@
 //                                       deploy-prod publishes as the vX.Y.Z
 //                                       release notes. Empty output when the
 //                                       section is absent; never fails.
+//   node scripts/release.mjs email      write content/emails/release-X.Y.Z.md
+//                                       from that section: the email about the
+//                                       release (ADR-0042). Edit it for people,
+//                                       or delete it to send none.
 //
 // Semver policy (card #218): the count starts at 0.1.0; a release that
 // holds a `feat` bumps the minor, anything else bumps the patch. Pre-1.0
@@ -97,6 +101,18 @@ export function extractNotes(changelog, version) {
   return body.join('\n').trim();
 }
 
+/** The first five points of a changelog section, new things first: a short
+ * email that a person then edits. */
+export function draftEmail(notes) {
+  const points = (heading) =>
+    notes
+      .split(/^### /m)
+      .filter((part) => part.startsWith(heading))
+      .flatMap((part) => part.split(/^(?=- )/m).slice(1))
+      .map((point) => point.trim());
+  return [...points('Added'), ...points('Changed'), ...points('Fixed')].slice(0, 5).join('\n');
+}
+
 /** The vX.Y.Z tag matching a full semver, so `v*`-prefixed non-version
  * tags can never seed a draft range. */
 const VERSION_TAG = /^v(\d+)\.(\d+)\.(\d+)$/;
@@ -144,6 +160,15 @@ if (import.meta.main) {
       const notes = extractNotes(readFileSync('CHANGELOG.md', 'utf8'), pkg.version);
       if (notes) console.log(notes);
     }
+    process.exit(0);
+  }
+
+  if (args[0] === 'email') {
+    const file = `content/emails/release-${pkg.version}.md`;
+    const points = draftEmail(extractNotes(readFileSync('CHANGELOG.md', 'utf8'), pkg.version));
+    if (!points) throw new Error(`CHANGELOG.md has nothing for ${pkg.version}`);
+    writeFileSync(file, `${points}\n`, { flag: 'wx' });
+    console.log(`Wrote ${file}. Edit it for people, or delete it to send none.`);
     process.exit(0);
   }
 

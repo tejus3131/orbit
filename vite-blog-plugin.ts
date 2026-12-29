@@ -4,9 +4,21 @@
 import { Marked } from 'marked';
 import type { Plugin } from 'vite';
 
-export type PostMeta = { title: string; description: string; date: string; author: string };
+export type PostMeta = {
+  title: string;
+  description: string;
+  date: string;
+  author: string;
+  /** The one word above the title: Guide, Release, Notes. */
+  topic: string;
+  /** What the cover shows, for people who cannot see it. */
+  cover: string;
+  /** Reading time. */
+  minutes: number;
+};
 
-const KEYS = ['title', 'description', 'date', 'author'] as const;
+const KEYS = ['title', 'description', 'date', 'author', 'topic', 'cover'] as const;
+const WORDS_A_MINUTE = 200;
 
 /** `key: value` lines between `---` fences; a missing key fails the build. */
 export function parsePost(source: string, file: string): { meta: PostMeta; body: string } {
@@ -22,11 +34,26 @@ export function parsePost(source: string, file: string): { meta: PostMeta; body:
     if (!fields[key]) throw new Error(`${file}: frontmatter is missing "${key}"`);
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fields.date!)) throw new Error(`${file}: date is YYYY-MM-DD`);
-  return { meta: fields as PostMeta, body: match[2]! };
+  const body = match[2]!;
+  const minutes = Math.max(1, Math.round(body.split(/\s+/).length / WORDS_A_MINUTE));
+  return { meta: { ...(fields as Omit<PostMeta, 'minutes'>), minutes }, body };
 }
 
+const escapeHtml = (text: string) =>
+  text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
+
 export function blogPlugin(): Plugin {
-  const marked = new Marked({ gfm: true });
+  const marked = new Marked({
+    gfm: true,
+    renderer: {
+      // The look of components/public/CodeBlock; the post page does the copying.
+      code: ({ text, lang }) =>
+        `<div class="prose-code"><div><span>${lang === 'bash' ? 'Terminal' : (lang ?? '')}</span><button type="button" data-copy>Copy</button></div><pre tabindex="0"><code>${escapeHtml(text)}</code></pre></div>`,
+      // Every picture is made at this size (scripts/generate-blog-art.mjs).
+      image: ({ href, text, title }) =>
+        `<figure><img src="${href}" alt="${escapeHtml(text)}" width="1600" height="840" loading="lazy" decoding="async">${title ? `<figcaption>${escapeHtml(title)}</figcaption>` : ''}</figure>`,
+    },
+  });
   return {
     name: 'orbit-blog',
     transform(source, id) {

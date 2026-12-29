@@ -49,6 +49,7 @@ export const ALL_TOOLS: string[] = [
   'append_note',
   'claim_card',
   'claim_next_card',
+  'finish_card',
   'release_card',
   'add_card_link',
   'find_cards_by_link',
@@ -91,6 +92,7 @@ export const ALL_TOOLS: string[] = [
   'list_board_messages',
   'set_chat_level',
   'invite_member',
+  'get_updates',
   'list_notifications',
   'mark_notification_read',
   'mark_notification_unread',
@@ -888,6 +890,16 @@ export const CASES: Record<string, ToolCases> = {
       code: 'OUT_OF_SCOPE',
     },
   },
+  get_updates: {
+    happy: {
+      args: () => ({}),
+      check: (d) => {
+        assert(Array.isArray(d.items) && typeof d.position === 'string', 'get_updates payload');
+      },
+    },
+    invalid: { args: () => ({ done: 'yesterday' }), code: 'VALIDATION' },
+    scope: { args: () => ({}), token: 'none', code: 'OUT_OF_SCOPE' },
+  },
   list_notifications: {
     happy: {
       args: () => ({}),
@@ -963,7 +975,7 @@ export const CASES: Record<string, ToolCases> = {
       // with ORB_VALIDATION instead of round-tripping.
       code: 'VALIDATION',
     },
-    scope: { args: () => ({ emoji: '🚀' }), token: 'none', code: 'OUT_OF_SCOPE' },
+    scope: { args: () => ({ emoji: '🚀', label: 'x' }), token: 'none', code: 'OUT_OF_SCOPE' },
   },
   set_card_status: {
     happy: {
@@ -1139,6 +1151,29 @@ export const CASES: Record<string, ToolCases> = {
     invalid: { args: () => ({ card_id: world.card, ttl_seconds: 5 }), code: 'VALIDATION' },
     scope: {
       args: () => ({ card_id: world.card2b, ttl_seconds: 60 }),
+      token: 'readOnly',
+      code: 'OUT_OF_SCOPE',
+    },
+  },
+  finish_card: {
+    happy: {
+      args: () => ({
+        card_id: world.card,
+        outcome: 'done',
+        // No token: the claim stays for release_card below.
+        summary: 'Contract run is through.',
+      }),
+      check: (d) => {
+        uuid(d, 'comment_id');
+        assert(d.moved === false && d.resolved === false, 'finish_card moved a card unasked');
+      },
+    },
+    invalid: {
+      args: () => ({ card_id: world.card, outcome: 'maybe', summary: 'x' }),
+      code: 'VALIDATION',
+    },
+    scope: {
+      args: () => ({ card_id: world.card2b, outcome: 'done', summary: 'x' }),
       token: 'readOnly',
       code: 'OUT_OF_SCOPE',
     },

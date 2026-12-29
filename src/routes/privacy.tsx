@@ -4,15 +4,24 @@
 // rights, complaint right. Linked at signup. NOT legal advice — the
 // maintainer reviews the text before it ships.
 import { LegalPage, LegalSection } from '../components/legal/LegalPage';
+import { Facts } from '../components/public/ContentPage';
+import { TrackingSwitch } from '../components/TrackingSwitch';
 import { brand } from '../lib/brand';
 
 export default function PrivacyPolicy() {
   return (
     <LegalPage
       title={`Privacy Policy — ${brand.name}`}
-      description={`How ${brand.name} handles your personal data: what we collect, why, the lawful bases, who receives it, how long we keep it, and your rights.`}
+      description={`How ${brand.name} handles your personal data: what we collect, why, what we record about your use, who receives it, how long we keep it, and your rights.`}
       path="/privacy"
-      updated="November 28, 2026"
+      updated="December 28, 2026"
+      lead={`What personal data we collect when you use ${brand.name}, why, who receives it, and the rights you have.`}
+      inShort={[
+        `${brand.name} is free. In return we record how it is used, linked to your account once you accept.`,
+        'We do not send what you write to analytics, we do not sell data, and we show no ads.',
+        'You can export your data, delete your account and turn recording off yourself.',
+        'Usage records are kept for up to a year, screen recordings for up to 30 days. They outlast your account, unless you ask us to delete them.',
+      ]}
       contents={[
         'Who we are',
         'What we collect and why',
@@ -28,8 +37,9 @@ export default function PrivacyPolicy() {
       <p>
         This policy explains what personal data {brand.name} ({brand.legalName}, the data
         controller) collects when you use {brand.name}, why we process it, and the rights you have.
-        Plain language first: we collect the minimum needed to run a kanban board service, we never
-        sell data, and analytics are cookieless.
+        In short: {brand.name} is free, and in return we record how it is used, in detail and linked
+        to your account. We do not send what you write to analytics, we do not sell data, and we
+        show no ads. If you are not okay with being recorded, please do not use {brand.name}.
       </p>
 
       <LegalSection n="1" title="Who we are">
@@ -41,32 +51,94 @@ export default function PrivacyPolicy() {
       </LegalSection>
 
       <LegalSection n="2" title="What we collect and why">
-        <p>The data falls into two groups:</p>
-        <p>
-          <strong>Account data</strong> — your email address, display name, optional avatar, theme
-          and status preferences, and the workspaces/boards/cards you create. Purpose: providing the
-          service you signed up for. Lawful basis: <em>performance of a contract</em> (GDPR Art.
-          6(1)(b)) — the account is the service.
-        </p>
-        <p>
-          <strong>Product analytics</strong> — cookieless, aggregated usage events (page opens,
-          feature usage, error rates) processed by PostHog Cloud (US region) through a first-party
-          proxy. No cookies are set for analytics, no cross-site tracking, no advertising. Purpose:
-          understanding which features are used so development effort goes where use is. Lawful
-          basis: <em>legitimate interest</em> (Art. 6(1)(f)) — improving the product you use; the
-          balancing test (LIA) concluded because the data is aggregated, cookieless, and never used
-          to profile individuals.
-        </p>
-        <p>
-          <strong>Service security</strong> — IP addresses and request logs processed by our
-          infrastructure providers to rate-limit abuse and detect incidents. Lawful basis:{' '}
-          <em>legitimate interest</em> in keeping the service available and secure.
-        </p>
+        <p>The data falls into four groups:</p>
+        <Facts
+          rows={[
+            {
+              name: 'Account data',
+              text: (
+                <>
+                  <p>
+                    Your email address, display name, optional avatar, theme and status preferences,
+                    and the workspaces/boards/cards you create.
+                  </p>
+                  <p>
+                    Purpose: providing the service you signed up for. Lawful basis:{' '}
+                    <em>performance of a contract</em> (GDPR Art. 6(1)(b)) — the account is the
+                    service.
+                  </p>
+                </>
+              ),
+            },
+            {
+              name: <>How you use {brand.name}</>,
+              text: (
+                <>
+                  <p>
+                    The pages you open, what you click and where, the actions you take (such as
+                    creating or moving a card), how fast pages load, the errors you meet, your
+                    device, browser and approximate location, and recordings of your screen in{' '}
+                    {brand.name}. In recordings all text, fields and images are hidden: they show
+                    layout and movement. Once you accept the notice in the app, this is linked to
+                    your account and to the browser you use. Before that, or if you turn it off, we
+                    only count use without cookies, an id or a recording.
+                  </p>
+                  <p>
+                    Purpose: finding problems and deciding what to improve. Lawful basis:{' '}
+                    <em>consent</em> (Art. 6(1)(a)) for what is linked to you and stored on your
+                    device, and <em>legitimate interest</em> (Art. 6(1)(f)) for the anonymous
+                    counts.
+                  </p>
+                </>
+              ),
+            },
+            {
+              name: 'What your agents do',
+              text: (
+                <>
+                  <p>
+                    For each request of an AI agent you connect: the tool it called, when, how long
+                    it took, whether it worked or was refused, and the name of the app it runs in,
+                    linked to your account, connection and workspace.
+                  </p>
+                  <p>
+                    Lawful basis: <em>legitimate interest</em> in running the agent service and
+                    keeping it safe.
+                  </p>
+                </>
+              ),
+            },
+            {
+              name: 'Logs, traces and security',
+              text: (
+                <>
+                  <p>
+                    For each request to our servers: the kind of page or action, the time, the
+                    duration, the result, your country and, where we know it, your account id. Our
+                    hosting providers also process IP addresses to limit abuse and detect incidents.
+                  </p>
+                  <p>
+                    Lawful basis: <em>legitimate interest</em> in keeping the service available and
+                    secure.
+                  </p>
+                </>
+              ),
+            },
+          ]}
+        />
+        <h3>What we never send to analytics or logs</h3>
+        <ul>
+          <li>the text of your cards, comments, chat messages and searches;</li>
+          <li>the names of your boards;</li>
+          <li>your email address, passwords or tokens;</li>
+          <li>invite links;</li>
+          <li>what your agents send or receive.</li>
+        </ul>
       </LegalSection>
 
       <LegalSection n="3" title="Who receives your data (subprocessors)">
         <p>We use a small set of processors, each bound by a data-processing agreement:</p>
-        <ul class="list-disc space-y-1 pl-5">
+        <ul>
           <li>
             <strong>Supabase</strong> (database, authentication, file storage) — stores account and
             content data.
@@ -75,17 +147,17 @@ export default function PrivacyPolicy() {
             <strong>Cloudflare</strong> (hosting, CDN, DDoS protection) — serves the application.
           </li>
           <li>
-            <strong>PostHog Cloud US</strong> (product analytics, cookieless) — receives aggregated
-            usage events.
+            <strong>PostHog Cloud US</strong> (analytics, recordings, logs and traces) — receives
+            the usage, agent and log records described above.
           </li>
           <li>
-            <strong>Resend</strong> (transactional email) — sends invite and sign-in emails when you
-            request them.
+            <strong>Resend</strong> (email) — sends invite and sign-in emails when you request them,
+            changes to our terms and this policy, and news about {brand.name} unless you turn it off
+            (Home → Notifications).
           </li>
         </ul>
         <p>
-          The current list with each vendor's transfer mechanism lives on the subprocessors page
-          (linked below when published).
+          Ask us at {brand.contactEmail} for the current list with each vendor's transfer mechanism.
         </p>
       </LegalSection>
 
@@ -108,17 +180,22 @@ export default function PrivacyPolicy() {
           under your name and photo, so that its record stays whole. The same applies when you leave
           a workspace. You can ask us to remove your name and photo from it. If you sign up again
           with the same email after the deletion, you start as a new person. Residual copies in
-          encrypted database backups age out within 30 days of deletion. Request logs are kept at
-          most 30 days.
+          encrypted database backups age out within 30 days of deletion.
+        </p>
+        <p>
+          Usage and agent records are kept for up to one year, screen recordings for up to 30 days,
+          and logs and traces for up to 30 days. Deleting your account does not delete them early:
+          email us and we will delete the ones linked to your account.
         </p>
       </LegalSection>
 
       <LegalSection n="6" title="Your rights">
         <p>
           You have the rights GDPR grants: access, rectification, erasure, restriction, portability,
-          and objection. Two are self-service:
+          and objection. You can withdraw your consent to being recorded at any time, below or in
+          Home → Your data; what was recorded before stays lawful. Two more are self-service:
         </p>
-        <ul class="list-disc space-y-1 pl-5">
+        <ul>
           <li>
             <strong>Export</strong> — Home → Your data → "Export my data" downloads a
             machine-readable copy of your account and the content you can access (JSON/CSV) — your
@@ -155,10 +232,12 @@ export default function PrivacyPolicy() {
 
       <LegalSection n="8" title="Cookies">
         <p>
-          {brand.name} sets only strictly necessary cookies: your sign-in session (Supabase auth),
-          your workspace choice, and your theme preference. No analytics or advertising cookies —
-          PostHog runs in cookieless mode, so there is no consent banner to click.
+          {brand.name} always sets the cookies it needs to work: your sign-in session, your
+          workspace choice and your theme. Once you accept being recorded, PostHog also keeps an id
+          and your answer in a cookie and in this browser's storage. There are no advertising
+          cookies.
         </p>
+        <TrackingSwitch />
       </LegalSection>
 
       <LegalSection n="9" title="Changes">

@@ -38,7 +38,9 @@ minimumReleaseAgeExclude:
 #   fflate 0.7.5 — GHSA-px8p-9vwx-vf98 (unzipSync infinite loop on
 #                  malformed ZIP64)
 #   ws 8.23.1    — GHSA-37g9-w4hg-h9qr (unbounded auto-pong memory DoS)
+#   parse5 8.1.1 — GHSA-wp8c-jm64-5g84, only in eslint-plugin-solid (lint)
 overrides:
   fflate@0.7.3: 0.7.5
   ws@8.21.0: 8.23.1
   ws@8.22.0: 8.23.1
+  parse5@7.3.0: 8.1.1

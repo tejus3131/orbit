@@ -63,6 +63,11 @@ decision as ADR-000N below.
 | [0035](./0035-generated-workspace-theme.md)                | The theme is generated from one hue per workspace                                                            | Accepted                                       | partial                                    |
 | [0036](./0036-navigation-and-app-frame.md)                 | One app frame, and the address decides what it shows                                                         | Accepted                                       | partial                                    |
 | [0037](./0037-a-list-can-finish-cards.md)                  | A list can finish the cards moved into it                                                                    | Accepted                                       | done                                       |
+| [0038](./0038-tracking-with-consent.md)                    | Full tracking, after people are told                                                                         | Accepted                                       | done                                       |
+| [0039](./0039-a-claim-holds-against-other-agents.md)       | A claim holds against other agents                                                                           | Accepted                                       | done                                       |
+| [0040](./0040-agents-read-their-own-updates.md)            | Agents read their own updates, not the person's bell                                                         | Accepted                                       | done                                       |
+| [0041](./0041-older-tabs-keep-saving.md)                   | Older tabs keep saving after a release                                                                       | Accepted                                       | done                                       |
+| [0042](./0042-emails-need-an-approval.md)                  | Release and policy emails go out after their own approval                                                    | Accepted                                       | done                                       |
 
 ## Adding a decision
 

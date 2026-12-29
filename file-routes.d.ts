@@ -54,6 +54,18 @@ declare module "virtual:file-routes" {
       $$route?: undefined;
     },
     {
+      path: "/api/emails/send";
+      page: false;
+      $POST: FileRouteLazyRef<Pick<typeof import("./src/routes/api/emails/send"), Extract<"POST", keyof typeof import("./src/routes/api/emails/send")>>>;
+      $$route?: undefined;
+    },
+    {
+      path: "/api/emails/unsubscribe/:id";
+      page: false;
+      $POST: FileRouteLazyRef<Pick<typeof import("./src/routes/api/emails/unsubscribe/[id]"), Extract<"POST", keyof typeof import("./src/routes/api/emails/unsubscribe/[id]")>>>;
+      $$route?: undefined;
+    },
+    {
       path: "/api/health";
       page: false;
       $HEAD: FileRouteLazyRef<Pick<typeof import("./src/routes/api/health"), Extract<"HEAD", keyof typeof import("./src/routes/api/health")>>>;
@@ -240,6 +252,12 @@ declare module "virtual:file-routes" {
       path: "/u/:userId";
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/u/[userId]"), Extract<"default", keyof typeof import("./src/routes/u/[userId]")>>>;
+      $$route?: undefined;
+    },
+    {
+      path: "/unsubscribe/:id";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/unsubscribe/[id]"), Extract<"default", keyof typeof import("./src/routes/unsubscribe/[id]")>>>;
       $$route?: undefined;
     },
     {
@@ -481,6 +499,14 @@ declare module "virtual:file-routes" {
       id: "/mcp/authorize";
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/mcp/authorize"), Extract<"default", keyof typeof import("./src/routes/mcp/authorize")>>>;
+      $$route?: undefined;
+      children?: undefined;
+    },
+    {
+      path: "/unsubscribe/:id";
+      id: "/unsubscribe/:id";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/unsubscribe/[id]"), Extract<"default", keyof typeof import("./src/routes/unsubscribe/[id]")>>>;
       $$route?: undefined;
       children?: undefined;
     },

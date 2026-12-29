@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { brand } from './brand';
+import { brand, serverNameOf } from './brand';
 
 const edgeBrand = JSON.parse(
   readFileSync(
@@ -43,4 +43,22 @@ describe('brand parity — src/lib/brand.ts ↔ supabase/functions/mcp/brand.jso
   it('carries the same base URL (the edge advertises the consent page)', () => {
     expect(edgeBrand.url).toBe(brand.url);
   });
+});
+
+// Files that cannot import brand.ts carry the artwork's version by hand.
+describe('the artwork version', () => {
+  it.each(['src/sw.ts', 'public/offline.html', 'supabase/functions/mcp/http.ts'])(
+    '%s asks for the current artwork',
+    (file) => {
+      const text = readFileSync(fileURLToPath(new URL(`../../${file}`, import.meta.url)), 'utf8');
+      const versions = [...text.matchAll(/\.(?:png|ico)\?v=(\w+)/g)].map((match) => match[1]);
+      expect(versions.length).toBeGreaterThan(0);
+      expect(new Set(versions)).toEqual(new Set([brand.artVersion]));
+    },
+  );
+});
+
+it('names the server in one word, for the command people copy', () => {
+  expect(serverNameOf('Orbit')).toBe('orbit');
+  expect(serverNameOf('Orbit Preview')).toBe('orbit-preview');
 });

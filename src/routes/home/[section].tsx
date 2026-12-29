@@ -25,12 +25,15 @@ import { PanelBoundary } from '../../components/PanelBoundary';
 import { OfflineFallback } from '../../components/OfflineFallback';
 import { Section } from '../../components/profile/Section';
 import { PictureNameSection } from '../../components/profile/PictureNameSection';
+import { WorkspaceColoursSection } from '../../components/profile/WorkspaceColoursSection';
 import { PriorityColorsSection } from '../../components/profile/PriorityColorsSection';
 import { McpConnectionsSection } from '../../components/profile/McpConnectionsSection';
 import { PasskeySection } from '../../components/profile/PasskeySection';
 import { SecuritySection } from '../../components/profile/SecuritySection';
 import { AgentNoticesSection } from '../../components/profile/AgentNoticesSection';
+import { NewsEmailsSection } from '../../components/profile/NewsEmailsSection';
 import { WorkHoursSection } from '../../components/profile/WorkHoursSection';
+import { TrackingSection } from '../../components/profile/TrackingSection';
 import { YourDataSection } from '../../components/profile/YourDataSection';
 import { DangerZone } from '../../components/profile/DangerZone';
 
@@ -95,6 +98,7 @@ export default function AccountPage(props: RouteProps<'/home/:section'>) {
                     <Match when={name() === 'notifications'}>
                       <AgentNoticesSection />
                       <WorkHoursSection />
+                      <NewsEmailsSection />
                     </Match>
                     <Match when={name() === 'appearance'}>
                       <Section title="Theme">
@@ -104,6 +108,7 @@ export default function AccountPage(props: RouteProps<'/home/:section'>) {
                         </p>
                         <ThemePicker theme={() => profile().theme} />
                       </Section>
+                      <WorkspaceColoursSection />
                       <PriorityColorsSection on={profile().priority_colors} />
                       <Section title="Keyboard and cursor">
                         <SingleKeysSwitch />
@@ -120,6 +125,7 @@ export default function AccountPage(props: RouteProps<'/home/:section'>) {
                     </Match>
                     <Match when={name() === 'data'}>
                       <YourDataSection />
+                      <TrackingSection />
                       <DangerZone />
                       <p class="text-orb-sm text-orb-text-3">
                         {brand.name} v{APP_VERSION} ({COMMIT_SHA})

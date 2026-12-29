@@ -16,6 +16,7 @@ import routes from 'virtual:file-routes';
 // own leg, tested there): the browser SDK points at OUR origin and the leg
 // forwards ONLY the SDK's known endpoint families upstream — a same-domain
 // path beats the ad-blocker blocklists that match *.posthog.com.
+import { anyBuild } from './server/any-build';
 import { authGuard } from './server/auth-guard';
 import { forwards } from './server/forwards';
 import { isAppPath } from './lib/nav/addresses';
@@ -35,7 +36,7 @@ import { shellRoute } from './server/shell';
 // public/_headers covers the static-asset layer the middleware never sees
 // (the braces). App routes carry no SEO value and leak board/workspace
 // titles into SERPs if indexed.
-const NOINDEX_PREFIXES = ['/invite/', '/mcp/authorize', '/playground'] as const;
+const NOINDEX_PREFIXES = ['/invite/', '/unsubscribe/', '/mcp/authorize', '/playground'] as const;
 
 const noindexAppRoutes: StartMiddleware = (event, next) => {
   const path = new URL(event.request.url).pathname;
@@ -53,6 +54,7 @@ export default [
   // (src/server/server-timing.ts, card #125).
   serverTiming,
   securityHeaders,
+  anyBuild,
   posthogProxy,
   noindexAppRoutes,
   // Before authGuard: /_shell is not an app route (the guard's own test

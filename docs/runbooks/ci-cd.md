@@ -308,6 +308,12 @@ deploy":
 | `supabase/functions/**`                                                                               | `supabase functions deploy mcp --no-verify-jwt --yes` (preview)  |
 | `src/**`, `public/**`, `env.ts`, `vite.config.ts`, `wrangler.jsonc`, `package.json`, `pnpm-lock.yaml` | `CLOUDFLARE_ENV=preview vite build && pnpm exec wrangler deploy` |
 
+Before `wrangler deploy`, on preview and production,
+`scripts/keep-live-assets.mjs` copies the live version's scripts and styles
+(the ones its `sw.js` names) into the new build. Cloudflare switches over in
+about a minute; until then the old version can still answer with a page, and
+without its files that page has no styling. It only warns when it fails.
+
 `concurrency: deploy-preview` queues deploys (never cancels a
 mid-deploy). A queued run may compute its base before the in-flight run
 tags; it then deploys a superset of the strand — idempotent by design,
@@ -403,6 +409,28 @@ Every deploy is a visible release — no deploy happens without a record:
   instead of them.
 - **Release PR merge method**: a merge commit — see
   [Merge methods](#merge-methods).
+
+### W12 — `send-emails` (workflow_dispatch, started by `deploy-prod`)
+
+Release and policy emails ([ADR-0042](../decisions/0042-emails-need-an-approval.md)).
+
+1. **Write it.** After the changelog, `node scripts/release.mjs email` drafts
+   `content/emails/release-X.Y.Z.md`. Edit it, or delete it to send none. A change
+   of the terms or the policy needs `content/emails/policy-YYYY-MM-DD.md`; a test
+   fails without it.
+2. **Look at it.** The preview deploy sends a test copy to preview's contact
+   address, and the playground shows it under Emails.
+3. **Approve the release.** The run page of `deploy-prod` shows the text above the
+   approval. The deploy sends a test copy to the production contact address.
+4. **Approve the emails.** `send-emails` waits for a second `production` approval.
+   Approve it, and everyone gets it once.
+
+**To fix a text**, reject the `send-emails` run. The release stays live and nobody
+got anything. Change the file through a PR and release again: that sends a new test
+copy and asks again. A text that was approved cannot be changed.
+
+**To go on** after a failure or the limit of 50 a day, run `send-emails` by hand from
+`main` with the same names. Nobody gets an email twice.
 
 ### Merge methods
 
@@ -711,28 +739,29 @@ Same name, different value per environment — the workflow declares
 `environment:` and GitHub injects the right set; no env-branching in
 workflow code.
 
-| Name                            | Type     | `preview` env                                                                                                                                                     | `production` env               |
-| ------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| `CLOUDFLARE_API_TOKEN`          | Secret   | preview CF token                                                                                                                                                  | prod CF token                  |
-| `SUPABASE_ACCESS_TOKEN`         | Secret   | same (both-project token)                                                                                                                                         | same                           |
-| `SUPABASE_DB_PASSWORD`          | Secret   | preview DB password                                                                                                                                               | prod DB password               |
-| `CF_ACCESS_CLIENT_ID`           | Secret   | Access service token ID (also the perf journey, W6, and the post-deploy smoke, W2)                                                                                | —                              |
-| `CF_ACCESS_CLIENT_SECRET`       | Secret   | Access service token secret (also the perf journey, W6, and the post-deploy smoke, W2)                                                                            | —                              |
-| `SUPABASE_SECRET_KEY`           | Secret   | perf-nightly sign-in (W6, #125)                                                                                                                                   | —                              |
-| `E2E_PERF_EMAIL`                | Secret   | perf account email (W6)                                                                                                                                           | —                              |
-| `E2E_PERF_NAME`                 | Secret   | perf account display name (W6)                                                                                                                                    | —                              |
-| `HOG_PERSONAL_API_KEY`          | Secret   | PostHog personal API key with `error_tracking:write` — the source-map upload's key (card #122; **not yet set** — the upload step skips with a notice until it is) | same                           |
-| `CLOUDFLARE_ACCOUNT_ID`         | Variable | same                                                                                                                                                              | same                           |
-| `SUPABASE_PROJECT_REF`          | Variable | preview ref                                                                                                                                                       | prod ref                       |
-| `SUPABASE_POOLER_HOST`          | Variable | preview pooler host                                                                                                                                               | prod pooler host               |
-| `VITE_SUPABASE_URL`             | Variable | preview project URL                                                                                                                                               | prod project URL               |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | Variable | preview publishable key                                                                                                                                           | prod publishable key           |
-| `VITE_APP_URL`                  | Variable | preview app URL (also W6's `BASE_URL`)                                                                                                                            | prod app URL                   |
-| `VITE_CONTACT_EMAIL`            | Variable | `support@preview.orbit.tejusgupta.dev`                                                                                                                            | `support@orbit.tejusgupta.dev` |
-| `VITE_POSTHOG_KEY`              | Variable | PostHog ingest key (public-by-design; details in [posthog.md](./posthog.md))                                                                                      | same                           |
-| `VITE_APP_ENV`                  | Variable | `preview`                                                                                                                                                         | `production`                   |
-| `POSTHOG_PROJECT_ID`            | Variable | the PostHog project id (publishable; the source-map upload's target, card #122; **not yet set**)                                                                  | same                           |
-| `POSTHOG_APP_HOST`              | Variable | PostHog app host (default `https://us.posthog.com`; set only for EU cloud)                                                                                        | same                           |
+| Name                            | Type                | `preview` env                                                                                                                                                     | `production` env               |
+| ------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| `CLOUDFLARE_API_TOKEN`          | Secret              | preview CF token                                                                                                                                                  | prod CF token                  |
+| `SUPABASE_ACCESS_TOKEN`         | Secret              | same (both-project token)                                                                                                                                         | same                           |
+| `SUPABASE_DB_PASSWORD`          | Secret              | preview DB password                                                                                                                                               | prod DB password               |
+| `CF_ACCESS_CLIENT_ID`           | Secret              | Access service token ID (also the perf journey, W6, and the post-deploy smoke, W2)                                                                                | —                              |
+| `CF_ACCESS_CLIENT_SECRET`       | Secret              | Access service token secret (also the perf journey, W6, and the post-deploy smoke, W2)                                                                            | —                              |
+| `SUPABASE_SECRET_KEY`           | Secret              | perf-nightly sign-in (W6, #125)                                                                                                                                   | —                              |
+| `E2E_PERF_EMAIL`                | Secret              | perf account email (W6)                                                                                                                                           | —                              |
+| `E2E_PERF_NAME`                 | Secret              | perf account display name (W6)                                                                                                                                    | —                              |
+| `HOG_PERSONAL_API_KEY`          | Secret              | PostHog personal API key with `error_tracking:write` — the source-map upload's key (card #122; **not yet set** — the upload step skips with a notice until it is) | same                           |
+| `CLOUDFLARE_ACCOUNT_ID`         | Variable            | same                                                                                                                                                              | same                           |
+| `SUPABASE_PROJECT_REF`          | Variable            | preview ref                                                                                                                                                       | prod ref                       |
+| `SUPABASE_POOLER_HOST`          | Variable            | preview pooler host                                                                                                                                               | prod pooler host               |
+| `VITE_SUPABASE_URL`             | Variable            | preview project URL                                                                                                                                               | prod project URL               |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Variable            | preview publishable key                                                                                                                                           | prod publishable key           |
+| `VITE_APP_URL`                  | Variable            | preview app URL (also W6's `BASE_URL`)                                                                                                                            | prod app URL                   |
+| `VITE_CONTACT_EMAIL`            | Variable            | `support@preview.orbit.tejusgupta.dev`                                                                                                                            | `support@orbit.tejusgupta.dev` |
+| `VITE_POSTHOG_KEY`              | Variable            | PostHog ingest key (public-by-design; details in [posthog.md](./posthog.md))                                                                                      | same                           |
+| `VITE_APP_NAME`                 | Set in the workflow | `Orbit Preview` (deploy-preview.yml: the build and the smoke check)                                                                                               | unset, so `Orbit`              |
+| `VITE_APP_ENV`                  | Variable            | `preview`                                                                                                                                                         | `production`                   |
+| `POSTHOG_PROJECT_ID`            | Variable            | the PostHog project id (publishable; the source-map upload's target, card #122; **not yet set**)                                                                  | same                           |
+| `POSTHOG_APP_HOST`              | Variable            | PostHog app host (default `https://us.posthog.com`; set only for EU cloud)                                                                                        | same                           |
 
 `SUPABASE_ACCESS_TOKEN` is passed to **both** Supabase steps of each
 deploy workflow: "Push migrations" and "Deploy MCP edge function"
@@ -741,6 +770,14 @@ deploy workflow: "Push migrations" and "Deploy MCP edge function"
 the `--remote` URL, but it also receives the access token. ADR-15 item 2
 says the access token is used only for `functions deploy`; that is not
 true today — see [ADR-0015 → Verification](../decisions/0015-ci-credentials-policy.md#verification).
+
+A third step uses the token: "Set the auth emails"
+(`node scripts/auth-emails.mjs`) runs after the worker leg and gives Supabase
+Auth the texts of [`src/lib/emails.ts`](../../src/lib/emails.ts). It changes
+the subject and the text of four emails and no other setting. The token needs
+the `auth_config_write` and `project_admin_write` permissions (**Auth config** and
+**Project settings**, both read and write). Without them Supabase refuses, the step warns,
+the old texts stay, and the deploy goes on.
 
 The CF Access pair is for the preview runs behind the human
 gate — the nightly perf journey (W6, #125) and the post-deploy

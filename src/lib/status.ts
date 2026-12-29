@@ -8,7 +8,15 @@ import { AuthRequiredError } from './auth-required';
 import { orbitFromPostgrest } from './errors/catalogue';
 import { offlineRead } from './offline-query';
 
-export type StatusPreset = { emoji: string | null; label: string | null; dnd: boolean };
+export type StatusPreset = {
+  emoji: string | null;
+  label: string | null;
+  dnd: boolean;
+  /** A `clear-after` choice. Missing on what was saved before 0169. */
+  after?: string;
+};
+
+export type ScheduledStatus = StatusPreset & { startsAt: string; clearAt: string | null };
 
 export type MyStatus = {
   emoji: string | null;
@@ -17,6 +25,10 @@ export type MyStatus = {
   clearAt: string | null;
   dnd: boolean;
   presets: StatusPreset[];
+  /** The last few used, newest first (0169). */
+  recents: StatusPreset[];
+  /** The one that takes over at its time (0170). */
+  scheduled: ScheduledStatus | null;
   workStart: string | null;
   workEnd: string | null;
   workdays: number[];
@@ -32,6 +44,8 @@ const EMPTY: MyStatus = {
   clearAt: null,
   dnd: false,
   presets: [],
+  recents: [],
+  scheduled: null,
   workStart: null,
   workEnd: null,
   workdays: [1, 2, 3, 4, 5],
@@ -96,6 +110,8 @@ export async function readMyStatus(): Promise<MyStatus> {
     clear_at: string | null;
     dnd: boolean | null;
     presets: StatusPreset[] | null;
+    recents: StatusPreset[] | null;
+    scheduled: (StatusPreset & { starts_at: string; clear_at: string | null }) | null;
     work_start: string | null;
     work_end: string | null;
     workdays: number[] | null;
@@ -107,6 +123,14 @@ export async function readMyStatus(): Promise<MyStatus> {
     clearAt: row.clear_at ?? null,
     dnd: row.dnd ?? false,
     presets: row.presets ?? [],
+    recents: row.recents ?? [],
+    scheduled: row.scheduled && {
+      emoji: row.scheduled.emoji,
+      label: row.scheduled.label,
+      dnd: row.scheduled.dnd,
+      startsAt: row.scheduled.starts_at,
+      clearAt: row.scheduled.clear_at,
+    },
     workStart: row.work_start ?? null,
     workEnd: row.work_end ?? null,
     workdays: row.workdays ?? [1, 2, 3, 4, 5],
@@ -131,6 +155,13 @@ async function writeStatus(input: {
   label?: string | null;
   /** Minutes until it clears itself; null/undefined = no limit. */
   minutes?: number | null;
+  /** The choice behind the minutes, to offer it again. */
+  after?: string;
+  /** Chosen times, ISO. A start in the future makes it wait. */
+  startsAt?: string | null;
+  clearAt?: string | null;
+  /** Only drop the one that waits. */
+  cancelScheduled?: boolean;
   dnd?: boolean;
 }): Promise<MyStatus> {
   'use server';
@@ -149,6 +180,10 @@ async function writeStatus(input: {
       label: input.label ?? null,
       dnd: Boolean(input.dnd),
       minutes: input.minutes ?? null,
+      after: input.after ?? '',
+      starts_at: input.startsAt ?? null,
+      clear_at: input.clearAt ?? null,
+      cancel_scheduled: input.cancelScheduled ?? false,
     } as never,
   });
   if (error) {
@@ -163,7 +198,7 @@ async function writeStatusPreset(preset: StatusPreset): Promise<MyStatus> {
   const user = await requireUser(supabase);
   if (!user) throw new AuthRequiredError();
   // One write path (ADR-5): the read-modify-write the old TS writer did
-  // (read presets, replace the matching one, cap at 8) is the op's —
+  // (read presets, replace the matching one) is the op's —
   // atomic now, identical on both surfaces.
   const { error } = await supabase.rpc('mcp_save_status_preset', {
     p_user_id: user.id,
@@ -171,6 +206,7 @@ async function writeStatusPreset(preset: StatusPreset): Promise<MyStatus> {
       emoji: preset.emoji ?? null,
       label: preset.label ?? null,
       dnd: Boolean(preset.dnd),
+      after: preset.after ?? '',
     } as never,
   });
   if (error) {

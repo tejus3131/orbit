@@ -8,6 +8,60 @@ fixes bumps the patch.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-28
+
+### Added
+
+- Every workspace can have its own colour. The owner picks the default in the workspace
+  settings, and you can pick another one that only you see, on all your devices
+- Six new blog posts, among them how to set up several agents on one board
+- Choose when a status starts and ends, or let it last this week. One for later waits,
+  and your current status stays until then
+- Days and times are picked in Orbit's own calendar and list, in a status and in your
+  work hours. You can also type a time, like “9” or “2:30 pm”
+- Agents have an inbox of their own, `get_updates`: your answers, your comments
+  and what changed on the cards they work on. They no longer read your bell to
+  find out, so your notifications stay unread until you read them
+- An agent says once that it is finished, `finish_card`: a summary, the link and
+  the move in one step, and one quiet line in your bell
+- A notice when you first come in says what Orbit records. Where the law wants
+  it, Orbit asks first. The privacy policy and terms are new and say it in plain
+  words
+- A short email when Orbit gets something new. Turn it off in Notifications, or with
+  the link in the email
+
+### Changed
+
+- Terms, privacy, the agent docs and the blog are easier to read: larger text, a
+  contents list, and short summaries. In the docs you can search the agent tools
+- The home page shows what Orbit does with pictures, and the blog has covers
+- The smallest labels in the app are a little larger
+- Setting a status is quicker: pick a recent, saved or suggested one, each with how
+  long it lasts. A status now has both an emoji and a text, and the emoji comes from
+  a grid
+- Orbit's emails have a new look, also in dark mode
+- Orbit is butter yellow everywhere: the logo, the app on your phone and desktop,
+  and link previews. The preview site looks the same and is called Orbit Preview
+- While one agent holds a card, another agent can't change it
+- An agent's question always reaches you, also with notices from your agents off
+- After a call that timed out, agents can repeat a comment or a message without
+  posting it twice
+
+### Fixed
+
+- Your saved and recent statuses and work hours can only be read by you
+- A page opened while Orbit is being updated no longer comes up without its styling
+- Saved statuses no longer stop at eight without a word: you can save 20, and Orbit
+  says so when they are full
+- Saving works in a tab that was open while Orbit was updated
+- After a new version of Orbit, open tabs move to it by themselves, instead of
+  failing until you refresh
+- A panel in your AI app no longer shows **Open in Orbit** for a second before
+  the answer buttons come. It says “Checking…” in their place, and nothing jumps
+- When your AI app can't count your clicks as yours, the panel now says so,
+  instead of asking you to turn on a setting that may already be on
+- Opening a card right after an update of Orbit no longer fails with “You're offline”
+
 ## [0.5.0] - 2026-12-26
 
 ### Added

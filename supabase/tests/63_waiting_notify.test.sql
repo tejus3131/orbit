@@ -77,7 +77,7 @@ select is(pg_temp.waits('mia') + pg_temp.waits('olivia'), 0, 'nothing waits');
 
 select pg_temp.person('mia', 'select to_jsonb(public.set_agent_notices(false)::text)');
 select pg_temp.ask('Again?');
-select is(pg_temp.told('mia'), '{}', 'with notices from their agents off they are not told');
+select is(pg_temp.told('mia'), '{"Again?"}', 'a question arrives also with notices from their agents off');
 select is(pg_temp.waits('mia'), 1, 'but Home still lists it');
 select throws_ok($$insert into public.events (kind, audience, entity_type, entity_id) values ('nonsense', 'inbox', 'card', gen_random_uuid())$$,
   '23514', null, 'the kinds stay a closed list');
