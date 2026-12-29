@@ -10,6 +10,8 @@ fixes bumps the patch.
 
 ### Added
 
+- **Write** and **Preview** wherever you write Markdown: card descriptions, comments,
+  chat and a board's description. Buttons add headings, bold text, lists and links
 - An email now and then with the new blog posts. The same switch in Notifications turns
   it off
 
@@ -25,6 +27,8 @@ fixes bumps the patch.
 
 - The notice about notifications that can't be set up has a **Close** button and stays
   closed. In Brave it names the setting that blocks them
+- New lines typed with **Enter** in a description, or pasted, are kept
+- The description of a board shows its Markdown
 
 ## [0.6.0] - 2026-12-28
 

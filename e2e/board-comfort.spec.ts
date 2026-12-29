@@ -52,7 +52,36 @@ test('the pane stays closed, a full card is made in one go, priorities take a co
     await form.getByRole('button', { name: '+ Assign' }).click();
     await form.getByRole('button', { name: 'Olivia Owner' }).click();
     await form.getByLabel('Link address').fill(`https://example.com/${run}`);
-    await form.locator('[contenteditable]').fill('Why this matters');
+    // Enter, a paste, the buttons and undo, all as a person does them.
+    const text = form.locator('[contenteditable]');
+    await text.click();
+    await page.keyboard.type('Why this matters');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await text.evaluate((el) => {
+      const data = new DataTransfer();
+      data.setData('text/plain', 'one\n  - <b>two</b>\nthree');
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true }));
+    });
+    // The browser keeps one new line at the end, for the caret.
+    await expect(text).toHaveJSProperty(
+      'textContent',
+      'Why this matters\n\none\n  - <b>two</b>\nthree\n',
+    );
+    for (const _ of 'three') await page.keyboard.press('Shift+ArrowLeft');
+    await form.getByRole('button', { name: 'Bold' }).click();
+    await expect(text).toContainText('**three**');
+    await page.keyboard.press('ControlOrMeta+b');
+    await expect(text).not.toContainText('**');
+    await page.keyboard.press('ControlOrMeta+b');
+    await form.getByRole('button', { name: 'Bullets' }).click();
+    await expect(text).toContainText('- **three**');
+    await form.getByRole('tab', { name: 'Preview' }).click();
+    const preview = form.getByRole('tabpanel');
+    await expect(preview.locator('li strong', { hasText: 'three' })).toBeVisible();
+    await expect(text).toBeHidden();
+    await form.getByRole('tab', { name: 'Write' }).click();
+    await expect(text).toBeFocused();
     const saved = page.waitForResponse((res) => /\/_server\/data\/createCard/.test(res.url()));
     await form.getByRole('button', { name: 'Add card' }).click();
     await expect(form).toBeHidden();
@@ -65,6 +94,14 @@ test('the pane stays closed, a full card is made in one go, priorities take a co
     // By its title: a link on the card is a link of its own.
     await made.getByText(title).click();
     await expect(page.getByRole('complementary')).toContainText('Why this matters');
+
+    // Looking at the preview is not leaving the editor, which would save it.
+    const drawer = page.getByRole('complementary');
+    await drawer.getByRole('button', { name: 'Edit', exact: true }).click();
+    await drawer.getByRole('tab', { name: 'Preview' }).first().click();
+    await drawer.locator('[data-markdown-preview]').click();
+    await expect(drawer.getByRole('button', { name: 'Cancel' })).toBeVisible();
+    await drawer.getByRole('button', { name: 'Cancel' }).click();
   });
 
   await test.step('priority colours are off, then on, and stay on', async () => {

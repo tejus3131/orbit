@@ -1,6 +1,6 @@
 # Feature: Cards
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-01 · **Describes:** current · **Cards:** #144, #118
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-29 · **Describes:** current · **Cards:** #144, #118
 **Purpose:** The unit of work: creating, editing, numbering, prioritising, moving, and resolving cards. Cards are never deleted.
 
 ## What it does (user's words)
@@ -18,7 +18,8 @@ board but is never lost, and I can bring it back."
   `resolve_card` checks `edit`, `0059`). Viewers read and comment.
 - **Title** 1–200 characters (`0001`). **Description** ≤ 8,000
   characters, markdown with mentions (truncated by `updateCard` and
-  `mcp_exec`).
+  `mcp_exec`). Every Markdown box has Write and Preview
+  (`src/components/board/MarkdownFrame.tsx`).
 - **Numbers** (`0023_teams_org_numbers_workspace.sql`): a `BEFORE INSERT`
   trigger (`assign_card_number`) takes the next value from
   `workspace_counters`, so `#N` is unique **across the workspace**, not

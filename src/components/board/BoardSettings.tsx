@@ -9,9 +9,14 @@ import { type Member, type WorkspaceDetail } from '../../lib/workspaces';
 import { setBoardTeamAccess } from '../../lib/teams';
 import { errorMessage } from '../../lib/error-message';
 import { useOffline } from '../../lib/use-offline';
+import { renderMarkdown } from '../../lib/markdown';
+import { Button } from '../ui/Button';
 import { AgentNotes } from './AgentNotes';
+import { SmartTextarea } from './SmartTextarea';
 import { refusedOffline } from '../OfflineToast';
 import { OfflineNote } from '../OfflineNote';
+
+const DESCRIPTION_MAX = 4000;
 
 /**
  * Board settings drawer — the board's own management surface:
@@ -84,7 +89,16 @@ export function BoardSettings(props: {
   // The description textarea starts as a mirror of the server value; null
   // means "not editing" (the rendered markdown shows instead).
   const description = () => descriptionDraft() ?? props.board.description;
+  const tooLong = () => description().length > DESCRIPTION_MAX;
+  const rendered = () => (
+    <div
+      class="prose-card mt-1 text-sm leading-relaxed"
+      // oxlint-disable-next-line solid/no-innerhtml -- renderMarkdown() sanitizes (DOMPurify)
+      innerHTML={renderMarkdown(props.board.description)}
+    />
+  );
   const saveDescription = () => {
+    if (tooLong()) return;
     // Offline the editor stays open with what was typed (ADR-0026).
     if (refusedOffline()) return;
     if (descriptionDraft() !== null && descriptionDraft() !== props.board.description) {
@@ -143,27 +157,33 @@ export function BoardSettings(props: {
           </form>
         </Show>
 
-        <label class="mt-3 block text-xs text-neutral-400">
-          Description <span class="text-neutral-300">(markdown — shown on this board)</span>
-        </label>
+        <label class="mt-3 block text-xs text-neutral-400">Description</label>
         <Show
           when={descriptionDraft() !== null || props.canEdit}
           fallback={
-            <p class="prose-card mt-1 text-sm text-neutral-600 dark:text-neutral-300">
-              {props.board.description || <span class="text-neutral-400">No description</span>}
-            </p>
+            <Show
+              when={props.board.description}
+              fallback={<p class="mt-1 text-sm text-orb-text-3">No description</p>}
+            >
+              {rendered()}
+            </Show>
           }
         >
           <Show
             when={descriptionDraft() !== null}
             fallback={
-              <button
-                type="button"
-                class="mt-1 w-full rounded-lg border border-dashed border-neutral-300 px-3 py-2 text-left text-xs text-neutral-500 hover:border-neutral-400 dark:border-neutral-700 dark:hover:border-neutral-600"
-                onClick={() => setDescriptionDraft(props.board.description)}
-              >
-                {props.board.description ? 'Edit description…' : '+ Add a description…'}
-              </button>
+              <>
+                <Show when={props.board.description}>{rendered()}</Show>
+                <div class="mt-orb-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setDescriptionDraft(props.board.description)}
+                  >
+                    {props.board.description ? 'Edit description' : 'Add a description'}
+                  </Button>
+                </div>
+              </>
             }
           >
             <form
@@ -173,28 +193,30 @@ export function BoardSettings(props: {
                 saveDescription();
               }}
             >
-              <textarea
-                class="w-full"
-                rows={4}
-                maxlength={4000}
-                placeholder="What is this board for? Scope, goals, links…"
+              <SmartTextarea
                 value={description()}
-                onInput={(event) => setDescriptionDraft(event.currentTarget.value)}
+                onInput={setDescriptionDraft}
+                members={[]}
+                teams={[]}
+                cards={[]}
+                crossCards={[]}
+                rows={5}
+                autofocus
+                onSend={saveDescription}
+                placeholder="What is this board for? Scope, goals, links…"
               />
-              <div class="flex justify-end gap-2">
-                <button
-                  type="button"
-                  class="rounded-lg px-3 py-1.5 text-xs font-medium text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                  onClick={() => setDescriptionDraft(null)}
-                >
+              <div class="flex items-center justify-end gap-orb-2">
+                <Show when={tooLong()}>
+                  <p role="alert" class="flex-1 text-orb-xs text-orb-danger">
+                    {`At most ${DESCRIPTION_MAX} characters. This has ${description().length}.`}
+                  </p>
+                </Show>
+                <Button variant="ghost" size="sm" onClick={() => setDescriptionDraft(null)}>
                   Cancel
-                </button>
-                <button
-                  type="submit"
-                  class="rounded-lg bg-orb-accent px-3 py-1.5 text-xs font-semibold text-orb-on-accent hover:bg-orb-accent-hover"
-                >
+                </Button>
+                <Button type="submit" size="sm" disabled={tooLong()}>
                   Save
-                </button>
+                </Button>
               </div>
             </form>
           </Show>
