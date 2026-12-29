@@ -112,15 +112,10 @@ export function CardDrawer(props: CardDrawerProps) {
   onCleanup(() => clearTimeout(savedTimer));
   // An open drawer is an open scope (its fresh rows don't toast); it
   // re-keys when the provisional id swaps for the durable echo.
-  let releaseScope: (() => void) | undefined;
   createEffect(
     () => cardIdNow(),
-    (id) => {
-      releaseScope?.();
-      releaseScope = openCardScope(id);
-    },
+    (id) => openCardScope(id),
   );
-  onCleanup(() => releaseScope?.());
 
   // ── blocked mentions: people who can't see this board ─────────────────
   const access = createMentionAccess(props, { card, cardIdNow });

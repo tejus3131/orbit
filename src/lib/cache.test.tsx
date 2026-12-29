@@ -43,6 +43,18 @@ describe('client cache', () => {
     const stored = await cacheGet<{ assignees: string[] }>('card:c1');
     // What IndexedDB does on put; a proxy throws DataCloneError here.
     expect(structuredClone(stored)).toEqual({ id: 'c1', assignees: ['p1'], title: 'moved' });
+
+    // Deeper: a board made of old rows and new ones.
+    const board = { at: new Date(0), cards: [state.card, { id: 'c2', from: { ...state.card } }] };
+    cachePut('board:b1', board);
+    await settle();
+    expect(structuredClone(await cacheGet('board:b1'))).toEqual({
+      at: new Date(0),
+      cards: [
+        { id: 'c1', assignees: ['p1'] },
+        { id: 'c2', from: { id: 'c1', assignees: ['p1'] } },
+      ],
+    });
   });
 
   it('round-trips a value', async () => {
