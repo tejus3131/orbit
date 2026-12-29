@@ -1,26 +1,17 @@
-// The playground's light/dark and hue switch. It re-themes the whole page
-// the way a workspace theme will, saves nothing, and puts the viewer's own
-// theme back on leaving.
+// The playground's light/dark switch. It saves nothing, and puts the viewer's
+// own theme back on leaving.
 import { For, createSignal, onSettled } from 'solid-js';
 
-import { DEFAULT_HUE, applyAccent, clearAccent } from '../../lib/accent';
 import { applyTheme, readThemeCookieClient } from '../../lib/theme';
-import { ColorPicker } from '../ui/ColorPicker';
 
 type Mode = 'light' | 'dark';
 
 // Module state, so the choice holds while moving between playground pages.
-const chosen: { hue: number; mode: Mode | null } = { hue: DEFAULT_HUE, mode: null };
+const chosen: { mode: Mode | null } = { mode: null };
 
 export function ThemeControls() {
-  const [hue, setHue] = createSignal(chosen.hue);
   const [mode, setMode] = createSignal<Mode>(chosen.mode ?? 'light');
 
-  const pickHue = (next: number) => {
-    chosen.hue = next;
-    setHue(next);
-    applyAccent(next, document.documentElement);
-  };
   const pickMode = (next: Mode) => {
     chosen.mode = next;
     setMode(next);
@@ -30,9 +21,7 @@ export function ThemeControls() {
   onSettled(() => {
     const root = document.documentElement;
     pickMode(chosen.mode ?? (root.classList.contains('dark') ? 'dark' : 'light'));
-    applyAccent(chosen.hue, root);
     return () => {
-      clearAccent(root);
       applyTheme(readThemeCookieClient());
     };
   });
@@ -56,7 +45,6 @@ export function ThemeControls() {
           )}
         </For>
       </div>
-      <ColorPicker label="Workspace colour" value={hue()} onChange={pickHue} />
     </div>
   );
 }

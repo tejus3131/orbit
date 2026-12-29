@@ -1,14 +1,13 @@
 /* The Orbit token layer — docs/standards/design-system.md (ADR-0035).
    Raw `--orb-*` custom properties carry the meaning; app.css maps them into
    Tailwind's theme so utilities (bg-orb-bg, text-orb-text…) read the SAME
-   variables. The neutrals are tinted by --orb-hue in CSS; the accent values
-   below are butter's, and src/lib/accent.ts overrides them for another hue
-   (accent.test.tsx keeps the two in step and checks contrast at every hue). */
+   variables. One colour, butter (ADR-0043): --orb-hue tints the neutrals, and
+   tokens.test.tsx checks the contrast. */
 
 :root {
   --orb-hue: 95;
 
-  /* accent — generated from the hue */
+  /* accent — butter */
   --orb-accent: oklch(0.8691 0.1541 95);
   --orb-accent-hover: oklch(0.8341 0.1541 95);
   --orb-accent-pressed: oklch(0.7991 0.1541 95);

@@ -8,6 +8,19 @@ fixes bumps the patch.
 
 ## [Unreleased]
 
+### Changed
+
+- The title bar of the installed app is dark or light like the page, not yellow
+
+### Removed
+
+- Workspace colours. Orbit is butter yellow for everyone again
+
+### Fixed
+
+- The notice about notifications that can't be set up has a **Close** button and stays
+  closed. In Brave it names the setting that blocks them
+
 ## [0.6.0] - 2026-12-28
 
 ### Added

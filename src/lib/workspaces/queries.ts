@@ -37,10 +37,9 @@ const readMyWorkspaces = GET(async (): Promise<MyWorkspace[]> => {
   const user = await requireUser(supabase);
   if (!user) throw new AuthRequiredError();
 
-  const prefsRead = supabase.from('person_prefs').select('colour, teams(workspace_id)');
   const { data } = await supabase
     .from('workspace_members')
-    .select('role, workspaces(id, name, board_creation, colour)')
+    .select('role, workspaces(id, name, board_creation)')
     .eq('user_id', user.id) // RLS shows every peer's row too — keep only mine
     .order('created_at');
   // The teams this user administers, per workspace (creation powers).
@@ -59,19 +58,11 @@ const readMyWorkspaces = GET(async (): Promise<MyWorkspace[]> => {
     bucket.push({ id: row.teams.id, name: row.teams.name });
     adminTeams.set(row.teams.workspace_id, bucket);
   }
-  // RLS answers with my own rows only.
-  const { data: prefs } = await prefsRead;
-  const myColours = new Map((prefs ?? []).map((row) => [row.teams?.workspace_id, row.colour]));
   const current = readWorkspaceCookie();
   const list = (data ?? []).flatMap((row) => {
     // The generated types type the join as always-present; it isn't when
     // a membership row lost its workspace (impossible today, but typed so).
-    const ws = row.workspaces as {
-      id: string;
-      name: string;
-      board_creation: string;
-      colour: number;
-    } | null;
+    const ws = row.workspaces as { id: string; name: string; board_creation: string } | null;
     return ws
       ? [
           {
@@ -80,8 +71,6 @@ const readMyWorkspaces = GET(async (): Promise<MyWorkspace[]> => {
             role: row.role as WorkspaceRole,
             current: false,
             board_creation: (ws.board_creation as MyWorkspace['board_creation']) ?? 'team_admins',
-            colour: ws.colour,
-            my_colour: myColours.get(ws.id) ?? null,
             team_admin_of: adminTeams.get(ws.id) ?? [],
           },
         ]

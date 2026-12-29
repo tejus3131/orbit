@@ -770,7 +770,7 @@ body:has(.orb-frame[data-left-over='true']) .orb-conn {
   flex: 1 0 auto;
 }
 
-/* The browser's own checkboxes, radios and sliders follow the workspace too. */
+/* The browser's own checkboxes, radios and sliders wear the accent too. */
 :root {
   accent-color: var(--orb-accent-strong);
 }

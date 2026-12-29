@@ -6,7 +6,6 @@ import { createSignal, flush } from 'solid-js';
 
 import { IconButton } from './Button';
 import { Checkbox, Switch } from './Choice';
-import { ColorPicker } from './ColorPicker';
 import { Dialog } from './Dialog';
 import { EntityChip } from './EntityChip';
 import { Menu } from './Popover';
@@ -139,16 +138,6 @@ describe('Tabs', () => {
     fireEvent.keyDown(list, { key: 'ArrowRight' });
     flush();
     expect(value()).toBe('a');
-  });
-});
-
-describe('ColorPicker', () => {
-  it('a preset and the slider both report a hue', () => {
-    const seen: number[] = [];
-    render(() => <ColorPicker label="Colour" value={95} onChange={(hue) => seen.push(hue)} />);
-    fireEvent.click(screen.getByRole('radio', { name: 'Sky' }));
-    fireEvent.input(screen.getByRole('slider'), { target: { value: '12' } });
-    expect(seen).toEqual([235, 12]);
   });
 });
 
