@@ -5,7 +5,14 @@
 // accepting the history it inherits.
 import { describe, expect, it } from 'vitest';
 
-import { draftEmail, draftSection, extractNotes, nextVersion } from './release.mjs';
+import {
+  draftEmail,
+  draftSection,
+  extractNotes,
+  nextVersion,
+  postFacts,
+  postsToAnnounce,
+} from './release.mjs';
 
 const COMMITS = [
   // Real subjects (parsed through the commit grammar): feat, fix, perf
@@ -110,5 +117,31 @@ describe('draftEmail', () => {
     const notes = '### Fixed\n\n- f1\n\n### Added\n\n- a1\n  goes on\n- a2\n- a3\n- a4\n- a5\n- a6';
     expect(draftEmail(notes)).toBe('- a1\n  goes on\n- a2\n- a3\n- a4\n- a5');
     expect(draftEmail('### Fixed\n\n- f1')).toBe('- f1');
+  });
+});
+
+describe('the blog email', () => {
+  it('reads the title and the description of a post', () => {
+    expect(
+      postFacts('---\ntitle: One: a post\ndescription: Why\ndate: 2026-12-28\n---\nx'),
+    ).toEqual({
+      title: 'One: a post',
+      description: 'Why',
+      date: '2026-12-28',
+    });
+  });
+
+  it('takes the posts no email has named, newest first', () => {
+    const posts = [
+      { slug: 'old', date: '2026-12-01' },
+      { slug: 'sent', date: '2026-12-28' },
+      { slug: 'new', date: '2026-12-29' },
+      { slug: 'newest', date: '2027-01-02' },
+    ];
+    expect(postsToAnnounce(posts, [{ name: 'blog-2026-12-28', text: '- sent\n' }])).toEqual([
+      'newest',
+      'new',
+    ]);
+    expect(postsToAnnounce(posts.slice(0, 1), [])).toEqual(['old']);
   });
 });

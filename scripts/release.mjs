@@ -17,7 +17,11 @@
 //   node scripts/release.mjs email      write content/emails/release-X.Y.Z.md
 //                                       from that section: the email about the
 //                                       release (ADR-0042). Edit it for people,
-//                                       or delete it to send none.
+//                                       or delete it to send none. Written only
+//                                       when the maintainer wants one.
+//   node scripts/release.mjs blog-email write content/emails/blog-<today>.md with
+//                                       the posts no email has named yet. Same
+//                                       rules: delete a line, or the file.
 //
 // Semver policy (card #218): the count starts at 0.1.0; a release that
 // holds a `feat` bumps the minor, anything else bumps the patch. Pre-1.0
@@ -32,7 +36,7 @@
 // adds anything users actually feel by hand) and is EDITED for people
 // before it lands — card and PR numbers never reach users.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 
 import { parseHeader } from './commit-conventions.mjs';
 
@@ -113,6 +117,29 @@ export function draftEmail(notes) {
   return [...points('Added'), ...points('Changed'), ...points('Fixed')].slice(0, 5).join('\n');
 }
 
+/** What an email says about a post, from the top of its file. */
+export function postFacts(source) {
+  const fact = (name) => source.match(new RegExp(`^${name}: *(.+)$`, 'm'))?.[1].trim() ?? '';
+  return { title: fact('title'), description: fact('description'), date: fact('date') };
+}
+
+/** The posts for the next blog email, newest first: not named in an email
+ * before, and not older than the last one.
+ * @param {{ slug: string; date: string }[]} posts
+ * @param {{ name: string; text: string }[]} emails - the blog emails so far */
+export function postsToAnnounce(posts, emails) {
+  const named = new Set(emails.flatMap(({ text }) => text.match(/(?<=^- ).+$/gm) ?? []));
+  const last =
+    emails
+      .map(({ name }) => name.slice('blog-'.length))
+      .sort()
+      .at(-1) ?? '';
+  return posts
+    .filter(({ slug, date }) => !named.has(slug) && date >= last)
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .map(({ slug }) => slug);
+}
+
 /** The vX.Y.Z tag matching a full semver, so `v*`-prefixed non-version
  * tags can never seed a draft range. */
 const VERSION_TAG = /^v(\d+)\.(\d+)\.(\d+)$/;
@@ -169,6 +196,25 @@ if (import.meta.main) {
     if (!points) throw new Error(`CHANGELOG.md has nothing for ${pkg.version}`);
     writeFileSync(file, `${points}\n`, { flag: 'wx' });
     console.log(`Wrote ${file}. Edit it for people, or delete it to send none.`);
+    process.exit(0);
+  }
+
+  if (args[0] === 'blog-email') {
+    const read = (folder, wanted) =>
+      readdirSync(folder)
+        .filter((file) => wanted.test(file))
+        .map((file) => ({
+          name: file.slice(0, -3),
+          text: readFileSync(`${folder}/${file}`, 'utf8'),
+        }));
+    const slugs = postsToAnnounce(
+      read('content/blog', /\.md$/).map(({ name, text }) => ({ slug: name, ...postFacts(text) })),
+      read('content/emails', /^blog-.+\.md$/),
+    );
+    if (slugs.length === 0) throw new Error('Every post was in an email already');
+    const file = `content/emails/blog-${new Date().toISOString().slice(0, 10)}.md`;
+    writeFileSync(file, `${slugs.map((slug) => `- ${slug}`).join('\n')}\n`, { flag: 'wx' });
+    console.log(`Wrote ${file}. The first post is the subject. Delete a line to leave a post out.`);
     process.exit(0);
   }
 

@@ -412,25 +412,30 @@ Every deploy is a visible release — no deploy happens without a record:
 
 ### W12 — `send-emails` (workflow_dispatch, started by `deploy-prod`)
 
-Release and policy emails ([ADR-0042](../decisions/0042-emails-need-an-approval.md)).
+Release, blog and policy emails ([ADR-0042](../decisions/0042-emails-need-an-approval.md)).
 
-1. **Write it.** After the changelog, `node scripts/release.mjs email` drafts
-   `content/emails/release-X.Y.Z.md`. Edit it, or delete it to send none. A change
-   of the terms or the policy needs `content/emails/policy-YYYY-MM-DD.md`; a test
-   fails without it.
+1. **Choose.** No file, no email, and each kind is its own choice:
+
+   | Email                  | When                                                            | How to write it                                                          |
+   | ---------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------ |
+   | `release-X.Y.Z.md`     | Only when the maintainer asks for one. Most releases have none. | `node scripts/release.mjs email` drafts it from the changelog            |
+   | `blog-YYYY-MM-DD.md`   | Weekly or every two weeks, when there are new posts             | `node scripts/release.mjs blog-email` lists the posts no email named yet |
+   | `policy-YYYY-MM-DD.md` | Only when the terms or the policy change; a test asks for it    | By hand                                                                  |
+
 2. **Look at it.** The preview deploy sends a test copy to preview's contact
    address, and the playground shows it under Emails.
 3. **Approve the release.** The run page of `deploy-prod` shows the text above the
    approval. The deploy sends a test copy to the production contact address.
-4. **Approve the emails.** `send-emails` waits for a second `production` approval.
-   Approve it, and everyone gets it once.
+4. **Approve each email.** Every email has a `send-emails` run of its own, named
+   after it, that waits for a `production` approval. Approve it, and everyone gets
+   it once. Reject it, and nobody does; the other emails are not affected.
 
 **To fix a text**, reject the `send-emails` run. The release stays live and nobody
 got anything. Change the file through a PR and release again: that sends a new test
 copy and asks again. A text that was approved cannot be changed.
 
 **To go on** after a failure or the limit of 50 a day, run `send-emails` by hand from
-`main` with the same names. Nobody gets an email twice.
+`main` with the same name. Nobody gets an email twice.
 
 ### Merge methods
 
