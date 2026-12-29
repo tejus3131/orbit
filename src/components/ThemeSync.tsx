@@ -55,11 +55,6 @@ export function ThemeSync(props: { me: () => MeProfile | null }) {
         readAt = Date.now();
         void revalidate('me');
       };
-      // My own workspace colours come with my workspaces.
-      const readAll = () => {
-        read();
-        void revalidate('workspaces');
-      };
       const onReturn = () => {
         if (document.visibilityState === 'visible' && Date.now() - readAt > RETURN_MS) read();
       };
@@ -73,7 +68,7 @@ export function ThemeSync(props: { me: () => MeProfile | null }) {
           meId: () => id,
           onProfile: () => {
             clearTimeout(confirm);
-            confirm = setTimeout(readAll, CONFIRM_MS);
+            confirm = setTimeout(read, CONFIRM_MS);
             void (async () => {
               const { data } = await client
                 .from('accounts')
@@ -82,7 +77,7 @@ export function ThemeSync(props: { me: () => MeProfile | null }) {
                 .maybeSingle();
               const theme = parseTheme(data?.theme);
               if (theme) followAccount(theme);
-              readAll();
+              read();
             })();
           },
         });

@@ -30,7 +30,6 @@ import { BoardsContext } from './boards-context';
 import { createFrameCommands } from './create-frame-commands';
 import { LeftPane } from './LeftPane';
 import { TopBar } from './TopBar';
-import { WorkspaceColour } from './WorkspaceColour';
 
 const BoardsHost = lazy(() => import('./BoardsHost'));
 const CommandPalette = lazy(() => import('./CommandPalette'));
@@ -181,11 +180,6 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
 
   return (
     <BoardsContext value={boards}>
-      <Errored fallback={null}>
-        <Loading fallback={null}>
-          <WorkspaceColour workspace={workspaces().find((w) => w.id === pathWorkspace()) ?? null} />
-        </Loading>
-      </Errored>
       <div class="orb-frame bg-orb-bg text-orb-text" data-left-over={over() ? 'true' : 'false'}>
         <Show when={over()}>
           <div class="fixed inset-0 z-40 bg-black/20" onClick={() => setOver(false)} />

@@ -11,9 +11,33 @@ import { appName } from '../lib/brand';
 import { wireSwUpdates } from '../lib/sw-update';
 import { trackingNoticeOpen } from '../lib/tracking-choice';
 import { useOffline } from '../lib/use-offline';
+import { Button } from './ui/Button';
 import { Icon } from './ui/Icon';
 
 const PROMPT_KEY = 'orbit:push-prompt';
+/** The notice about failing push was closed here. Forgotten once push works,
+ *  so that a new failure is told again. */
+const CLOSED_KEY = 'orbit:push-notice-closed';
+
+const stored = (key: string): boolean => {
+  try {
+    return localStorage.getItem(key) !== null;
+  } catch {
+    return false; // blocked storage
+  }
+};
+const store = (key: string, on: boolean): void => {
+  try {
+    if (on) localStorage.setItem(key, '1');
+    else localStorage.removeItem(key);
+  } catch {
+    // blocked storage
+  }
+};
+
+/** Brave allows notifications and still refuses to deliver them, until a
+ *  setting of its own is on. Only the browser itself can say it is Brave. */
+const isBrave = () => typeof navigator !== 'undefined' && 'brave' in navigator;
 
 export function PushSetup() {
   // #255 — subscribing saves through the server: offline the chip's
@@ -22,8 +46,12 @@ export function PushSetup() {
   const [prompting, setPrompting] = createSignal(false);
   // #225 — honest failure: the renewal path above must not look alive
   // when it broke. A failed sync (fresh subscribe or the server save)
-  // shows the notice until a later sync succeeds.
+  // shows the notice until a later sync succeeds, or the person closes it.
   const [syncFailed, setSyncFailed] = createSignal(false);
+  const [retrying, setRetrying] = createSignal(false);
+  const failed = () => {
+    if (!stored(CLOSED_KEY)) setSyncFailed(true);
+  };
 
   /** Subscribe (or re-confirm the existing subscription) with the server. */
   const syncSubscription = async (registration: ServiceWorkerRegistration) => {
@@ -50,7 +78,7 @@ export function PushSetup() {
       if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) {
         // A subscription the server can't store is as dead as a rotated
         // one — surface it, don't quietly keep the old row.
-        setSyncFailed(true);
+        failed();
         return;
       }
       await savePushSubscription({
@@ -59,12 +87,24 @@ export function PushSetup() {
         auth: json.keys.auth,
       });
       setSyncFailed(false);
+      store(CLOSED_KEY, false);
     } catch {
       // A silent failure here is the bug this fixes (#225): push would
       // look on while nothing delivers. The notice clears when a later
       // sync succeeds (every app load retries).
-      setSyncFailed(true);
+      failed();
     }
+  };
+
+  const retry = async () => {
+    setRetrying(true);
+    const registration = await navigator.serviceWorker.getRegistration().catch(() => undefined);
+    if (registration) await syncSubscription(registration);
+    setRetrying(false);
+  };
+  const close = () => {
+    store(CLOSED_KEY, true);
+    setSyncFailed(false);
   };
 
   const enable = async () => {
@@ -81,11 +121,7 @@ export function PushSetup() {
   };
 
   const notNow = () => {
-    try {
-      localStorage.setItem(PROMPT_KEY, '1');
-    } catch {
-      // ignore
-    }
+    store(PROMPT_KEY, true);
     setPrompting(false);
   };
 
@@ -113,7 +149,7 @@ export function PushSetup() {
         if (typeof Notification !== 'undefined') {
           if (Notification.permission === 'granted') {
             await syncSubscription(registration);
-          } else if (Notification.permission === 'default' && !localStorage.getItem(PROMPT_KEY)) {
+          } else if (Notification.permission === 'default' && !stored(PROMPT_KEY)) {
             setPrompting(true);
           }
         }
@@ -156,11 +192,6 @@ export function PushSetup() {
           <Show when={offline()}>
             <p class="text-neutral-500 dark:text-neutral-400">Needs a connection — offline.</p>
           </Show>
-          <Show when={syncFailed()}>
-            <p class="text-neutral-500 dark:text-neutral-400">
-              Couldn't set up push — the app retries on the next load.
-            </p>
-          </Show>
         </div>
       </Show>
       {/* #225 — the chip only exists while permission is undecided; an
@@ -173,12 +204,25 @@ export function PushSetup() {
         >
           <p class="flex items-center gap-1.5 font-semibold">
             <Icon name="bell" />
-            Push needs attention
+            Notifications can’t reach this browser
           </p>
           <p class="text-neutral-500 dark:text-neutral-400">
-            Notifications couldn't be renewed on this browser — they may not arrive until it
-            succeeds. The app retries on the next load.
+            <Show
+              when={isBrave()}
+              fallback={`Your browser allows them, but could not set them up. You still see everything in ${appName}.`}
+            >
+              Brave blocks them. Open <b class="select-all">brave://settings/privacy</b>, turn on{' '}
+              <b>Use Google services for push messaging</b>, and restart Brave.
+            </Show>
           </p>
+          <div class="flex gap-2">
+            <Button size="sm" disabled={offline() || retrying()} onClick={() => void retry()}>
+              Try again
+            </Button>
+            <Button size="sm" variant="ghost" onClick={close}>
+              Close
+            </Button>
+          </div>
         </div>
       </Show>
     </>

@@ -1,9 +1,7 @@
-// Tabs, selection, the empty and failed states, and the colour picker.
+// Tabs, selection, and the empty and failed states.
 import { For, createSignal } from 'solid-js';
 
-import { DEFAULT_HUE } from '../../lib/accent';
 import { Button } from '../ui/Button';
-import { ColorPicker } from '../ui/ColorPicker';
 import { Icon } from '../ui/Icon';
 import { EmptyState, ErrorState } from '../ui/States';
 import { Tabs } from '../ui/Tabs';
@@ -14,7 +12,6 @@ const PLACES = ['Home', 'Roadmap', 'Marketing'];
 export function NavigationGallery() {
   const [tab, setTab] = createSignal('details');
   const [place, setPlace] = createSignal('Roadmap');
-  const [hue, setHue] = createSignal(DEFAULT_HUE);
   return (
     <>
       <Row label="Tabs">
@@ -66,15 +63,6 @@ export function NavigationGallery() {
           body="Your boards are safe."
           errorId="7F3A"
           onRetry={() => {}}
-        />
-      </Row>
-      <Row label="Colour picker, and offline">
-        <ColorPicker label="Colour here" value={hue()} onChange={setHue} />
-        <ColorPicker
-          label="Offline"
-          value={hue()}
-          onChange={setHue}
-          disabledReason="You’re offline. Reconnect to change the colour."
         />
       </Row>
     </>
