@@ -4,27 +4,21 @@ import { For, Show, createEffect, createSignal, onSettled } from 'solid-js';
 
 import { useEntities } from '../../lib/entity-store';
 import { type CardView, type CrossCard } from '../../lib/boards';
+import { renderMarkdown } from '../../lib/markdown';
+import { createMarkdownContext } from '../../lib/markdown-context';
+import { format, type Format } from '../../lib/markdown-format';
 
 import { type Member, type TeamView } from '../../lib/workspaces';
+import { MarkdownFrame } from './MarkdownFrame';
 
-/** A textarea that knows the board: typing `@` offers members, `#` offers
- *  cards (number + title) — Slack-style. Selecting inserts the real token,
- *  so every rendered @/# is an actual reference. */
-/** A textarea that knows the board and LOOKS like Slack:
- *  - typing `@` offers members, `#` offers cards; picking inserts the
- *    real reference (`@[Name](team:id)` / `#N`) — but the box shows a
- *    clean chip instead of the raw markdown (a synced backdrop renders
- *    the highlight while the textarea's own text stays transparent);
- *  - `sendOnEnter` gives comment boxes Enter-to-send (Shift+Enter
- *    newlines; the dropdown's Enter always picks the highlighted item).
- */
 /**
  * The mention composer — Slack/Trello-style: a contenteditable box whose
  * @mentions, #citations, #tags, and cross-board references are REAL
  * chips (non-editable inline nodes). One Backspace removes a whole chip
  * (the browser treats it as a single unit), the raw markdown is never
  * visible while typing, and the serialized markdown travels in
- * props.value/onInput exactly as before.
+ * props.value/onInput. Write and Preview come with every one of them
+ * (MarkdownFrame).
  */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function SmartTextarea(props: {
@@ -77,51 +71,114 @@ export function SmartTextarea(props: {
     props.workspaceId ? entities.tagsOfWorkspace(props.workspaceId) : (props.workspaceTags ?? []);
 
   // ── serialization: chips + text → markdown ─────────────────────────
-  const serialize = (): string => {
-    if (!root) return props.value;
-    const out: string[] = [];
+  /** What the box holds, in order: the Markdown of each piece and its node. */
+  const pieces = (): { node: Node; text: string }[] => {
+    const out: { node: Node; text: string }[] = [];
     const walk = (node: Node) => {
       if (node.nodeType === Node.TEXT_NODE) {
-        out.push(node.textContent ?? '');
+        out.push({ node, text: node.textContent ?? '' });
         return;
       }
       if (node.nodeType !== Node.ELEMENT_NODE) return;
       const el = node as HTMLElement;
-      if (el.tagName === 'BR') {
-        out.push('\n');
-        return;
-      }
+      const add = (text: string) => out.push({ node, text });
+      const label = el.textContent ?? '';
       const mention = el.getAttribute('data-mention');
-      if (mention) {
-        const label = (el.textContent ?? '').replace(/^@/, '');
-        const [kind, id] = mention.split(':');
-        out.push(`[${label}](${kind}:${id})`);
-        return;
-      }
-      if (el.hasAttribute('data-cite')) {
-        out.push(`#${el.getAttribute('data-cite')}`);
-        return;
-      }
+      const cite = el.getAttribute('data-cite');
       const tag = el.getAttribute('data-tag');
-      if (tag) {
-        out.push(`[#${el.textContent?.replace(/^#/, '')}](tag:${tag})`);
-        return;
-      }
       const cross = el.getAttribute('data-cross');
-      if (cross) {
-        out.push(`[${el.textContent}](card:${cross})`);
-        return;
-      }
       const board = el.getAttribute('data-board');
-      if (board) {
-        out.push(`[${(el.textContent ?? '').trim()}](board:${board})`);
-        return;
-      }
+      // A last <br> only holds an empty line open; it is not a line of its own.
+      if (el.tagName === 'BR') return void (el.nextSibling && add('\n'));
+      if (mention) return void add(`[${label.replace(/^@/, '')}](${mention})`);
+      if (cite !== null) return void add(`#${cite}`);
+      if (tag) return void add(`[#${label.replace(/^#/, '')}](tag:${tag})`);
+      if (cross) return void add(`[${label}](card:${cross})`);
+      if (board) return void add(`[${label.trim()}](board:${board})`);
+      // Browsers put a line into a <div> of its own.
+      if (el.tagName === 'DIV' && el.previousSibling) add('\n');
       for (const child of el.childNodes) walk(child);
     };
-    for (const child of root.childNodes) walk(child);
-    return out.join('');
+    for (const child of root?.childNodes ?? []) walk(child);
+    return out;
   };
+  const serialize = (): string =>
+    root
+      ? pieces()
+          .map((piece) => piece.text)
+          .join('')
+      : props.value;
+
+  const indexOf = (node: Node) => [...node.parentNode!.childNodes].indexOf(node as ChildNode);
+  /** Where a place in the box is in the Markdown, and the other way round. */
+  const toOffset = (container: Node, offset: number): number => {
+    const place = document.createRange();
+    place.setStart(container, offset);
+    let at = 0;
+    for (const { node, text } of pieces()) {
+      if (node === container && node.nodeType === Node.TEXT_NODE) return at + offset;
+      if (place.comparePoint(node.parentNode!, indexOf(node)) >= 0) return at;
+      at += text.length;
+    }
+    return at;
+  };
+  const toPlace = (offset: number): [Node, number] => {
+    let at = 0;
+    for (const { node, text } of pieces()) {
+      const past = at + text.length;
+      if (node.nodeType === Node.TEXT_NODE) {
+        if (offset <= past) return [node, offset - at];
+      } else if (offset <= at) return [node.parentNode!, indexOf(node)];
+      at = past;
+    }
+    return [root!, root!.childNodes.length];
+  };
+  const select = (start: number, end: number) => {
+    const range = document.createRange();
+    range.setStart(...toPlace(start));
+    range.setEnd(...toPlace(end));
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  };
+
+  /** Type plain text over the selection, so that undo knows it. As HTML when
+   *  it has several lines: `insertText` would put each into a <div>. */
+  const insertPlain = (text: string) => {
+    if (!text) document.execCommand('delete');
+    else if (!text.includes('\n')) document.execCommand('insertText', false, text);
+    else {
+      const holder = document.createElement('span');
+      holder.textContent = text;
+      document.execCommand('insertHTML', false, holder.innerHTML);
+    }
+  };
+
+  /** A formatting button. What it types is not a mention. */
+  let formatting = false;
+  const applyFormat = (kind: Format) => {
+    if (!root) return;
+    const range = window.getSelection()?.rangeCount ? window.getSelection()!.getRangeAt(0) : null;
+    const inside =
+      range && root.contains(range.startContainer) && root.contains(range.endContainer);
+    const text = serialize();
+    const start = inside ? toOffset(range.startContainer, range.startOffset) : text.length;
+    const end = inside ? toOffset(range.endContainer, range.endOffset) : text.length;
+    const done = format(text, start, end, kind);
+    root.focus();
+    formatting = true;
+    // From the last to the first, so that the places before stay right.
+    for (const edit of [...done.edits].reverse()) {
+      if (edit.from === edit.to && !edit.text) continue;
+      select(edit.from, edit.to);
+      insertPlain(edit.text);
+    }
+    formatting = false;
+    select(done.start, done.end);
+    setMenu(null);
+    props.onInput(serialize());
+  };
+  const context = createMarkdownContext(props);
 
   // ── external value → chips (the parent clears or seeds the draft) ───
   const renderValue = (value: string) => {
@@ -231,7 +288,7 @@ export function SmartTextarea(props: {
       // @all — Slack's @channel: everyone who can see this board, at
       // direct-mention volume ('none' still silences it).
       const all =
-        'all'.includes(q) || q === ''
+        props.members.length > 0 && 'all'.includes(q)
           ? [
               {
                 key: 'all:everyone',
@@ -383,7 +440,8 @@ export function SmartTextarea(props: {
     // Slack-style: the query is EVERYTHING since the trigger — spaces
     // included ("@john sm…" keeps searching), and a new @/# ends it.
     const between = before.slice(start + 1);
-    if (between.includes('@') || between.includes('#') || /[\n]$/.test(between)) {
+    // So does a new line, and "# " is a heading.
+    if (/[@#\n]|^\s/.test(between)) {
       setMenu(null);
       return;
     }
@@ -445,6 +503,7 @@ export function SmartTextarea(props: {
     props.onInput(serialize());
   };
 
+  const minHeight = () => `${(props.rows ?? 3) * 1.5}rem`;
   const send = () => {
     props.onSend?.();
     queueMicrotask(() => root?.focus());
@@ -452,69 +511,87 @@ export function SmartTextarea(props: {
 
   return (
     <div class={`relative ${props.class ?? ''}`}>
-      <div
-        ref={root}
-        data-placeholder={props.placeholder ?? ''}
-        contenteditable="true"
-        role="textbox"
-        class="orb-composer w-full whitespace-pre-wrap break-words max-h-60 overflow-y-auto rounded-orb-md border border-orb-line-2 bg-transparent px-3 py-2 text-sm leading-6 outline-none [overflow-wrap:anywhere] focus:border-orb-accent-strong"
-        style={{ 'min-height': `${(props.rows ?? 3) * 1.5}rem` }}
-        onInput={() => {
-          props.onInput(serialize());
-          detect();
-        }}
-        onKeyDown={(event) => {
-          const list = options();
-          if (menu() && list.length > 0) {
-            if (event.key === 'ArrowDown') {
-              event.preventDefault();
-              setActive((active() + 1) % list.length);
-            } else if (event.key === 'ArrowUp') {
-              event.preventDefault();
-              setActive((active() - 1 + list.length) % list.length);
-            } else if (event.key === 'Enter' || event.key === 'Tab') {
-              event.preventDefault();
-              event.stopPropagation();
-              insertOption(list[active()]);
-            } else if (event.key === 'Escape') {
-              event.preventDefault();
-              event.stopPropagation();
-              dismissedStart = menu()?.offset ?? -1;
-              setMenu(null);
-            }
-            return;
-          }
-          if (event.key === 'Escape') {
-            if (menu()) event.stopPropagation();
-            return;
-          }
-          if (event.key === 'Enter') {
-            if (event.metaKey || event.ctrlKey) {
-              event.preventDefault();
-              send();
+      <MarkdownFrame
+        html={() => renderMarkdown(props.value, context())}
+        empty={!props.value.trim()}
+        minHeight={minHeight()}
+        onFormat={applyFormat}
+        onWrite={() => root?.focus()}
+      >
+        <div
+          ref={root}
+          data-placeholder={props.placeholder ?? ''}
+          contenteditable="true"
+          role="textbox"
+          class="orb-composer w-full whitespace-pre-wrap break-words max-h-60 overflow-y-auto bg-transparent px-3 py-2 text-sm leading-6 outline-none [overflow-wrap:anywhere]"
+          style={{ 'min-height': minHeight() }}
+          onInput={() => {
+            if (formatting) return;
+            props.onInput(serialize());
+            detect();
+          }}
+          onKeyDown={(event) => {
+            const list = options();
+            if (menu() && list.length > 0) {
+              if (event.key === 'ArrowDown') {
+                event.preventDefault();
+                setActive((active() + 1) % list.length);
+              } else if (event.key === 'ArrowUp') {
+                event.preventDefault();
+                setActive((active() - 1 + list.length) % list.length);
+              } else if (event.key === 'Enter' || event.key === 'Tab') {
+                event.preventDefault();
+                event.stopPropagation();
+                insertOption(list[active()]);
+              } else if (event.key === 'Escape') {
+                event.preventDefault();
+                event.stopPropagation();
+                dismissedStart = menu()?.offset ?? -1;
+                setMenu(null);
+              }
               return;
             }
-            if (props.sendOnEnter && !event.shiftKey) {
-              event.preventDefault();
-              send();
+            if (event.key === 'Escape') {
+              if (menu()) event.stopPropagation();
+              return;
             }
-            // otherwise: Enter is a newline (descriptions) — default.
-          }
-        }}
-        onBlur={() => setMenu(null)}
-        // Paste is plain text — chips only come from the menus.
-        onPaste={(event) => {
-          event.preventDefault();
-          const text = event.clipboardData?.getData('text/plain') ?? '';
-          if (!text) return;
-          const selection = window.getSelection();
-          selection?.deleteFromDocument();
-          document.execCommand('insertText', false, text);
-          props.onInput(serialize());
-        }}
-        onFocus={() => detect()}
-        onClick={() => detect()}
-      />
+            const key = event.key.toLowerCase();
+            if ((event.metaKey || event.ctrlKey) && !event.altKey && (key === 'b' || key === 'i')) {
+              event.preventDefault();
+              applyFormat(key === 'b' ? 'bold' : 'italic');
+              return;
+            }
+            if (event.key === 'Enter') {
+              if (event.metaKey || event.ctrlKey) {
+                event.preventDefault();
+                send();
+                return;
+              }
+              if (props.sendOnEnter && !event.shiftKey) {
+                event.preventDefault();
+                send();
+                return;
+              }
+              // Otherwise a new line, as a character and not a <div>. An input
+              // method uses Enter to accept a word.
+              if (event.isComposing) return;
+              event.preventDefault();
+              document.execCommand('insertLineBreak');
+            }
+          }}
+          onBlur={() => setMenu(null)}
+          // Paste is plain text — chips only come from the menus.
+          onPaste={(event) => {
+            event.preventDefault();
+            const text = event.clipboardData?.getData('text/plain') ?? '';
+            if (!text) return;
+            insertPlain(text.replaceAll('\r\n', '\n'));
+            props.onInput(serialize());
+          }}
+          onFocus={() => detect()}
+          onClick={() => detect()}
+        />
+      </MarkdownFrame>
       <Show when={menu() && options().length > 0}>
         <div
           class={`absolute left-0 z-40 max-h-44 w-64 overflow-y-auto rounded-orb-md border border-orb-line bg-orb-surface-2 p-1 shadow-orb-2 ${

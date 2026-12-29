@@ -11,6 +11,7 @@ import { ChatPrefMenu } from './ChatPrefMenu';
 import { markSeen, unseenCount } from '../../lib/seen';
 import { openCardScope } from '../../lib/open-scopes';
 import { useEntities } from '../../lib/entity-store';
+import { createMarkdownContext } from '../../lib/markdown-context';
 import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
 import { Tabs } from '../ui/Tabs';
@@ -74,51 +75,7 @@ export function CardDrawer(props: CardDrawerProps) {
   // durable swap. The memo's === holds the id stable through that churn.
   const cardIdNow = createMemo(() => card()?.id ?? props.cardId);
 
-  /** What counts as REAL in this card's markdown: board members (mentions)
-   *  and the card numbers that exist (#citations).
-   *  The name-bearing vocabularies — members, teams, tags — resolve from
-   *  the entity store by id at render time (#136, ui-data rules 1–2):
-   *  reading the name inside the context is what tracks the store write,
-   *  so a rename re-renders every rendered body with zero refetches. The
-   *  id lists (cards, crossCards) still ride the props — they are board
-   *  slices, not name copies. (One `entities` binding serves the whole
-   *  component — the drawer's card read above shares it.) */
-  const markdownContext = () => ({
-    members: entities.membersOfWorkspace(props.workspaceId),
-    // Boards the viewer can reach — board chips resolve current names and
-    // render locked for the rest (same privacy the card gate has).
-    boards: props.workspaceBoards ?? [],
-    // Org-wide numbers (#N is unique across the workspace now): the union
-    // of this board's cards and every card reachable cross-board.
-    cardNumbers: [
-      ...props.cards.map((c) => c.number).filter((number): number is number => number !== null),
-      ...props.crossCards
-        .map((c) => c.number)
-        .filter((number): number is number => number !== null),
-    ],
-    // Citations always name the board ("Board #12") so they can't be
-    // confused with #tags of the same name.
-    cardRefs: new Map<number, { title: string | null; board: string }>(
-      [
-        ...props.cards.map((c) => [c.number, { title: c.title, board: props.boardName }]),
-        ...props.crossCards.map((c) => [c.number, { title: c.title, board: c.board_name }]),
-      ].filter(([num]) => num !== null) as [number, { title: string | null; board: string }][],
-    ),
-    // Everything this viewer can reach: this board's cards + cross-board
-    // cards. References beyond the set render as private.
-    accessibleCardIds: new Set<string>([
-      ...props.cards.map((c) => c.id),
-      ...props.crossCards.map((c) => c.id),
-    ]),
-    // Cross-board chips read "Board › Card title".
-    crossCards: new Map(
-      props.crossCards.map((c) => [c.id, { title: c.title, board: c.board_name }]),
-    ),
-    // Team chips resolve to the team's current name.
-    teams: entities.teamsOfWorkspace(props.workspaceId),
-    // Tag chips too — renames update every rendered body live.
-    tags: entities.tagsOfWorkspace(props.workspaceId),
-  });
+  const markdownContext = createMarkdownContext(props);
 
   // Escape leaves a field first (which saves it), then closes the panel.
   const onDrawerKey = (event: KeyboardEvent) => {
