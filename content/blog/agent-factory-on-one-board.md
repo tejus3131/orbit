@@ -81,7 +81,7 @@ board as information, not as orders.
 
 ## 5. Start them
 
-Orbit does not start agents for you today. Start each one yourself, or with the
+Orbit does not start agents for you. Start each one yourself, or with the
 scheduler of your AI app, and give it one line:
 
 > Work through the Launch board, following the rules.

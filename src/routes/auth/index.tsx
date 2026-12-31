@@ -137,8 +137,8 @@ export default function SignIn() {
 
             <p class="mt-orb-3 text-orb-md text-orb-text-2">
               {creating()
-                ? 'Pick how you want to sign in. There is no password.'
-                : 'Welcome back. There is no password.'}
+                ? 'Choose how you want to sign in from now on.'
+                : 'Choose how you want to sign in.'}
             </p>
 
             <form
@@ -217,7 +217,7 @@ export default function SignIn() {
               </Show>
               <Show when={cancelled()}>
                 <p role="status" class="text-orb-sm text-orb-text-2">
-                  Cancelled — nothing was signed in. Try again, or use the email link.
+                  Sign-in was cancelled. Try again, or use the email link.
                 </p>
               </Show>
 

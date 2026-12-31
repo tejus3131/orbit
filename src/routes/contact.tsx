@@ -13,19 +13,19 @@ import { SeoHead } from '../lib/seo';
 const DOORS = [
   {
     title: 'Support',
-    text: 'Anything about using the app: workspaces, boards, the MCP integration, or a bug you found.',
+    text: `A question about using ${brand.name}, or something that does not work.`,
     action: 'Email support',
     subject: 'Support',
   },
   {
     title: 'Privacy requests',
-    text: 'Access, correction, deletion beyond the self-service flows, or a question about your data.',
+    text: 'See, correct or delete your data, or ask how we handle it.',
     action: 'Email a privacy request',
     subject: 'Privacy request',
   },
   {
     title: 'Security reports',
-    text: "Found a security issue? Send the details and give us a reasonable window to fix it before you disclose it. We'll credit you if you'd like.",
+    text: 'Found a weakness? Send us the details, and give us time to fix it before you make it public. We credit you if you like.',
     action: 'Report a security issue',
     subject: 'Security report',
   },
@@ -44,7 +44,7 @@ export default function Contact() {
         title="Contact"
         lead={
           <>
-            Email is the fastest way to reach a human:{' '}
+            Write to us at{' '}
             <a
               href={`mailto:${brand.contactEmail}`}
               class="text-orb-accent-text underline underline-offset-2"
@@ -71,7 +71,7 @@ export default function Contact() {
           </For>
         </div>
         <p>
-          What you can do yourself is in the <a href={PRIVACY}>privacy policy</a>.
+          How we handle your data is in the <a href={PRIVACY}>privacy policy</a>.
         </p>
       </ContentPage>
       <PublicFooter />

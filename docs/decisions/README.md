@@ -72,6 +72,7 @@ decision as ADR-000N below.
 | [0044](./0044-one-question-on-the-account.md)              | One question, saved on the account, in three countries                                                       | Accepted                                            | done (verified 2026-12-31)                 |
 | [0045](./0045-the-mark-shows-state.md)                     | The mark shows what a page is doing, and an answered consent page ends                                       | Accepted                                            | done                                       |
 | [0046](./0046-a-closed-country-replaces-the-app.md)        | Where Orbit is closed, the closed screen replaces the app and the server refuses its calls                   | Accepted                                            | done                                       |
+| [0049](./0049-a-front-page-where-orbit-is-closed.md)       | A visitor where Orbit is closed sees a front page and can say they want it                                   | Accepted                                            | done                                       |
 
 ## Adding a decision
 

@@ -80,7 +80,9 @@ export default function Landing() {
         >
           <div aria-hidden="true" class="orb-sky" />
           <h2 class="text-3xl font-semibold tracking-tight sm:text-5xl">Put your work in orbit.</h2>
-          <p class="mt-orb-4 mb-orb-6 text-lg text-orb-text-2">Free to use. No new password.</p>
+          <p class="mt-orb-4 mb-orb-6 text-lg text-orb-text-2">
+            One place for your team, your boards and your agents.
+          </p>
           {cta()}
         </section>
       </main>

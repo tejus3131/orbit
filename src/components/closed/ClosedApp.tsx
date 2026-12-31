@@ -19,6 +19,7 @@ import { StatusPage } from '../StatusPage';
 import { Button } from '../ui/Button';
 import { PageLoading } from '../ui/Feedback';
 import { ToastRegion } from '../ui/Toast';
+import { ClosedLanding } from './ClosedLanding';
 import { ClosedScreen } from './ClosedScreen';
 
 type SignOut = JSX.FormHTMLAttributes<HTMLFormElement>['action'];
@@ -68,15 +69,22 @@ export default function ClosedApp(
           <Show
             when={letThrough()}
             fallback={
-              <ClosedScreen
-                country={closedCountry()}
-                signedIn={props.me() !== null}
-                deletionAsked={location.query.deletion === 'scheduled'}
+              <Show
+                when={props.me()}
+                fallback={
+                  <ClosedLanding
+                    country={closedCountry()}
+                    counted={location.query.wish === 'counted'}
+                    deletionAsked={location.query.deletion === 'scheduled'}
+                  />
+                }
               >
-                <Show when={props.me()}>
-                  {(me) => <Account me={me()} signOut={props.signOut} />}
-                </Show>
-              </ClosedScreen>
+                {(me) => (
+                  <ClosedScreen country={closedCountry()}>
+                    <Account me={me()} signOut={props.signOut} />
+                  </ClosedScreen>
+                )}
+              </Show>
             }
           >
             {props.children}

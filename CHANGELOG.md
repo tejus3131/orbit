@@ -22,6 +22,8 @@ fixes bumps the patch.
 - Every error page has its own picture: not found, no access, too fast, broken, offline
 - Where Orbit is not open, every address says so and offers the way to your data, instead of
   sending you to another page
+- Where Orbit is not open, visitors see what it is and can say they want it in their
+  country. Only the country is counted
 - A blue dot on the browser tab, and a count on the installed app's icon, while you have
   unread notifications
 
@@ -29,6 +31,8 @@ fixes bumps the patch.
 
 - After you allow or deny an agent, the page says so and stays that way. If a desktop app
   opened, it tells you that you can close the tab, with a button in case the app didn't open
+- The website says things more simply, and a visitor on a page that does not exist gets a
+  way to the front page instead of a sign-in
 - The title bar of the installed app is dark or light like the page, not yellow
 
 ### Removed
