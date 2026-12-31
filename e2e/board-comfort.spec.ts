@@ -47,7 +47,7 @@ test('the pane stays closed, a full card is made in one go, priorities take a co
     const form = page.getByRole('dialog', { name: 'New card' });
     await expect(form.getByLabel('Title')).toBeFocused();
     await form.getByLabel('Title').fill(title);
-    await form.getByLabel('List').selectOption({ label: 'In progress' });
+    await form.getByLabel('List', { exact: true }).selectOption({ label: 'In progress' });
     await form.getByLabel('Priority').selectOption('urgent');
     await form.getByRole('button', { name: 'Add people' }).click();
     await form.getByRole('option', { name: 'Olivia Owner' }).click();
@@ -64,7 +64,7 @@ test('the pane stays closed, a full card is made in one go, priorities take a co
     await page.keyboard.press('Enter');
     await text.evaluate((el) => {
       const data = new DataTransfer();
-      data.setData('text/plain', 'one\n  - <b>two</b>\nthree');
+      data.setData('text/plain', 'one\n  - <b>two</b>\n\nthree');
       el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true }));
     });
     // Text that is not formatted stays what it is.

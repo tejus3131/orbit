@@ -237,7 +237,8 @@ test('tag page: chat, a comment and a tag attach refresh the capsule through the
   });
 
   await test.step('a tag attach (the perf tag onto card 5)', async () => {
-    // Close the drawer with Escape (its × button carries no title).
+    // The first Escape leaves the text box, the second closes the drawer.
+    await olivia.keyboard.press('Escape');
     await olivia.keyboard.press('Escape');
     // The drawer is closed once the address drops its ?card=.
     await expect(olivia).not.toHaveURL(/[?&]card=/);

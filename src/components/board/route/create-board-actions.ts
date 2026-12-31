@@ -10,7 +10,6 @@ import { revalidate, type RouteProps } from '@solidjs/router';
 import { createEffect, createMemo, createSignal } from 'solid-js';
 
 import { retireBoard as retireBoardServer } from '../../../lib/boards';
-import { errorMessage } from '../../../lib/error-message';
 import { ACCESS_ENTITY } from '../../../lib/sync';
 import {
   accessKey,

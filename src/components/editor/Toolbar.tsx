@@ -82,7 +82,7 @@ export function Toolbar(props: {
     >
       <For each={TOOLS}>
         {(tool) => (
-          <Tooltip text={tool.label} keys={keys(tool.keys)}>
+          <Tooltip align="start" text={tool.label} keys={keys(tool.keys)}>
             {(described) => (
               <button
                 type="button"

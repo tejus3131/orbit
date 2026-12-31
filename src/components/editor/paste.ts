@@ -1,7 +1,7 @@
 // What a paste becomes: formatted text from pages and other apps, Markdown as
 // what it describes, an address as a link, and anything else as it is.
 import { Fragment, Slice, type Node } from 'prosemirror-model';
-import type { Transaction } from 'prosemirror-state';
+import { Selection, type Transaction } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 
 import { referenceForUrl } from '../../lib/orbit-links';
@@ -62,6 +62,10 @@ export function insertBlocks(tr: Transaction, content: Fragment): Transaction {
   const one = content.childCount === 1 && openStart;
   // Inside a list or quote the words take the place of an empty line.
   tr.replaceRange(from, to, new Slice(content, openStart, one ? 1 : openEnd));
+  // An empty line is replaced whole, which would leave the caret before it.
+  let end = -1;
+  tr.mapping.maps.at(-1)?.forEach((_from, _to, _start, stop) => (end = Math.max(end, stop)));
+  if (end >= 0) tr.setSelection(Selection.near(tr.doc.resolve(end), -1));
   return tr;
 }
 

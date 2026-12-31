@@ -220,6 +220,18 @@ describe('chips', () => {
 });
 
 describe('pasting', () => {
+  it.each(['one\n  - two\nthree', '- one\n- three', '# one\n\nthree', 'three'])(
+    'types on after what was pasted into an empty line: %j',
+    (pasted) => {
+      const { view, text } = open('Why\n\n', { sendOnEnter: () => false });
+      view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)));
+      press(view, 'Enter');
+      pasteText(view, pasted, () => false);
+      type(view, '!');
+      expect(text().trimEnd()).toMatch(/three!$/);
+    },
+  );
+
   it('Markdown becomes what it describes, words stay words', () => {
     const { view, text, box } = open();
     pasteText(view, '## Plan\n\n- **a**\n- b', () => false);
