@@ -9,7 +9,7 @@ import { Show } from 'solid-js';
 
 import { PanelBoundary } from '../PanelBoundary';
 import { OfflineNote } from '../OfflineNote';
-import { CONTROL } from '../ui/styles';
+import { Field, Input } from '../ui/Input';
 import type { Connection } from './connection-detail';
 
 export function ConnectionHeader(props: {
@@ -35,21 +35,17 @@ export function ConnectionHeader(props: {
                 </Show>
               </p>
 
-              <label class="mt-orb-4 block">
-                <span class="mb-1 block text-orb-md font-medium">Connection name</span>
-                <div class="flex items-center gap-2">
-                  <input
-                    type="text"
+              <div class="mt-orb-4">
+                <Field label="Connection name">
+                  <Input
                     value={props.name}
                     maxlength="80"
                     disabled={props.offline}
-                    onInput={(event) => props.onNameInput(event.currentTarget.value)}
-                    data-orb=""
-                    class={[CONTROL, 'h-(--orb-control-md) border-orb-line-2']}
+                    onInput={props.onNameInput}
                   />
-                </div>
+                </Field>
                 <OfflineNote />
-              </label>
+              </div>
             </>
           )}
         </Show>

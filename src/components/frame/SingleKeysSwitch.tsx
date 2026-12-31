@@ -1,6 +1,7 @@
 import { createSignal, onSettled } from 'solid-js';
 
 import { setSingleKeysOff, singleKeysOff } from '../../lib/commands/shortcuts';
+import { Checkbox } from '../ui/Choice';
 
 export function SingleKeysSwitch() {
   const [on, setOn] = createSignal(true);
@@ -8,17 +9,13 @@ export function SingleKeysSwitch() {
     setOn(!singleKeysOff());
   });
   return (
-    <label class="flex items-center gap-orb-2 text-orb-md">
-      <input
-        type="checkbox"
-        data-orb
-        checked={on()}
-        onChange={(event) => {
-          setOn(event.currentTarget.checked);
-          setSingleKeysOff(!event.currentTarget.checked);
-        }}
-      />
-      Single-key shortcuts on this device
-    </label>
+    <Checkbox
+      label="Single-key shortcuts on this device"
+      checked={on()}
+      onChange={(checked) => {
+        setOn(checked);
+        setSingleKeysOff(!checked);
+      }}
+    />
   );
 }

@@ -20,7 +20,7 @@ import { Show, createEffect, createSignal, onSettled } from 'solid-js';
 
 import { brand } from '../lib/brand';
 import type { StatusVariant } from '../lib/errors/status-variant';
-import { Button } from './ui/Button';
+import { Button, buttonClass } from './ui/Button';
 import { PageMark } from './ui/Feedback';
 import type { OrbitMarkState } from './ui/OrbitMark';
 
@@ -149,15 +149,11 @@ const MARKS: Record<StatusVariant, OrbitMarkState> = {
   offline: 'offline',
 };
 
-/** The primary action rendered as a link, wearing the Button primitive's
- *  primary classes (the same --orb-* token mapping — kept in step with
- *  components/ui/Button.tsx; a link cannot be a <button>). */
+/** The primary action rendered as a link, in the button's own
+ *  classes (a link cannot be a <button>). */
 function PrimaryLink(props: { href: string; label: string }) {
   return (
-    <a
-      href={props.href}
-      class="inline-flex items-center justify-center gap-orb-1 rounded-orb-sm bg-orb-accent px-orb-3 py-orb-1 text-orb-md font-medium text-orb-on-accent transition-colors duration-orb-1 ease-orb-out hover:bg-orb-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orb-accent-strong"
-    >
+    <a href={props.href} class={buttonClass('primary')}>
       {props.label}
     </a>
   );
@@ -306,13 +302,10 @@ export function StatusPage(props: StatusPageProps) {
         {title()} - {brand.name}
       </Title>
       <PageMark state={MARKS[props.variant] ?? 'missing'} size={88} />
-      <p
-        aria-hidden="true"
-        class="text-orb-xs font-semibold uppercase tracking-wider text-orb-text-3"
-      >
+      <p aria-hidden="true" class="text-orb-sm text-orb-text-3">
         {preset().code}
       </p>
-      <h1 class="text-lg font-semibold tracking-tight text-orb-text">{title()}</h1>
+      <h1 class="text-orb-xl font-semibold text-orb-text">{title()}</h1>
       <Show when={message()}>
         <p class="max-w-sm text-orb-md text-orb-text-2">{message()}</p>
       </Show>

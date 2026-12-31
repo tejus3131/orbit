@@ -15,6 +15,7 @@ import { errorMessage } from '../../lib/error-message';
 import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
 import { Button, IconButton } from '../ui/Button';
+import { Checkbox } from '../ui/Choice';
 import { Dialog } from '../ui/Dialog';
 import { Field } from '../ui/Input';
 import { Select } from '../ui/Select';
@@ -238,16 +239,11 @@ export function StatusDialog(props: { onClose: () => void }) {
             </Show>
           </Show>
         </Show>
-        <label class="flex min-h-6 items-center gap-orb-2">
-          <input
-            type="checkbox"
-            data-orb=""
-            class="accent-(--orb-accent-strong)"
-            checked={dnd()}
-            onChange={(event) => setDnd(event.currentTarget.checked)}
-          />
-          Do not disturb (silences notifications)
-        </label>
+        <Checkbox
+          label="Do not disturb (silences notifications)"
+          checked={dnd()}
+          onChange={setDnd}
+        />
 
         <Show when={myStatus()?.scheduled}>
           {(waiting) => (

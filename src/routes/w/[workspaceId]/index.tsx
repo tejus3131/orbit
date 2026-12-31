@@ -173,7 +173,7 @@ function Overview(props: { workspaceId: string }) {
       <Title>
         {workspace()?.name ?? 'Workspace'} - {brand.name}
       </Title>
-      <h1 class="text-2xl font-semibold tracking-tight">{workspace()?.name ?? 'Workspace'}</h1>
+      <h1 class="text-orb-xl font-semibold text-orb-text">{workspace()?.name ?? 'Workspace'}</h1>
       <Loading fallback={<BoardsSkeleton />}>
         <Show when={sync()} fallback={<BoardsSkeleton />}>
           {(ready) => (

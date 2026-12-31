@@ -11,11 +11,11 @@ export function PendingBadge(props: { when: boolean; class?: string }) {
       <span
         title="Syncing — will save when you're back online"
         class={[
-          'inline-flex items-center gap-1 rounded-full bg-neutral-100 px-1.5 py-0.5 text-orb-xs font-medium text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400',
+          'inline-flex items-center gap-1 rounded-orb-full bg-orb-bg-2 px-1.5 py-0.5 text-orb-xs font-medium text-orb-text-2',
           props.class ?? '',
         ]}
       >
-        <span class="h-1 w-1 animate-pulse rounded-full bg-orb-info" />
+        <span class="size-1 animate-pulse rounded-orb-full bg-orb-info" />
         Syncing
       </span>
     </Show>

@@ -1,6 +1,7 @@
 import { createSignal, onSettled } from 'solid-js';
 
 import { setSystemCursor, systemCursor } from '../../lib/system-cursor';
+import { Checkbox } from '../ui/Choice';
 
 export function CursorSwitch() {
   const [own, setOwn] = createSignal(true);
@@ -8,17 +9,13 @@ export function CursorSwitch() {
     setOwn(!systemCursor());
   });
   return (
-    <label class="mt-orb-2 flex items-center gap-orb-2 text-orb-md">
-      <input
-        type="checkbox"
-        data-orb
-        checked={own()}
-        onChange={(event) => {
-          setOwn(event.currentTarget.checked);
-          setSystemCursor(!event.currentTarget.checked);
-        }}
-      />
-      Orbit’s own cursor on this device
-    </label>
+    <Checkbox
+      label="Orbit’s own cursor on this device"
+      checked={own()}
+      onChange={(checked) => {
+        setOwn(checked);
+        setSystemCursor(!checked);
+      }}
+    />
   );
 }

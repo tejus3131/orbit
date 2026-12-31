@@ -166,34 +166,25 @@ export function PushSetup(props: {
   return (
     <>
       <Show when={prompting() && !trackingNoticeOpen() && !props.quiet}>
-        <div class="fixed bottom-4 left-4 z-[60] flex w-72 flex-col gap-2 rounded-xl border border-neutral-200 bg-white p-3 text-xs shadow-2xl dark:border-neutral-700 dark:bg-neutral-900">
-          <p class="flex items-center gap-1.5 font-semibold">
+        <div class="fixed bottom-orb-4 left-orb-4 z-[60] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-orb-2 rounded-orb-md border border-orb-line bg-orb-surface-2 p-orb-4 text-orb-md text-orb-text shadow-orb-2">
+          <p class="flex items-center gap-orb-2 font-semibold">
             <Icon name="bell" />
             Stay in the loop
           </p>
-          <p class="text-neutral-500 dark:text-neutral-400">
+          <p class="text-orb-text-2">
             Turn on notifications — mentions, assignments, and access requests find you even when{' '}
             {appName} is closed.
           </p>
-          <div class="flex gap-2">
-            <button
-              type="button"
-              disabled={offline()}
-              class="rounded-lg bg-orb-accent px-2.5 py-1.5 font-semibold text-orb-on-accent hover:bg-orb-accent-hover disabled:opacity-50"
-              onClick={() => void enable()}
-            >
+          <div class="mt-orb-1 flex gap-orb-2">
+            <Button size="sm" disabled={offline()} onClick={() => void enable()}>
               Turn on
-            </button>
-            <button
-              type="button"
-              class="rounded-lg px-2.5 py-1.5 font-medium text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800 dark:text-neutral-300"
-              onClick={notNow}
-            >
+            </Button>
+            <Button size="sm" variant="ghost" onClick={notNow}>
               Not now
-            </button>
+            </Button>
           </div>
           <Show when={offline()}>
-            <p class="text-neutral-500 dark:text-neutral-400">Needs a connection — offline.</p>
+            <p class="text-orb-text-2">Needs a connection — offline.</p>
           </Show>
         </div>
       </Show>
@@ -203,13 +194,13 @@ export function PushSetup(props: {
       <Show when={syncFailed() && !prompting() && !props.quiet}>
         <div
           role="status"
-          class="fixed bottom-4 left-4 z-[60] flex w-72 flex-col gap-2 rounded-xl border border-neutral-200 bg-white p-3 text-xs shadow-2xl dark:border-neutral-700 dark:bg-neutral-900"
+          class="fixed bottom-orb-4 left-orb-4 z-[60] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-orb-2 rounded-orb-md border border-orb-line bg-orb-surface-2 p-orb-4 text-orb-md text-orb-text shadow-orb-2"
         >
-          <p class="flex items-center gap-1.5 font-semibold">
+          <p class="flex items-center gap-orb-2 font-semibold">
             <Icon name="bell" />
             Notifications can’t reach this browser
           </p>
-          <p class="text-neutral-500 dark:text-neutral-400">
+          <p class="text-orb-text-2">
             <Show
               when={isBrave()}
               fallback={`Your browser allows them, but could not set them up. You still see everything in ${appName}.`}
@@ -218,7 +209,7 @@ export function PushSetup(props: {
               <b>Use Google services for push messaging</b>, and restart Brave.
             </Show>
           </p>
-          <div class="flex gap-2">
+          <div class="mt-orb-1 flex gap-orb-2">
             <Button size="sm" disabled={offline() || retrying()} onClick={() => void retry()}>
               Try again
             </Button>

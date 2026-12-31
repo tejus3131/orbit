@@ -21,14 +21,18 @@ import type { Theme } from '../lib/theme';
 import { chooseTheme, themeChoice } from '../lib/theme-choice';
 import { dndActive, myStatus, refreshMyStatus } from '../lib/status';
 import { StatusDialog } from './status/StatusDialog';
+import { IconButton } from './ui/Button';
 import { Icon } from './ui/Icon';
 import type { IconName } from './ui/icon-paths';
+import { FOCUS } from './ui/styles';
 
 const QUICK_THEMES: { value: Theme; icon: IconName; label: string }[] = [
   { value: 'system', icon: 'monitor', label: 'System' },
   { value: 'light', icon: 'sun', label: 'Light' },
   { value: 'dark', icon: 'moon', label: 'Dark' },
 ];
+
+const ITEM = `flex min-h-(--orb-control-md) w-full items-center gap-orb-2 rounded-orb-sm px-orb-2 text-left hover:bg-orb-bg-2 disabled:opacity-50 pointer-coarse:min-h-11 ${FOCUS}`;
 
 export function UserMenu(props: {
   profile: () => MeProfile;
@@ -137,7 +141,7 @@ export function UserMenu(props: {
         data-you-menu
         aria-expanded={open() ? 'true' : 'false'}
         title={props.profile().display_name ?? props.profile().email}
-        class="rounded-full transition hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orb-accent"
+        class="rounded-orb-full hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orb-accent-strong"
         onClick={() => {
           const next = !open();
           setOpen(next);
@@ -157,12 +161,12 @@ export function UserMenu(props: {
       <Show when={open()}>
         <div
           role="menu"
-          class={`absolute z-50 w-56 ${props.up ? 'bottom-full left-0 mb-2' : 'right-0 top-full mt-2'} rounded-2xl border border-neutral-200 bg-white p-2 shadow-xl dark:border-neutral-800 dark:bg-neutral-900`}
+          class={`absolute z-50 w-56 ${props.up ? 'bottom-full left-0 mb-2' : 'right-0 top-full mt-2'} rounded-orb-md border border-orb-line bg-orb-surface-2 p-orb-1 text-orb-md text-orb-text shadow-orb-2`}
         >
           <a
             role="menuitem"
             href="/home/profile"
-            class="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            class={[ITEM, 'gap-orb-3 py-orb-2']}
             onClick={() => setOpen(false)}
           >
             <Avatar
@@ -172,19 +176,21 @@ export function UserMenu(props: {
               size="md"
             />
             <span class="min-w-0">
-              <span class="block truncate text-sm font-semibold">
+              <span class="block truncate font-medium">
                 {props.profile().display_name || props.profile().email}
               </span>
-              <span class="block truncate text-xs text-neutral-400">{props.profile().email}</span>
+              <span class="block truncate text-orb-sm text-orb-text-2">
+                {props.profile().email}
+              </span>
             </span>
           </a>
 
-          <div class="my-1 h-px bg-neutral-200 dark:bg-neutral-800" />
+          <div class="my-orb-1 h-px bg-orb-line" />
 
           <button
             type="button"
             role="menuitem"
-            class="flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            class={ITEM}
             onClick={() => {
               // This item goes away with the menu; the dialog gives focus
               // back to whatever holds it now.
@@ -193,56 +199,37 @@ export function UserMenu(props: {
               setStatusOpen(true);
             }}
           >
-            <span class="text-sm">{myStatus()?.emoji ?? <Icon name="chat-circle" />}</span>
+            <span>{myStatus()?.emoji ?? <Icon name="chat-circle" />}</span>
             <span class="min-w-0 flex-1">
-              <span class="block truncate text-xs font-medium">
-                {myStatus()?.label ?? 'Set a status'}
-              </span>
+              <span class="block truncate">{myStatus()?.label ?? 'Set a status'}</span>
               <Show when={dndActive()}>
-                <span class="block truncate text-xs text-neutral-500 dark:text-neutral-400">
-                  Do not disturb
-                </span>
+                <span class="block truncate text-orb-sm text-orb-text-2">Do not disturb</span>
               </Show>
             </span>
           </button>
 
-          <div class="my-1 h-px bg-neutral-200 dark:bg-neutral-800" />
+          <div class="my-orb-1 h-px bg-orb-line" />
 
-          <div class="flex items-center justify-between gap-1 px-2 py-1.5">
-            <span class="text-xs font-medium text-neutral-400">Theme</span>
+          <div class="flex items-center justify-between gap-orb-1 pl-orb-2">
+            <span class="text-orb-text-2">Theme</span>
             <span class="flex gap-1">
               <For each={QUICK_THEMES}>
                 {(theme) => (
-                  <button
-                    type="button"
+                  <IconButton
+                    icon={theme.icon}
                     title={theme.label}
-                    aria-label={`${theme.label} theme`}
-                    class={[
-                      'rounded-lg px-1.5 py-1 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800',
-                      {
-                        'bg-neutral-100 opacity-100 dark:bg-neutral-800':
-                          themeChoice(props.profile().theme) === theme.value,
-                        'opacity-50': themeChoice(props.profile().theme) !== theme.value,
-                      },
-                    ]}
+                    label={`${theme.label} theme`}
                     aria-pressed={
                       themeChoice(props.profile().theme) === theme.value ? 'true' : 'false'
                     }
                     onClick={() => void chooseTheme(theme.value).catch(() => undefined)}
-                  >
-                    <Icon name={theme.icon} />
-                  </button>
+                  />
                 )}
               </For>
             </span>
           </div>
 
-          <a
-            role="menuitem"
-            href="/home/profile"
-            class="block rounded-xl px-2 py-2 text-sm font-medium hover:bg-neutral-100 dark:hover:bg-neutral-800"
-            onClick={() => setOpen(false)}
-          >
+          <a role="menuitem" href="/home/profile" class={ITEM} onClick={() => setOpen(false)}>
             Profile &amp; settings
           </a>
 
@@ -252,7 +239,7 @@ export function UserMenu(props: {
               role="menuitem"
               disabled={passkeyBusy()}
               aria-busy={passkeyBusy() ? 'true' : undefined}
-              class="flex w-full items-center gap-2 rounded-xl px-2 py-2 text-left text-sm font-medium text-orb-accent-text hover:bg-orb-bg-2 disabled:opacity-60"
+              class={ITEM}
               onClick={() => void addPass()}
             >
               <Icon name="key" />
@@ -260,12 +247,7 @@ export function UserMenu(props: {
             </button>
           </Show>
 
-          <button
-            type="button"
-            role="menuitem"
-            class="w-full rounded-xl px-2 py-2 text-left text-sm font-medium text-neutral-500 hover:bg-neutral-100 hover:text-red-500 dark:text-neutral-400 dark:hover:bg-neutral-800"
-            onClick={() => void askSignOut()}
-          >
+          <button type="button" role="menuitem" class={ITEM} onClick={() => void askSignOut()}>
             Sign out…
           </button>
         </div>

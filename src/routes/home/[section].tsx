@@ -82,11 +82,11 @@ export default function AccountPage(props: RouteProps<'/home/:section'>) {
               {/* The page's one panel boundary (card #118): a failure in the
                   sections below keeps the header and the sign-out escape. */}
               <PanelBoundary name="profile" route="profile">
-                <div class="mt-orb-4 space-y-orb-4">
+                <div>
                   <Switch>
                     <Match when={name() === 'profile'}>
                       <PictureNameSection profile={profile} />
-                      <p class="text-orb-sm text-orb-text-3">
+                      <p class="border-t border-orb-line pt-orb-4 text-orb-sm text-orb-text-3">
                         Signed in as {profile().email} · member since{' '}
                         {new Date(profile().created_at).toLocaleDateString(undefined, {
                           month: 'long',
@@ -109,12 +109,16 @@ export default function AccountPage(props: RouteProps<'/home/:section'>) {
                       </Section>
                       <PriorityColorsSection on={profile().priority_colors} />
                       <Section title="Keyboard and cursor">
-                        <SingleKeysSwitch />
-                        <CursorSwitch />
+                        <div class="flex flex-col items-start gap-orb-1">
+                          <SingleKeysSwitch />
+                          <CursorSwitch />
+                        </div>
                       </Section>
                     </Match>
                     <Match when={name() === 'security'}>
-                      <PasskeyPrompt profile={profile} />
+                      <div class="mt-orb-4">
+                        <PasskeyPrompt profile={profile} />
+                      </div>
                       <PasskeySection profile={profile} />
                       <SecuritySection />
                     </Match>
@@ -125,7 +129,7 @@ export default function AccountPage(props: RouteProps<'/home/:section'>) {
                       <YourDataSection />
                       <TrackingSection />
                       <DangerZone />
-                      <p class="text-orb-sm text-orb-text-3">
+                      <p class="border-t border-orb-line pt-orb-4 text-orb-sm text-orb-text-3">
                         {brand.name} v{APP_VERSION} ({COMMIT_SHA})
                       </p>
                     </Match>

@@ -24,6 +24,7 @@ import {
   type QueuedAction,
 } from '../lib/offline-queue';
 import { closeQueuePanel, openQueuePanel, queuePanelOpen } from '../lib/queue-panel';
+import { Button, IconButton } from './ui/Button';
 import { Icon } from './ui/Icon';
 
 /** The state's plain word — the chip's colour never carries it alone. */
@@ -43,13 +44,13 @@ function stateLabel(state: QueuedAction['state']): string {
 function stateChipClass(state: QueuedAction['state']): string {
   switch (state) {
     case 'waiting':
-      return 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300';
+      return 'bg-orb-bg-2 text-orb-text-2';
     case 'sending':
       return 'bg-orb-info-tint text-orb-info';
     case 'failed':
-      return 'bg-red-50 text-red-600 dark:bg-red-950 dark:text-red-400';
+      return 'bg-orb-danger-tint text-orb-danger';
     case 'conflict':
-      return 'bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400';
+      return 'bg-orb-warning-tint text-orb-warning';
   }
 }
 
@@ -64,53 +65,43 @@ function QueueRow(props: {
   const refused = () => props.action.state === 'failed' || props.action.state === 'conflict';
 
   return (
-    <li class="rounded-xl border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-700 dark:bg-neutral-800/50">
-      <p class="text-sm font-medium text-neutral-900 dark:text-neutral-100">
-        {props.action.summary}
-      </p>
+    <li class="py-orb-3">
+      <p class="font-medium">{props.action.summary}</p>
       <span
         class={[
-          'mt-1.5 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium',
+          'mt-orb-1 inline-flex items-center gap-orb-1 rounded-orb-full px-orb-2 text-orb-sm',
           stateChipClass(props.action.state),
         ]}
       >
         <Show when={props.action.state === 'sending'}>
-          <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-orb-info" />
+          <span class="size-1.5 animate-pulse rounded-orb-full bg-orb-info" />
         </Show>
         {stateLabel(props.action.state)}
       </span>
       <Show when={refused() && props.action.reason}>
-        <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{props.action.reason}</p>
+        <p class="mt-orb-1 text-orb-sm text-orb-text-2">{props.action.reason}</p>
       </Show>
-      <div class="mt-2 flex flex-wrap items-center gap-2">
+      <div class="mt-orb-2 flex flex-wrap items-center gap-orb-2">
         <Show
           when={refused()}
           fallback={
             // A change on the wire can no longer be taken back.
-            <button
-              hidden={props.action.state === 'sending'}
-              type="button"
-              class="rounded-md px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950"
-              onClick={() => props.onCancel(props.action)}
-            >
-              Cancel
-            </button>
+            <Show when={props.action.state !== 'sending'}>
+              <Button variant="secondary" size="sm" onClick={() => props.onCancel(props.action)}>
+                Cancel
+              </Button>
+            </Show>
           }
         >
-          <button
-            type="button"
-            class="rounded-md bg-orb-accent px-2 py-1 text-xs font-semibold text-orb-on-accent hover:bg-orb-accent-hover"
+          <Button
+            size="sm"
             onClick={() => props.onRetry(props.action.id, props.action.state === 'conflict')}
           >
             {props.action.state === 'conflict' ? 'Apply anyway' : 'Try again'}
-          </button>
-          <button
-            type="button"
-            class="rounded-md px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950"
-            onClick={() => props.onCancel(props.action)}
-          >
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => props.onCancel(props.action)}>
             Discard
-          </button>
+          </Button>
         </Show>
       </div>
     </li>
@@ -229,7 +220,7 @@ export function QueuePanel() {
           ref={entryEl}
           type="button"
           title="Open the queued changes"
-          class="fixed bottom-4 left-4 z-[55] flex items-center gap-2 rounded-full bg-red-600 px-3 py-1.5 text-xs font-medium text-white shadow-lg hover:bg-red-500"
+          class="fixed bottom-orb-4 left-orb-4 z-[55] flex min-h-(--orb-control-md) items-center gap-orb-2 rounded-orb-full bg-orb-danger-solid px-orb-3 text-orb-sm font-medium text-orb-on-solid shadow-orb-2 hover:brightness-110 pointer-coarse:min-h-11"
           onClick={() => openQueuePanel()}
         >
           <Icon name="warning" />
@@ -246,25 +237,15 @@ export function QueuePanel() {
           aria-modal="false"
           aria-labelledby="queue-panel-heading"
           tabindex="-1"
-          class="fixed bottom-3 left-3 z-[56] max-h-[70vh] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-neutral-200 bg-white p-3 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900"
+          class="fixed bottom-orb-3 left-orb-3 z-[56] max-h-[70vh] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto rounded-orb-md border border-orb-line bg-orb-surface-2 px-orb-4 py-orb-3 text-orb-md text-orb-text shadow-orb-2"
         >
-          <div class="flex items-center justify-between px-1 pb-1 pt-0.5">
-            <h2
-              id="queue-panel-heading"
-              class="text-sm font-semibold text-neutral-900 dark:text-neutral-100"
-            >
+          <div class="flex items-center justify-between">
+            <h2 id="queue-panel-heading" class="text-orb-base font-semibold">
               Queued changes
             </h2>
-            <button
-              type="button"
-              aria-label="Close"
-              class="rounded-md px-1.5 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
-              onClick={() => close()}
-            >
-              ×
-            </button>
+            <IconButton icon="x" label="Close" onClick={() => close()} />
           </div>
-          <ul class="flex flex-col gap-2">
+          <ul class="divide-y divide-orb-line">
             <For each={queue()} keyed={(action) => action.id}>
               {(action) => <QueueRow action={action()} onCancel={cancel} onRetry={retry} />}
             </For>

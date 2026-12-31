@@ -133,7 +133,7 @@ export function SyncStatusChip(props: {
           <button
             type="button"
             title="Open the changes that didn’t save"
-            class="flex items-center gap-1.5 rounded-full bg-red-50 px-2 py-0.5 text-red-600 dark:bg-red-950 dark:text-red-400"
+            class="flex items-center gap-orb-1 rounded-orb-full bg-orb-danger-tint px-orb-2 py-0.5 text-orb-danger"
             onClick={() => props.onOpenFailures()}
           >
             <Icon name="warning" />
@@ -143,7 +143,7 @@ export function SyncStatusChip(props: {
       </Show>
       <Show when={branches().syncing}>
         {(syncing) => (
-          <span class="flex items-center gap-1.5 orb-wait rounded-full bg-neutral-100 px-2 py-0.5 dark:bg-neutral-800">
+          <span class="flex items-center orb-wait gap-orb-1 rounded-orb-full bg-orb-bg-2 px-orb-2 py-0.5">
             Syncing {syncing().count}…
           </span>
         )}
@@ -152,9 +152,9 @@ export function SyncStatusChip(props: {
         {(offline) => (
           <span
             title="Your changes are safe — they sync when you reconnect"
-            class="flex items-center gap-1.5 rounded-full bg-amber-50 px-2 py-0.5 text-amber-600 dark:bg-amber-950 dark:text-amber-400"
+            class="flex items-center gap-orb-1 rounded-orb-full bg-orb-warning-tint px-orb-2 py-0.5 text-orb-warning"
           >
-            <span class="h-1.5 w-1.5 rounded-full bg-amber-500" />
+            <span class="size-1.5 rounded-orb-full bg-current" />
             Offline · {offline().count} pending
           </span>
         )}
@@ -165,7 +165,7 @@ export function SyncStatusChip(props: {
           stamp-less "Synced" face stays. */}
       <Show when={stampVisible()}>
         <span
-          class="text-neutral-400 max-sm:hidden dark:text-neutral-500"
+          class="text-orb-text-3 max-sm:hidden"
           title={syncedAt() ? 'Last synced with the server' : 'Everything is synced'}
         >
           {stamp()}
