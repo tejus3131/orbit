@@ -38,6 +38,8 @@ flowchart TD
   used.
 - **Existing people** see the page once, with "Before you go on". Changing
   `TERMS_VERSION` shows it to everyone again.
+- **Getting there is a page load**, never a move inside the app: the answer often comes
+  while the first page is still hydrating, and its frame would stay above the form.
 - **Exempt:** the public pages, `/home/data` (export and delete), sign-out, and agents
   that are already connected. Connecting a new agent needs the terms.
 - **A profile saved on the device by an older version** knows nothing about consent

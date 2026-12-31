@@ -316,12 +316,13 @@ export default function App() {
           },
         );
         // Nobody uses the app before they accepted the terms in force. A new
-        // sign-in is sent there by the server; this catches everyone else.
+        // sign-in is sent there by the server; this catches everyone else. A page
+        // load, not a move inside the app: the answer often comes while this page
+        // is still hydrating, and its frame would stay above the new page.
         createEffect(
           () => needsTerms(location.pathname) && mustAcceptTerms(me()),
           (first) => {
-            if (first)
-              navigate(welcomeHref(location.pathname + location.search), { replace: true });
+            if (first) window.location.replace(welcomeHref(location.pathname + location.search));
           },
         );
         // Where Orbit is not open, the server decides about page loads; moving

@@ -1,6 +1,8 @@
 // J17: from no account to inside Orbit (ADR-0044). The form for new people, the
 // welcome page that needs the terms and offers the rest, the way on to where they
 // were going, and the countries Orbit is not open in.
+import type { Page } from '@playwright/test';
+
 import { expect, test } from './support/test';
 
 import { signInWithMagicLink } from './support/auth';
@@ -18,6 +20,12 @@ const consentOf = (email: string) =>
        from public.accounts a left join public.account_consents c on c.account_id = a.id
       where a.email = '${email}'`,
   )[0];
+
+/** The page somebody came from must be gone, not left above this one. */
+async function expectOnePage(page: Page, heading: string): Promise<void> {
+  await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeInViewport();
+  await expect(page.locator('main')).toHaveCount(1);
+}
 
 test(
   'a new person signs up, says who they are, agrees and goes on',
@@ -37,8 +45,9 @@ test(
     await expect(better).not.toBeChecked();
 
     // The app cannot be reached around it.
-    await gotoHydrated(page, '/home');
+    await page.goto('/home');
     await expect(page).toHaveURL('/welcome?next=%2Fhome');
+    await expectOnePage(page, 'Set up your profile');
     await page.waitForFunction(
       () => (globalThis as { _$HY?: { done?: boolean } })._$HY?.done === true,
     );
@@ -54,8 +63,9 @@ test(
     await expect(page.getByRole('button', { name: 'Wanda Welcome' })).toBeVisible();
     expect(consentOf(email)).toBe('(t,t,0)');
     // Once is enough.
-    await gotoHydrated(page, '/welcome');
+    await page.goto('/welcome');
     await expect(page).not.toHaveURL(/welcome/);
+    await expect(page.locator('main')).toHaveCount(1);
   },
 );
 
@@ -114,9 +124,14 @@ test('someone from before agrees once, on whatever page they open', async ({ pag
   // Their data and the way out stay open without agreeing.
   await gotoHydrated(page, '/home/data');
   await expect(page.getByRole('heading', { name: 'Your data', level: 1 })).toBeVisible();
-  await gotoHydrated(page, '/home/profile');
+  // A slow connection: the page is still starting up when the answer is known.
+  await page.route(/\/Frame-[^/]*\.js/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    await route.continue();
+  });
+  await page.goto('/home/profile');
   await expect(page).toHaveURL('/welcome?next=%2Fhome%2Fprofile');
-  await expect(page.getByRole('heading', { name: 'Before you go on' })).toBeVisible();
+  await expectOnePage(page, 'Before you go on');
   await page.waitForFunction(
     () => (globalThis as { _$HY?: { done?: boolean } })._$HY?.done === true,
   );
