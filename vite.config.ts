@@ -145,6 +145,7 @@ export default defineConfig({
           environment: 'node',
           include: [
             'src/server/**/*.test.ts',
+            'workers/**/*.test.ts',
             'src/lib/mcp-permissions.test.ts',
             'src/lib/brand.test.ts',
             'src/lib/next-path.test.ts',

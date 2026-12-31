@@ -1,0 +1,30 @@
+{
+  // Reads public web pages for link previews (ADR-0052). A Worker of its own,
+  // because it opens addresses that people typed: it holds no secret, no
+  // database address and no other binding, and nothing on the internet can
+  // reach it. Orbit calls it through a service binding.
+  //
+  // The top level IS production; preview is deployed with `--env preview`.
+  // Both workflows deploy it first, before anything else changes
+  // (docs/runbooks/ci-cd.md → The links Worker).
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "orbit-links",
+  "main": "./index.ts",
+  "compatibility_date": "2026-07-22",
+  // A request to our own domain goes through the front door like anybody
+  // else's, never straight to a server behind it.
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  // No public address of any kind.
+  "workers_dev": false,
+  "preview_urls": false,
+  // One line per read, without the address (index.ts).
+  "observability": { "enabled": true },
+  // Never read, together with every name below it.
+  "vars": { "OWN_ZONE": "tejusgupta.dev" },
+  "env": {
+    "preview": {
+      "name": "orbit-links-preview",
+      "vars": { "OWN_ZONE": "tejusgupta.dev" },
+    },
+  },
+}
