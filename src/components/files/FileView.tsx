@@ -26,7 +26,11 @@ export function FileView(props: { file: FileRef; actions?: JSX.Element }) {
         }
       : undefined;
   return (
-    <div data-file={props.file.id} class="flex max-w-full items-start gap-orb-1">
+    <div
+      data-file={props.file.id}
+      data-file-name={props.file.name}
+      class="flex max-w-full items-start gap-orb-1"
+    >
       <Switch
         fallback={
           <a

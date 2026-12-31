@@ -31,6 +31,8 @@ afterEach(() => {
   flush();
   document.body.innerHTML = '';
   vi.restoreAllMocks();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe('the menu at the pointer', () => {
@@ -44,7 +46,8 @@ describe('the menu at the pointer', () => {
     expect(pointerMenu()).toBeNull();
   });
 
-  it('opens a group in its place, and goes back', () => {
+  it('opens a group in its place on a phone, and goes back', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
     const onSelect = vi.fn();
     const row = ask([
       {
@@ -67,17 +70,54 @@ describe('the menu at the pointer', () => {
 
   it("leaves the browser's own menu where that one is useful", () => {
     const items = [{ label: 'Open', onSelect: () => {} }];
-    expect(rightClick(ask(items, '<a href="https://a.test">a</a>').querySelector('a')!)).toBe(
-      false,
-    );
     expect(rightClick(ask(items, '<textarea></textarea>').querySelector('textarea')!)).toBe(false);
     expect(rightClick(ask(items), { shiftKey: true })).toBe(false);
     expect(rightClick(ask([]))).toBe(false);
+  });
+
+  it('puts what is under the pointer first: a link, a file, selected text', () => {
+    const items = [{ label: 'Reply', onSelect: () => {} }];
+    const labels = () =>
+      screen.getAllByRole('menuitem', { hidden: true }).map((el) => el.textContent);
+    rightClick(ask(items, '<a href="https://a.test">a</a>').querySelector('a')!);
+    expect(labels()).toEqual(['Open in a new tab', 'Copy link', 'Reply']);
+    rightClick(ask([], '<a href="/w/1">a</a>').querySelector('a')!);
+    expect(labels()).toEqual(['Open', 'Open in a new tab', 'Copy link']);
+    const file = '<div data-file="1" data-file-name="a.png"><img src="https://a.test/1"></div>';
+    rightClick(ask(items, file).querySelector('img')!);
+    expect(labels()).toEqual(['Open file in a new tab', 'Download', 'Reply']);
     vi.spyOn(window, 'getSelection').mockReturnValue({
       toString: () => 'some',
       removeAllRanges: () => {},
     } as unknown as Selection);
-    expect(rightClick(ask(items))).toBe(false);
+    rightClick(ask(items));
+    expect(labels()).toEqual(['Copy', 'Reply']);
+  });
+
+  it('opens a group beside it when the pointer rests there', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    const row = ask([
+      { label: 'Priority', items: () => [{ label: 'High', onSelect: () => {} }] },
+      { label: 'Open', onSelect: () => {} },
+    ]);
+    rightClick(row);
+    const over = (label: string) => {
+      fireEvent.pointerEnter(screen.getByText(label).closest('button')!, { pointerType: 'mouse' });
+      vi.advanceTimersByTime(400);
+      flush();
+    };
+    const group = () => screen.getByText('Priority').closest('button')!;
+    expect(group().getAttribute('aria-expanded')).toBe('false');
+    over('Priority');
+    expect(group().getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByText('High')).toBeTruthy();
+    fireEvent.keyDown(screen.getByText('High'), { key: 'ArrowLeft' });
+    flush();
+    expect(group().getAttribute('aria-expanded')).toBe('false');
+    over('Priority');
+    over('Open');
+    expect(group().getAttribute('aria-expanded')).toBe('false');
   });
 });
 

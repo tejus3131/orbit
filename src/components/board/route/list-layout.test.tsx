@@ -59,11 +59,22 @@ describe('the list menu', () => {
       list: board.find((l) => l.id === id)!,
       move: () => {},
       finishCards: () => {},
+      newCard: () => {},
     }).map((item) => item.label);
   it('offers only moves that go somewhere', () => {
-    expect(labels('A')).toEqual(['Move right', 'Finish cards moved here']);
-    expect(labels('D')).toEqual(['Move left', 'Stack under “C”', 'Finish cards moved here']);
-    expect(labels('B')).toEqual(['Move down', 'Give it its own column', 'Finish cards moved here']);
+    expect(labels('A')).toEqual(['New card', 'Move right', 'Finish cards moved here']);
+    expect(labels('D')).toEqual([
+      'New card',
+      'Move left',
+      'Stack under “C”',
+      'Finish cards moved here',
+    ]);
+    expect(labels('B')).toEqual([
+      'New card',
+      'Move down',
+      'Give it its own column',
+      'Finish cards moved here',
+    ]);
   });
 });
 

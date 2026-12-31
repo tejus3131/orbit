@@ -52,6 +52,7 @@ export function BoardColumns(props: {
   renameList: BoardOps['renameList'];
   moveList: BoardOps['moveList'];
   finishCardsIn: BoardOps['finishCardsIn'];
+  onNewCard: (listId: string) => void;
   toggleResolve: BoardOps['toggleResolve'];
   updateCard: BoardOps['updateCard'];
   openCard: BoardUi['openCard'];
@@ -275,6 +276,7 @@ export function BoardColumns(props: {
                             list: list(),
                             move: (place) => moveFromMenu(listId, place),
                             finishCards: (on) => props.finishCardsIn(listId, on),
+                            newCard: () => props.onNewCard(listId),
                           })}
                           moving={props.draggingList() === listId}
                           dropEdge={
