@@ -14,7 +14,7 @@ import 'server-only';
 import { createSupabaseRequestClient, createSupabaseServiceClient } from './supabase';
 import { keysReady, pushToUsers, type PushPayload } from './push';
 import { whoDid } from '../lib/notification-text';
-import { excerptOf } from '../lib/quote';
+import { excerptOf } from '../lib/excerpt';
 import { logError } from '../lib/logger';
 
 /** Mention targets an op could not notify (they cannot see the board) —

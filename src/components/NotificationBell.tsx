@@ -9,7 +9,7 @@ import {
   markNotificationSeen,
   type NotificationRow,
 } from '../lib/notifications';
-import { isChatRow, isTalkRow, hrefToPath, notificationHref } from '../lib/notification-text';
+import { isChatRow, isTalkRow, hrefToPath, notificationHref } from '../lib/notification-place';
 import { isRowSeen, markSeenOptimistic, markUnseenOptimistic } from '../lib/inbox-seen';
 import { stampBoardChatSeen } from '../lib/board-chat-seen';
 import { markSeen } from '../lib/seen';

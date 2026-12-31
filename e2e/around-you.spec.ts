@@ -91,7 +91,6 @@ test('a filter with nothing to show stops asking', async ({ page }) => {
   page.on('request', (request) => {
     if (request.url().includes('/_server/')) {
       asked += 1;
-      console.log('ASK', request.url().slice(-60), request.postData()?.slice(0, 160));
     }
   });
   const feed = page.getByRole('region', { name: 'Around you' });

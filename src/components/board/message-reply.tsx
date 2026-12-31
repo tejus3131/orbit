@@ -4,7 +4,8 @@
 import { For, Show, createEffect, createSignal, onSettled } from 'solid-js';
 
 import { whoDid } from '../../lib/notification-text';
-import { excerptOf, quoteOf, type Quote } from '../../lib/quote';
+import { excerptOf } from '../../lib/excerpt';
+import { quoteOf, type Quote } from '../../lib/quote';
 import type { CommentRow } from '../../lib/boards';
 import type { Member, TeamView } from '../../lib/workspaces';
 import { Button, IconButton } from '../ui/Button';

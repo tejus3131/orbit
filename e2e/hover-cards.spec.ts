@@ -2,6 +2,7 @@
 // has controls that work, and takes you there.
 import { gotoHydrated, liveBoard } from './support/board';
 import { BOARDS, TAGS, WORKSPACE_ALPHA, authFile } from './support/seed';
+import { holdFor } from './support/quiet';
 import { expect, test, type Locator, type Page } from './support/test';
 
 test.use({ storageState: authFile('owner') });
@@ -31,7 +32,7 @@ test('the card of a person stays for the pointer, copies and opens', async ({ pa
   // Into the card in steps, and a rest there longer than it waits to close.
   const box = (await card.boundingBox())!;
   await page.mouse.move(box.x + 40, box.y + 30, { steps: 8 });
-  await page.waitForTimeout(600);
+  await holdFor(page, 600);
   await expect(card).toBeVisible();
 
   await card.getByRole('button', { name: 'Copy email' }).click();

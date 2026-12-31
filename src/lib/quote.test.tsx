@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { excerptOf, quoteOf, sameQuote } from './quote';
+import { excerptOf } from './excerpt';
+import { quoteOf, sameQuote } from './quote';
 
 const original = { id: 'm1', body: 'hello', author: 'Mia', author_id: 'u1' };
 

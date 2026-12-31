@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { notificationHref, notificationLine, whoDid } from './notification-text';
+import { notificationHref } from './notification-place';
+import { notificationLine, whoDid } from './notification-text';
 import type { NotificationRow } from './notifications';
 
 const row = (kind: NotificationRow['kind'], body: string | null = null): NotificationRow =>

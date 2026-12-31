@@ -19,7 +19,7 @@ import {
   workspacePath,
 } from '../../lib/nav/addresses';
 import { carryPanel } from '../../lib/nav/panel';
-import { notificationHref, isChatRow, hrefToPath } from '../../lib/notification-text';
+import { notificationHref, isChatRow, hrefToPath } from '../../lib/notification-place';
 import { useOffline } from '../../lib/use-offline';
 import type { MyWorkspace } from '../../lib/workspaces';
 import { mayCreateBoard } from '../../lib/workspaces/rights';

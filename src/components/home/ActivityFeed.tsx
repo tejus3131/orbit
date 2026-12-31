@@ -79,6 +79,8 @@ function Item(props: { item: FeedItem; workspaceId: string }) {
 /** Pages asked for in a row while nothing pushes the end of the list away: a
  *  filter can hide nearly all of them. After that the person decides. */
 const RUN = 5;
+/** Rows that make a page worth its request. */
+const FILLS = 5;
 
 export function ActivityFeed(props: { workspaceId: string; meId: string }) {
   const offline = useOffline();
@@ -95,7 +97,10 @@ export function ActivityFeed(props: { workspaceId: string; meId: string }) {
     // Asked anew once the rows are in: where the end is now decides.
     setNear(false);
     setRun((count) => count + 1);
+    const before = items().length;
     await feed.showOlder();
+    // Real news for the reader, however fast they scroll: go on.
+    if (items().length - before >= FILLS) setRun(0);
     const el = end();
     if (!el || !watcher) return;
     watcher.unobserve(el);

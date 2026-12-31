@@ -191,18 +191,6 @@ export function DetailsPanel(props: {
                 </>
               }
             />
-            {/* A press must not blur the editor first (that saves). */}
-            <div
-              class="flex justify-end gap-orb-2 pt-orb-2"
-              onMouseDown={(event) => event.preventDefault()}
-            >
-              <Button variant="ghost" size="sm" onClick={() => props.cancelBody()}>
-                Cancel
-              </Button>
-              <Button size="sm" onClick={() => props.saveBody(true)}>
-                Save
-              </Button>
-            </div>
           </Show>
         </Show>
       </section>

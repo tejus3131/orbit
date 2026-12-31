@@ -4,7 +4,7 @@ import { For, Show, onSettled } from 'solid-js';
 
 import { INBOX_FILTERS, groupRows, matchesFilter, type InboxFilter } from '../../lib/inbox-groups';
 import { isRowSeen } from '../../lib/inbox-seen';
-import { isChatRow } from '../../lib/notification-text';
+import { isChatRow } from '../../lib/notification-place';
 import type { NotificationRow } from '../../lib/notifications';
 import { Button, IconButton } from '../ui/Button';
 import { Skeleton, Spinner } from '../ui/Feedback';

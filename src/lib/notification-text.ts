@@ -2,7 +2,7 @@
 // up — toasts, the bell panel. One place decides what each kind says and
 // where it clicks through to.
 import type { NotificationRow } from './notifications';
-import { excerptOf } from './quote';
+import { excerptOf } from './excerpt';
 
 /** Split the mentions in markdown text (`[Name](team:<uuid>)` links) into
  *  people, as account ids, and group teams — the client-side twin of the
@@ -167,54 +167,4 @@ export function notificationLine(
     text: row.body ?? 'Notification',
     detail: '',
   };
-}
-
-/** Notification hrefs are stored as absolute URLs (they also ride email
- *  + OS notifications). The router wants a PATH — this normalizes. */
-export function hrefToPath(href: string): string {
-  if (/^https?:\/\//i.test(href)) {
-    try {
-      return new URL(href).pathname + new URL(href).search;
-    } catch {
-      return '/home';
-    }
-  }
-  return href.startsWith('/') ? href : `/${href}`;
-}
-
-/** Where clicking the row (toast, panel) goes. */
-export function notificationHref(row: NotificationRow): string {
-  if (row.href) return row.href;
-  switch (row.kind) {
-    case 'access_request':
-      return row.board_id ? `/b/${row.board_id}` : '/home';
-    case 'access_denied':
-    case 'team_added':
-    case 'team_removed':
-    case 'role_changed':
-    case 'access_revoked':
-      return '/home';
-    default:
-      if (row.card_id) {
-        // Comments and mentions open on the conversation.
-        const tab = ['comment', 'mention', 'reply', 'chat'].includes(row.kind)
-          ? '&tab=comments'
-          : '';
-        return `/b/${row.board_id}?card=${row.card_id}${tab}`;
-      }
-      // Board-scope rows (chat + its mentions) land with the chat open.
-      if (row.board_id) return `/b/${row.board_id}?chat=1`;
-      return '/home';
-  }
-}
-
-/** The quiet rows: chat activity lives in the bell panel's hidden section
- *  (no sound, no toast, not in the unread badge). */
-export function isChatRow(row: Pick<NotificationRow, 'kind'>): boolean {
-  return row.kind === 'chat';
-}
-
-/** Rows about a conversation: seeing it is reading them. */
-export function isTalkRow(row: Pick<NotificationRow, 'kind'>): boolean {
-  return ['mention', 'reply', 'comment', 'chat'].includes(row.kind);
 }

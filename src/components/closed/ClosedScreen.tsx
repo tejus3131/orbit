@@ -4,7 +4,7 @@
 import type { ParentProps } from 'solid-js';
 
 import { brand } from '../../lib/brand';
-import { countryName } from '../../lib/closed-country';
+import { countryName } from '../../lib/country-name';
 import { Section } from '../profile/Section';
 import { buttonClass } from '../ui/Button';
 import { PageMark } from '../ui/Feedback';

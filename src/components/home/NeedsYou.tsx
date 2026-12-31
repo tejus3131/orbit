@@ -11,12 +11,8 @@ import { Button } from '../ui/Button';
 
 import { inboxRows } from '../../lib/inbox-rows';
 import { isRowSeen, readNotification } from '../../lib/inbox-seen';
-import {
-  hrefToPath,
-  isChatRow,
-  notificationHref,
-  notificationLine,
-} from '../../lib/notification-text';
+import { hrefToPath, isChatRow, notificationHref } from '../../lib/notification-place';
+import { notificationLine } from '../../lib/notification-text';
 import { useOffline } from '../../lib/use-offline';
 import { Avatar } from '../ui/Avatar';
 import { FOCUS } from '../ui/styles';

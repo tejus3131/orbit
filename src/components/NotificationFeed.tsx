@@ -10,13 +10,7 @@ import { For, Show, createMemo, createSignal, onCleanup, onSettled } from 'solid
 import { useNavigate } from '@solidjs/router';
 
 import { markNotificationSeen, type NotificationRow } from '../lib/notifications';
-import {
-  isChatRow,
-  isTalkRow,
-  hrefToPath,
-  notificationHref,
-  notificationLine,
-} from '../lib/notification-text';
+import { isChatRow, isTalkRow, hrefToPath, notificationHref } from '../lib/notification-place';
 import { isScopeOpen } from '../lib/open-scopes';
 import { resolveAccessRequest } from '../lib/access';
 import { getMe } from '../lib/auth';
@@ -53,6 +47,24 @@ function chime(): void {
   }
 }
 
+/** What each toast says. The words are fetched with the first notification, so
+ *  that a page does not carry them; without them the row's own text stands in. */
+async function wordsFor(
+  rows: NotificationRow[],
+  meId: string | null,
+): Promise<{ text: string; detail: string }[]> {
+  const words = await import('../lib/notification-text').catch(() => null);
+  return rows.map((row) => {
+    const line = words?.notificationLine(row, meId);
+    const place = [row.card_title, row.board_name].filter(Boolean).join(' · ');
+    return {
+      text: line?.text ?? row.body ?? 'Something new for you',
+      // What it asks or answers, so you can tell if it can wait.
+      detail: ['waiting', 'reply'].includes(row.kind) && line ? line.detail : place,
+    };
+  });
+}
+
 /** Hidden tab: raise a service-worker notification (OS level, with the
  *  click-through the worker owns). Falls back to the page API when no
  *  worker is registered (dev without one, ancient browsers). */
@@ -86,7 +98,7 @@ async function systemNotification(row: NotificationRow, text: string): Promise<v
   }
 }
 
-type Toast = NotificationRow & { key: string; text: string; busy?: boolean };
+type Toast = NotificationRow & { key: string; text: string; detail: string; busy?: boolean };
 
 /** The toast stack — mounted once at the app level. */
 export function NotificationFeed() {
@@ -220,7 +232,9 @@ export function NotificationFeed() {
             fresh.splice(0, fresh.length, ...mentionsOnly);
           }
           const meId = me()?.id ?? null;
-          const texts = fresh.map((row) => notificationLine(row, meId).text);
+          const lines = await wordsFor(fresh, meId);
+          if (disposed) return;
+          const texts = lines.map((line) => line.text);
           chime();
           // Visible tab: toasts. Hidden tab: OS-level notifications.
           if (document.visibilityState !== 'visible') {
@@ -234,6 +248,7 @@ export function NotificationFeed() {
                 ...row,
                 key: `${row.id}:${Date.now()}:${index}`,
                 text: texts[index],
+                detail: lines[index].detail,
               })),
               ...current,
             ].slice(0, 4),
@@ -272,18 +287,8 @@ export function NotificationFeed() {
                 onClick={() => open(toast)}
               >
                 <span class="font-medium">{toast.text}</span>
-                <Show
-                  when={
-                    notificationLine(toast, me()?.id ?? null).detail ||
-                    (toast.card_title ?? toast.board_name)
-                  }
-                >
-                  <span class="block truncate text-orb-sm text-orb-text-2">
-                    {toast.kind === 'waiting'
-                      ? // What it asks, so you can tell if it can wait.
-                        notificationLine(toast, null).detail
-                      : [toast.card_title, toast.board_name].filter(Boolean).join(' · ')}
-                  </span>
+                <Show when={toast.detail}>
+                  <span class="block truncate text-orb-sm text-orb-text-2">{toast.detail}</span>
                 </Show>
               </button>
               {/* Access requests are actionable right here — grant or deny
