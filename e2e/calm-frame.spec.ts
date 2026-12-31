@@ -28,7 +28,15 @@ test('Write and Preview keep every button of a message edit in its place', async
       form.getByRole('button', { name: 'Cancel' }),
       form.getByRole('button', { name: 'Save' }),
     ];
-    return Promise.all(all.map((one) => one.boundingBox()));
+    // From the box's own corner: the chat around it may still be moving.
+    return form.evaluate(
+      (box, parts) =>
+        parts.map((part) => {
+          const [at, from] = [part!.getBoundingClientRect(), box.getBoundingClientRect()];
+          return [at.x - from.x, at.y - from.y, at.width, at.height].map(Math.round);
+        }),
+      await Promise.all(all.map((one) => one.elementHandle())),
+    );
   };
   // The newest message is at the edge: the whole box comes into view.
   await expect(form.getByRole('button', { name: 'Save' })).toBeInViewport({ ratio: 1 });
