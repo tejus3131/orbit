@@ -432,7 +432,10 @@ self.addEventListener('notificationclick', (event) => {
           return;
         }
       }
-      await self.clients.openWindow(url);
+      // The page cannot be told why it opened, so its address says it.
+      const from = new URL(url, self.location.origin);
+      from.searchParams.set('utm_source', 'push');
+      await self.clients.openWindow(from.href);
     })(),
   );
 });

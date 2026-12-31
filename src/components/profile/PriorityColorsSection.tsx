@@ -1,6 +1,7 @@
 import { Show, createSignal } from 'solid-js';
 
 import { choosePriorityColors } from '../../lib/priority-colors';
+import { track } from '../../lib/telemetry';
 import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
 import { Switch } from '../ui/Choice';
@@ -19,6 +20,7 @@ export function PriorityColorsSection(props: { on: boolean }) {
     setFailed(false);
     try {
       await choosePriorityColors(next);
+      track('setting_changed', { setting: 'priority_colors', value: next });
     } catch {
       setFailed(true);
     } finally {

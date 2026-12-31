@@ -19,7 +19,7 @@ import {
 import { isScopeOpen } from '../lib/open-scopes';
 import { resolveAccessRequest } from '../lib/access';
 import { getMe } from '../lib/auth';
-import { captureNotificationClicked } from '../lib/telemetry';
+import { captureNotificationClicked, track } from '../lib/telemetry';
 import { warmNotificationTarget } from '../lib/prefetch';
 import { armNotifCardJourney } from '../lib/notif-journey';
 import { dndActive, insideWorkHours, refreshMyStatus } from '../lib/status';
@@ -153,6 +153,7 @@ export function NotificationFeed() {
         const data = event.data as { type?: string; url?: string };
         // Pushes sent before the app moved point at `/`.
         if (data?.type === 'orbit-navigate' && data.url) {
+          track('push_opened', {});
           navigate(data.url === '/' ? '/home' : hrefToPath(data.url));
         }
       };

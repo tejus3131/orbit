@@ -3,6 +3,7 @@
 import { Show, createEffect, createSignal } from 'solid-js';
 
 import { getMyStatus, setAgentNotices } from '../../lib/status';
+import { track } from '../../lib/telemetry';
 import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
 import { Switch } from '../ui/Choice';
@@ -29,6 +30,7 @@ export function AgentNoticesSection() {
     setFailed(false);
     try {
       setOn((await setAgentNotices(next)).agentNotices);
+      track('setting_changed', { setting: 'agent_notices', value: next });
     } catch {
       setOn(!next);
       setFailed(true);
