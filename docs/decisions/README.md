@@ -79,6 +79,7 @@ decision as ADR-000N below.
 | [0051](./0051-answers-quote-and-links-name.md)             | An answer points at what it answers, and an Orbit address reads as the thing it opens                        | Accepted                                            | done                                       |
 | [0052](./0052-links-show-where-they-lead.md)               | A web link shows where it leads, and a Worker of its own reads the page                                      | Accepted                                            | done                                       |
 | [0053](./0053-files-are-written-like-mentions.md)          | Files live in a private bucket and are written into a message like a mention                                 | Accepted                                            | done                                       |
+| [0054](./0054-private-talk-is-closed-in-one-place.md)      | Private talk is closed in one place, and its people are fixed                                                | Accepted                                            | partial                                    |
 
 ## Adding a decision
 

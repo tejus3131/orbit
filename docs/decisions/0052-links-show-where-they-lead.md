@@ -72,3 +72,9 @@ of computing time. It is the wrong place for this.
 `src/server/link-preview.test.ts` holds what Orbit asks, counts and keeps.
 `workers/links/*.test.ts` hold the addresses, steps, sizes, slow pages and the
 settings above. `pnpm check:worker-boot` starts the real Worker next to a caller.
+
+Cloudflare's refusal of private addresses can only be seen on Cloudflare. The
+maintainer checked it on preview on 2027-01-01, after #532: a public page showed its
+preview, and names that lead to 127.0.0.1, 10.0.0.1 and 169.254.169.254
+(`<address>.nip.io`) stayed plain links, with `status-530` in the Worker's log.
+Repeat it when the way the Worker opens pages changes.

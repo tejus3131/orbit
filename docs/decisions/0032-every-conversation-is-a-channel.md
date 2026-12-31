@@ -1,6 +1,6 @@
 # ADR-0032: Every conversation is a channel
 
-**Status:** Accepted · **Date:** 2026-12-08 · **RFC:** [data model](../rfcs/2026-12-data-model.md#channels) · **Implementation:** in progress (board and card channels, stage 1 slice 5)
+**Status:** Accepted · **Date:** 2026-12-08 · **RFC:** [data model](../rfcs/2026-12-data-model.md#channels) · **Implementation:** partial (board and card channels; channels and DMs in the database, `0181`, [ADR-0054](./0054-private-talk-is-closed-in-one-place.md))
 
 **Type:** Decision · **Owner:** Tejus Gupta · **Describes:** target · **Last verified:** 2026-12-08
 
