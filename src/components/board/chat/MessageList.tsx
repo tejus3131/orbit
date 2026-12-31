@@ -314,7 +314,6 @@ export function MessageList(props: {
                   <Show when={!editing() && !message.deleted_at}>
                     <MessageActions
                       what="message"
-                      mine={mine()}
                       onReply={
                         props.canEdit && !offline() && message.seq != null
                           ? () => props.startReply(message)

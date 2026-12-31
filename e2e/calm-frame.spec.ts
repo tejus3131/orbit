@@ -3,6 +3,7 @@
 import { gotoHydrated, liveBoard } from './support/board';
 import { BOARDS, WORKSPACE_ALPHA, authFile } from './support/seed';
 import { expect, test } from './support/test';
+import { messageMenu } from './support/message';
 
 test.use({ storageState: authFile('owner') });
 
@@ -17,7 +18,7 @@ test('a format keeps every button of a message edit in its place', async ({ page
   const row = page.locator('[data-msg-id]').filter({ hasText: text });
   await expect(row).toBeInViewport();
   await row.hover();
-  await row.getByTitle('Edit message').click();
+  await messageMenu(row, 'Edit');
 
   const form = page.locator('[data-msg-id] form');
   const places = async () => {

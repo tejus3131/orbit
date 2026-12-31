@@ -16,7 +16,7 @@ export function Tooltip(props: {
   const [dismissed, setDismissed] = createSignal(false);
   return (
     <span
-      class="group relative inline-flex"
+      class="group/tip relative inline-flex"
       onKeyDown={(event) => {
         if (event.key === 'Escape') setDismissed(true);
       }}
@@ -34,7 +34,7 @@ export function Tooltip(props: {
           'transition-[opacity,visibility] duration-orb-1',
           dismissed()
             ? 'hidden'
-            : 'group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100 group-hover:delay-500',
+            : 'group-focus-within/tip:visible group-focus-within/tip:opacity-100 group-hover/tip:visible group-hover/tip:opacity-100 group-hover/tip:delay-500',
         ]}
       >
         {props.text}

@@ -328,10 +328,48 @@ textarea:where(:not([data-orb])) {
 .orb-timeline .orb-prio-ref {
   @apply cursor-pointer font-medium capitalize text-orb-text hover:underline;
 }
-/* The deep-linked chat message (?chat=<message-id>) flashes briefly so
-   the click-through lands on something visible. */
+/* The message a link or a quote leads to: its whole row is tinted, and the
+   tint fades. Behind the row and a little wider, so nothing in it is cut or
+   moved. scroll.ts takes the class off after 2.4 s. */
 .orb-chat-anchor {
-  @apply rounded-orb-lg ring-2 ring-orb-accent-strong transition-shadow duration-500;
+  position: relative;
+  isolation: isolate;
+}
+.orb-chat-anchor::before {
+  content: '';
+  position: absolute;
+  inset: -0.375rem -0.5rem;
+  z-index: -1;
+  border-radius: var(--orb-radius-md);
+  background: color-mix(in oklab, var(--orb-accent) 16%, transparent);
+  pointer-events: none;
+  animation: orb-landed 1.2s ease-out 1.2s both;
+}
+/* What an open menu is about (pointer-menu.ts). */
+.orb-bubble,
+[data-card] {
+  transition: box-shadow 120ms ease-out;
+}
+[data-menu-open] .orb-bubble,
+[data-card][data-menu-open] {
+  box-shadow: 0 0 0 2px var(--orb-line-2);
+}
+/* A long press opens our menu, which has "Copy text". */
+@media (pointer: coarse) {
+  .orb-bubble {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+}
+@keyframes orb-landed {
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .orb-chat-anchor::before {
+    animation: none;
+  }
 }
 /* ── The trail's collapsed description diff (GitHub-style from/to) ────── */
 .orb-diff-toggle {

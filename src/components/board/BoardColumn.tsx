@@ -6,6 +6,7 @@ import { CardFace } from './CardFace';
 import { Icon } from '../ui/Icon';
 import { Input } from '../ui/Input';
 import { Menu, type MenuItem } from '../ui/Popover';
+import { openOnRightClick, type PointerItem } from '../ui/pointer-menu';
 import { FOCUS } from '../ui/styles';
 import { PendingBadge } from '../PendingBadge';
 import { askFirst } from '../../lib/confirm';
@@ -75,6 +76,8 @@ export function BoardColumn(props: {
   onOpenCard: (cardId: string, clientOp: string | null) => void;
   /** Resolve (hide) the card — the time capsule's delete (0059). */
   onResolveCard: (cardId: string) => void;
+  /** What a right-click on a card offers. */
+  cardMenu?: (cardId: string) => readonly PointerItem[];
   /** Per-device collapse state (a preference — "hide the done pile"). */
   collapsed: boolean;
   /** Everything in its column is collapsed too. */
@@ -534,6 +537,14 @@ export function BoardColumn(props: {
                   }}
                   onDragEnd={props.onDragEnd}
                   onClick={() => props.onOpenCard(card.id, card.client_op)}
+                  onContextMenu={(event) =>
+                    openOnRightClick(event, {
+                      label: `Card ${card.title}`,
+                      items: () => props.cardMenu?.(card.id) ?? [],
+                      about: event.currentTarget,
+                      from: event.currentTarget,
+                    })
+                  }
                   tabindex="0"
                   onKeyDown={(event) => {
                     if (event.key !== 'Enter' || event.target !== event.currentTarget) return;

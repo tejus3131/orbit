@@ -33,6 +33,7 @@ import { LeftPane } from './LeftPane';
 import { TopBar } from './TopBar';
 
 const HoverHost = lazy(() => import('../hover/HoverHost'));
+const PointerMenuHost = lazy(() => import('../ui/PointerMenuHost'));
 const BoardsHost = lazy(() => import('./BoardsHost'));
 const CommandPalette = lazy(() => import('./CommandPalette'));
 const ShortcutsSheet = lazy(() => import('./ShortcutsSheet'));
@@ -228,6 +229,9 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
         </LazyPanel>
         <LazyPanel name="hover-card" route="app">
           <HoverHost workspaceId={shownWorkspace} />
+        </LazyPanel>
+        <LazyPanel name="pointer-menu" route="app">
+          <PointerMenuHost />
         </LazyPanel>
       </Show>
       <Show when={palette()}>
