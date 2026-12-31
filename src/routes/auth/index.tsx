@@ -87,6 +87,7 @@ export default function SignIn() {
   };
 
   const { busy, going, nowBusy, cancelled, autofill, usePasskey } = createDoors({
+    provider: signInWithProvider,
     next: nextPath,
     onNotice: setNotice,
   });

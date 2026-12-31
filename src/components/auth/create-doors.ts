@@ -3,7 +3,6 @@
 import { revalidate, useNavigate } from '@solidjs/router';
 import { createSignal, flush, onSettled } from 'solid-js';
 
-import { signInWithProvider } from '../../lib/auth';
 import { errorMessage } from '../../lib/error-message';
 import { passkeysSupported, signInWithPasskey } from '../../lib/passkey';
 import { createPasskeyAutofillGate } from '../../lib/passkey-autofill';
@@ -12,6 +11,10 @@ import { track } from '../../lib/telemetry';
 import type { Provider } from './AuthForms';
 
 export function createDoors(options: {
+  /** The page's own action to Google or GitHub: a component calls no server. */
+  provider: {
+    onSettled: (tell: (submission: { error?: unknown }) => void) => unknown;
+  };
   /** Where to land. */
   next: () => string;
   onNotice: (text: string | null) => void;
@@ -83,7 +86,7 @@ export function createDoors(options: {
 
   // The way to Google or GitHub ended here after all: a refusal, or Back
   // brought the page out of the browser's memory with its button still busy.
-  signInWithProvider.onSettled((submission) => {
+  options.provider.onSettled((submission) => {
     if (submission.error) {
       setBusy(false);
       options.onNotice(errorMessage(submission.error, 'Could not start that sign-in. Try again.'));

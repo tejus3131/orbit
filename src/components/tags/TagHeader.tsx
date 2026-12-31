@@ -3,14 +3,16 @@
 import { Loading, Show, createSignal, lazy } from 'solid-js';
 
 import { EmptyState } from '../ui/States';
+import { LazyPanel } from '../LazyPanel';
 import { PanelBoundary } from '../PanelBoundary';
 import { OfflineNote } from '../OfflineNote';
 import { Button, buttonClass } from '../ui/Button';
 import { Icon } from '../ui/Icon';
-import { Menu } from '../ui/Popover';
 import type { TagEntity } from '../../lib/entity-store';
 import type { createTagEdit } from './tag-edit';
 
+// Only owners and admins have the menu; nobody else downloads it.
+const Menu = lazy(() => import('../ui/Popover').then((m) => ({ default: m.Menu })));
 const TagDialogs = lazy(() => import('./TagDialogs'));
 
 export function TagHeader(props: {
@@ -56,22 +58,24 @@ export function TagHeader(props: {
                   Edit
                 </Button>
                 <Show when={props.others.length > 0}>
-                  <Menu
-                    variant="ghost"
-                    label="Tag actions"
-                    button={<Icon name="dots-three" />}
-                    items={[
-                      {
-                        label: 'Merge into…',
-                        disabled: props.offline,
-                        onSelect: () => {
-                          props.edit.setError(null);
-                          props.edit.countCards();
-                          setMerging(true);
+                  <LazyPanel name="tag-actions" route="tag" waiting={<span class="size-8" />}>
+                    <Menu
+                      variant="ghost"
+                      label="Tag actions"
+                      button={<Icon name="dots-three" />}
+                      items={[
+                        {
+                          label: 'Merge into…',
+                          disabled: props.offline,
+                          onSelect: () => {
+                            props.edit.setError(null);
+                            props.edit.countCards();
+                            setMerging(true);
+                          },
                         },
-                      },
-                    ]}
-                  />
+                      ]}
+                    />
+                  </LazyPanel>
                 </Show>
               </Show>
             </div>
