@@ -13,7 +13,7 @@ const OFF_IN_CODE = { inCodeMark: false };
 
 /** `**words**`: the signs go, the words between them get the mark. */
 function markRule(sign: string, before: string, type: MarkType): InputRule {
-  const escaped = sign.replace(/[*`~_]/g, '\\$&');
+  const escaped = sign.replace(/[\\*`~_]/g, '\\$&');
   const inner = escaped.slice(-2);
   const pattern = new RegExp(
     `(?:^|${before})(${escaped}(?=[^\\s${inner}])[^${inner}]*?[^\\s${inner}]${escaped})$`,

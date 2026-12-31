@@ -25,7 +25,12 @@ const TOOLS: Tool[] = [
     face: () => <span class="font-serif text-orb-md italic">I</span>,
   },
   { kind: 'link', label: 'Link', keys: 'mod+K', face: () => <Icon name="link" /> },
-  { kind: 'bullet_list', label: 'List', keys: 'mod+shift+8', face: () => <Icon name="list" /> },
+  {
+    kind: 'bullet_list',
+    label: 'Bullet list',
+    keys: 'mod+shift+8',
+    face: () => <Icon name="list" />,
+  },
   {
     kind: 'code',
     label: 'Code',

@@ -91,7 +91,7 @@ const failuresBadge = (page: Page) => page.getByLabel(/^Unsaved changes: \d+$/);
  *  failure TOASTS say "Couldn't …" too, so every tray assertion is
  *  scoped to the panel the heading names — the tray's fixed top-right
  *  panel, not the toast stack (fixed bottom-right). */
-const trayPanel = (page: Page) => page.locator('div.fixed.right-4.top-14');
+const trayPanel = (page: Page) => page.locator('[data-failures-tray]');
 
 // ── offline ────────────────────────────────────────────────────────────
 

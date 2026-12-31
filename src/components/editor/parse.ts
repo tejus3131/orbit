@@ -50,10 +50,10 @@ function chip(token: Tokens.Link, marks: readonly Mark[]): Node | null {
   const written = token.tokens
     .map((part) => (part.type === 'escape' ? (part as Tokens.Escape).text : part.raw))
     .join('');
-  const label = decodeLabel(written).replace(
-    reference.kind === 'tag' ? /^#/ : reference.kind === 'team' ? /^@/ : /^$/,
-    '',
-  );
+  const name = decodeLabel(written);
+  // The sign is drawn by the chip.
+  const sign = { tag: '#', team: '@' }[reference.kind as string];
+  const label = sign && name.startsWith(sign) ? name.slice(1) : name;
   return N.reference.create({ href: token.href, label }, null, marks);
 }
 

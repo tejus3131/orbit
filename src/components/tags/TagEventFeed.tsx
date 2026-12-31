@@ -104,7 +104,7 @@ export default function TagEventFeed(props: {
           <ul class="divide-y divide-orb-line rounded-orb-md border border-orb-line bg-orb-surface shadow-orb-1 empty:hidden *:first:rounded-t-orb-md *:last:rounded-b-orb-md">
             <For each={props.events}>
               {(row) => (
-                <li>
+                <li data-tag-event="">
                   <a
                     href={eventHref(row)}
                     class={[

@@ -189,7 +189,7 @@ test('tag page: chat, a comment and a tag attach refresh the capsule through the
   // renders nothing while the first read is in flight — a count read
   // too early would see 0 and every later poll would mismatch). A fresh
   // seed has nothing citing the tag, so the empty line counts as landed.
-  const feedRows = page.locator('ul.mt-2.flex.flex-col > li');
+  const feedRows = page.locator('[data-tag-event]');
   const nothingYet = page.getByText('Nobody has used this tag yet');
   await expect(feedRows.first().or(nothingYet)).toBeVisible({ timeout: 10_000 });
   const base = await feedRows.count();

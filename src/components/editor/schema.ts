@@ -35,7 +35,7 @@ const sentChip = (attribute: string, kind: string) => ({
 function tableSource(table: HTMLElement): string {
   const rows = [...table.querySelectorAll('tr')].map((row) =>
     [...row.querySelectorAll('th,td')].map((cell) =>
-      (cell.textContent ?? '').trim().replace(/\s+/g, ' ').replace(/\|/g, '\\|'),
+      (cell.textContent ?? '').trim().replace(/\s+/g, ' ').replace(/[\\|]/g, '\\$&'),
     ),
   );
   const width = Math.max(1, ...rows.map((row) => row.length));

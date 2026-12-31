@@ -75,7 +75,7 @@ test('the pane stays closed, a full card is made in one go, priorities take a co
     await page.keyboard.press('ControlOrMeta+b');
     await expect(text.locator('strong')).toHaveCount(0);
     await page.keyboard.press('ControlOrMeta+b');
-    await form.getByRole('button', { name: 'List', exact: true }).click();
+    await form.getByRole('button', { name: 'Bullet list' }).click();
     await expect(text.locator('li strong')).toHaveText('three');
     await expect(text).toBeFocused();
     const saved = page.waitForResponse((res) => /\/_server\/data\/createCard/.test(res.url()));

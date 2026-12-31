@@ -43,7 +43,10 @@ export function OpFailuresTray() {
         </button>
       </Show>
       <Show when={failures.panelOpen() && list().length > 0}>
-        <div class="fixed top-14 right-orb-4 z-50 max-h-[70vh] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-orb-md border border-orb-line bg-orb-surface-2 px-orb-4 py-orb-3 text-orb-md text-orb-text shadow-orb-2">
+        <div
+          data-failures-tray=""
+          class="fixed top-14 right-orb-4 z-50 max-h-[70vh] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-orb-md border border-orb-line bg-orb-surface-2 px-orb-4 py-orb-3 text-orb-md text-orb-text shadow-orb-2"
+        >
           <div class="flex items-center justify-between">
             <h2 class="text-orb-base font-semibold">Didn’t save</h2>
             <IconButton icon="x" label="Close" onClick={() => failures.close()} />

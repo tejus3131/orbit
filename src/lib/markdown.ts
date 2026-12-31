@@ -401,7 +401,7 @@ function styleReferences(
       continue;
     }
     anchor.className = 'orb-message-ref';
-    anchor.setAttribute('href', `/m/${id}`);
+    anchor.setAttribute('href', `/m/${encodeURIComponent(id ?? '')}`);
     anchor.removeAttribute('target');
   }
   // Tag chips: the tag's CURRENT name (renames update everywhere); the
