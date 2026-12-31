@@ -14,16 +14,12 @@ it('shows where a link leads, and opens it beside the page', async () => {
     site: 'A site',
     title: 'A title',
     description: 'A line',
-    image: 'https://a.test/p.png',
   });
   render(() => <LinkPreviews body="see https://a.test/1" />);
   const link = await screen.findByRole('link', { name: /A title/ });
   expect(link.getAttribute('href')).toBe('https://a.test/1');
   expect(link.getAttribute('target')).toBe('_blank');
-  const picture = link.querySelector('img')!;
-  expect(picture.getAttribute('referrerpolicy')).toBe('no-referrer');
-  picture.dispatchEvent(new Event('error'));
-  await waitFor(() => expect(link.querySelector('img')).toBeNull());
+  expect(link.querySelector('img')).toBeNull();
 });
 
 it('leaves nothing behind for a page that says nothing', async () => {

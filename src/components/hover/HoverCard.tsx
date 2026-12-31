@@ -1,7 +1,7 @@
 // What the card over a name says, the same way for everything: a head, one or
 // two facts, what belongs to it, and where to go.
 import type { JSX } from '@solidjs/web';
-import { For, Match, Show, Switch, createSignal } from 'solid-js';
+import { For, Match, Show, Switch } from 'solid-js';
 
 import type { HoverDetail, HoverPerson } from '../../lib/hover-detail';
 import { shortAge } from '../../lib/inbox-groups';
@@ -442,26 +442,12 @@ function BoardBody(props: Body<'board'>) {
 }
 
 function LinkBody(props: { it: Of<'link'> }) {
-  const [broken, setBroken] = createSignal(false);
   return (
-    <>
-      <Show when={!broken() && props.it.image}>
-        {(image) => (
-          <img
-            src={image()}
-            alt=""
-            referrerpolicy="no-referrer"
-            class="aspect-[1.91] w-full rounded-orb-sm border border-orb-line object-cover"
-            onError={() => setBroken(true)}
-          />
-        )}
-      </Show>
-      <div class="min-w-0">
-        <p class="truncate text-orb-xs text-orb-text-3">{props.it.site}</p>
-        <p class="line-clamp-2 text-orb-base font-semibold break-words">{props.it.title}</p>
-        <p class="line-clamp-3 text-orb-sm break-words text-orb-text-2">{props.it.description}</p>
-      </div>
-    </>
+    <div class="min-w-0">
+      <p class="truncate text-orb-xs text-orb-text-3">{props.it.site}</p>
+      <p class="line-clamp-2 text-orb-base font-semibold break-words">{props.it.title}</p>
+      <p class="line-clamp-3 text-orb-sm break-words text-orb-text-2">{props.it.description}</p>
+    </div>
   );
 }
 

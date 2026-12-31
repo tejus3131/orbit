@@ -14,7 +14,6 @@ function Preview(props: { url: string }) {
   const [preview, setPreview] = createSignal<LinkPreview | null | undefined>(
     knownPreview(props.url),
   );
-  const [broken, setBroken] = createSignal(false);
   onSettled(() => {
     let here = true;
     void linkPreview(props.url).then((found) => here && setPreview(found));
@@ -42,18 +41,6 @@ function Preview(props: { url: string }) {
               <span class="truncate text-orb-md font-medium text-orb-text">{it().title}</span>
               <span class="truncate text-orb-sm text-orb-text-2">{it().description}</span>
             </span>
-            <Show when={!broken() && it().image}>
-              {(image) => (
-                <img
-                  src={image()}
-                  alt=""
-                  loading="lazy"
-                  referrerpolicy="no-referrer"
-                  class="h-full w-24 shrink-0 border-l border-orb-line object-cover"
-                  onError={() => setBroken(true)}
-                />
-              )}
-            </Show>
           </a>
         )}
       </Show>

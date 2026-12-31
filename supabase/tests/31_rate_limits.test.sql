@@ -232,6 +232,8 @@ update public.rate_limits set max_count = case limit_name || ':' || window_kind
   when 'message_create:minute' then 60
   when 'invite_create:minute' then 10
   when 'invite_create_workspace:day' then 50
+  when 'link_preview:minute' then 60
+  when 'link_preview:day' then 1000
   else max_count
 end;
 select is(

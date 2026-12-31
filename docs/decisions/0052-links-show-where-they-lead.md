@@ -1,8 +1,8 @@
 # ADR-0052: A web link shows where it leads, and a Worker of its own reads the page
 
-**Status:** Accepted · **Date:** 2027-01-01 · **Implementation:** in progress (the Worker is there; Orbit does not call it yet)
+**Status:** Accepted · **Date:** 2027-01-01 · **Implementation:** done
 
-**Type:** Decision · **Owner:** Tejus Gupta · **Describes:** target · **Last verified:** 2027-01-01
+**Type:** Decision · **Owner:** Tejus Gupta · **Describes:** current · **Last verified:** 2027-01-01
 
 ## Context
 
@@ -32,6 +32,16 @@ of computing time. It is the wrong place for this.
   The name alone cannot show it, and a local run does not have this protection.
 - **Small and short.** 512 KiB, five seconds, four steps, only HTML. The page is
   read once from start to end, so its size is the only thing that costs time.
+- **At most two previews under a message or comment**, for its first two web
+  addresses. Not for code, pictures, Orbit's own pages, or videos that already
+  play in the message. A web link on a card or in a description shows the same on
+  hover.
+- **Limits are counted in the database** (`0180`), because a Worker runs in many
+  copies: 60 pages a minute and 1,000 a day for a person, 5,000 a day for
+  everybody. When they cannot be counted, no page is opened.
+- **Nothing about a page is stored in the database.** Cloudflare keeps an answer
+  for a day, the reader's device for a week. A page that did not answer is tried
+  again sooner.
 - **Text stays text.** A site, a title and a line leave the Worker, as plain
   words with a longest length. No picture: its site would see the network
   address of everybody who reads the message.
@@ -49,11 +59,15 @@ of computing time. It is the wrong place for this.
   100,000 requests a day, and whether both Workers share the 10 ms.
 - One more thing to deploy, and an order to keep: the reader before Orbit when
   it is added, Orbit before the reader if it is ever removed.
+- Every new preview is also one request to Orbit, as any other question of the
+  page is. The limits above do not lower that; the answers kept on the device do.
+- An agent reads the address as before; previews are for people.
 - Sites that need a login or refuse servers show no preview.
 - A list of known sites was the other choice. It covers few sites and needs care
   for ever.
 
 ## Verification
 
+`src/server/link-preview.test.ts` holds what Orbit asks, counts and keeps.
 `workers/links/*.test.ts` hold the addresses, steps, sizes, slow pages and the
 settings above. `pnpm check:worker-boot` starts the real Worker next to a caller.

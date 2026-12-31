@@ -35,7 +35,7 @@ board's chat is for me."
   (`src/lib/quote.ts`, [ADR-0051](../../decisions/0051-answers-quote-and-links-name.md)).
   A press on it goes there, loading older pages when needed. Its author gets a
   `reply` notification.
-- **Web links:** the first two in a message show the title and picture of their page
+- **Web links:** the first two in a message show the site and title of their page
   (`src/components/board/LinkPreviews.tsx`, [ADR-0052](../../decisions/0052-links-show-where-they-lead.md)).
 - **Files:** pick, paste or drop images, PDFs, video and audio, at most five a
   message. Stored as `[name](file:<id>)` (`src/lib/files.ts`, `0178`,

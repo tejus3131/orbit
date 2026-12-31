@@ -1,99 +1,111 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('server-only', () => ({}));
+import { readPreview, type LinksWorker } from './link-preview';
 
-import { mayAsk, parsePreview, publicAddress, readPreview } from './link-preview';
+const PAGE = { site: 'A site', title: 'A title', description: 'A line' };
+const URL_ = 'https://a.example.com/1';
 
-afterEach(() => vi.unstubAllGlobals());
+function world(answer: unknown = PAGE, wait: Record<string, number> = {}) {
+  const read = vi.fn(async (_address: string) => answer);
+  const rpc = vi.fn(async (_name: string, args: { p_limit: string; p_key: string }) => ({
+    data: wait[args.p_limit] ?? 0,
+    error: null as unknown,
+  }));
+  const kept = new Map<string, Response>();
+  const shelf = {
+    match: async (key: string) => kept.get(key)?.clone(),
+    put: async (key: string, value: Response) => void kept.set(key, value),
+  };
+  return {
+    read,
+    rpc,
+    kept,
+    ask: (url: string, worker: LinksWorker | null = { read }) =>
+      readPreview(
+        url,
+        'person-1',
+        () => ({ rpc }) as never,
+        async () => worker,
+        shelf as never,
+      ),
+  };
+}
 
-it('goes to public web addresses only', () => {
-  for (const good of ['https://example.com/a?b=1', 'http://sub.example.co.uk'])
-    expect(publicAddress(good)?.href, good).toBeTruthy();
-  for (const bad of [
-    'http://localhost/',
-    'http://127.0.0.1/',
-    'http://2130706433/',
-    'http://0x7f.1/',
-    'http://169.254.169.254/latest/meta-data',
-    'http://[::1]/',
-    'http://router.local/',
-    'http://db.internal/',
-    'http://intranet/',
-    'https://example.com:8443/',
-    'https://me:secret@example.com/',
-    'file:///etc/passwd',
-    'javascript:alert(1)',
-    'nonsense',
-  ])
-    expect(publicAddress(bad), bad).toBeNull();
-});
+afterEach(() => vi.useRealTimers());
 
-const page = new URL('https://www.example.com/post/1');
-
-it('reads what a page says about itself', () => {
-  expect(
-    parsePreview(
-      `<head><title>Not this</title>
-       <meta property="og:title" content="Tom &amp; Jerry&#39;s &#x201C;day&#x201D;">
-       <meta content='A line' name=description><meta property=og:image content=/a.png></head>`,
-      page,
-    ),
-  ).toEqual({
-    url: page.href,
-    site: 'example.com',
-    title: "Tom & Jerry's “day”",
-    description: 'A line',
-    image: 'https://www.example.com/a.png',
+describe('readPreview', () => {
+  it('asks the links Worker once, and counts it for the person and for everybody', async () => {
+    const { ask, read, rpc, kept } = world();
+    expect(await ask(`${URL_}#part`)).toEqual({ url: URL_, ...PAGE });
+    expect(await ask(URL_)).toEqual({ url: URL_, ...PAGE });
+    expect(read.mock.calls).toEqual([[URL_]]);
+    expect(rpc.mock.calls.map(([, args]) => [args.p_limit, args.p_key])).toEqual([
+      ['link_preview', 'person-1'],
+      ['link_preview_site', 'all'],
+    ]);
+    expect([...kept.values()][0]!.headers.get('cache-control')).toBe('max-age=86400');
   });
-});
 
-it('takes the title alone, and nothing without one', () => {
-  expect(parsePreview('<title>Only\n  this</title>', page)).toMatchObject({
-    title: 'Only this',
-    description: '',
-    image: null,
+  it.each(['link_preview', 'link_preview_site'])('opens nothing above %s', async (limit) => {
+    const { ask, read, kept } = world(PAGE, { [limit]: 5000 });
+    expect(await ask(URL_)).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+    expect(kept.size).toBe(0);
   });
-  expect(parsePreview('<p>hello</p>', page)).toBeNull();
-  const inner = '<title>a</title><meta property="og:image" content="http://10.0.0.1/x.png">';
-  expect(parsePreview(inner, page)?.image).toBeNull();
-});
 
-const html = (body: string) => new Response(body, { headers: { 'content-type': 'text/html' } });
+  it('opens nothing when it cannot be counted', async () => {
+    const { ask, read, rpc } = world();
+    rpc.mockResolvedValueOnce({ data: 0, error: { message: 'down' } });
+    expect(await ask(URL_)).toBeNull();
+    rpc.mockRejectedValueOnce(new Error('unreachable'));
+    expect(await ask(URL_)).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+  });
 
-it('follows a redirect, but never into a private place', async () => {
-  const fetched = vi.fn(async (url: string) =>
-    url.endsWith('/in')
-      ? new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/' } })
-      : url.endsWith('/go')
-        ? new Response(null, { status: 301, headers: { location: '/there' } })
-        : html('<title>There</title>'),
+  it('is a plain link without the links Worker, and counts nothing', async () => {
+    const { ask, rpc } = world();
+    expect(await ask(URL_, null)).toBeNull();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('tries a page that said nothing again soon', async () => {
+    const { ask, read, kept } = world(null);
+    expect(await ask(URL_)).toBeNull();
+    expect([...kept.values()][0]!.headers.get('cache-control')).toBe('max-age=600');
+    read.mockRejectedValueOnce(new Error('exceeded its time'));
+    expect(await ask('https://b.example.com/')).toBeNull();
+  });
+
+  it('does not wait for ever', async () => {
+    vi.useFakeTimers();
+    const { ask, read } = world();
+    read.mockReturnValueOnce(new Promise(() => {}));
+    const answer = ask(URL_);
+    await vi.advanceTimersByTimeAsync(7000);
+    expect(await answer).toBeNull();
+  });
+
+  it('takes only the words it knows', async () => {
+    const { ask } = world({
+      ...PAGE,
+      title: 'x'.repeat(9000),
+      description: 7,
+      image: 'https://t/',
+    });
+    expect(await ask(URL_)).toEqual({
+      url: URL_,
+      site: 'A site',
+      title: 'x'.repeat(140),
+      description: '',
+    });
+  });
+
+  it.each(['ftp://example.com/', 'nonsense', `https://example.com/${'a'.repeat(2100)}`])(
+    'does not ask for %s',
+    async (address) => {
+      const { ask, read } = world();
+      expect(await ask(address)).toBeNull();
+      expect(read).not.toHaveBeenCalled();
+    },
   );
-  vi.stubGlobal('fetch', fetched);
-  expect(await readPreview('https://example.com/go', 'orbit.test')).toMatchObject({
-    title: 'There',
-    url: 'https://example.com/go',
-  });
-  expect(await readPreview('https://example.com/in', 'orbit.test')).toBeNull();
-  expect(fetched).toHaveBeenCalledTimes(3);
-  expect(await readPreview('https://example.com/x', 'example.com')).toBeNull();
-  expect(fetched).toHaveBeenCalledTimes(3);
-});
-
-it('says nothing for a file, an error or no answer', async () => {
-  vi.stubGlobal('fetch', async (url: string) => {
-    if (url.endsWith('/down')) throw new Error('down');
-    return url.endsWith('/pdf')
-      ? new Response('x', { headers: { 'content-type': 'application/pdf' } })
-      : new Response('no', { status: 404 });
-  });
-  for (const end of ['down', 'pdf', 'gone'])
-    expect(await readPreview(`https://example.com/${end}`, 'orbit.test')).toBeNull();
-});
-
-it('stops a person who asks too much', () => {
-  const now = 1_800_000_000_000;
-  const answers = Array.from({ length: 61 }, () => mayAsk('one', now));
-  expect(answers.filter(Boolean)).toHaveLength(60);
-  expect(mayAsk('two', now)).toBe(true);
-  expect(mayAsk('one', now + 60_000)).toBe(true);
 });

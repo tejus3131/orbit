@@ -209,12 +209,14 @@ refuses when it answers with a wait. The helper upserts into
 mechanism `0118` uses, so concurrent requests serialise and no
 increment is lost.
 
-| Request                       | Ceiling        | Counted per |
-| ----------------------------- | -------------- | ----------- |
-| Sign-in email (magic link)    | 5 per minute   | caller      |
-| MCP OAuth client registration | 5 per minute   | caller      |
-| MCP OAuth token exchange      | 10 per minute  | caller      |
-| MCP tool calls                | 120 per minute | connection  |
+| Request                                | Ceiling                      | Counted per |
+| -------------------------------------- | ---------------------------- | ----------- |
+| Sign-in email (magic link)             | 5 per minute                 | caller      |
+| MCP OAuth client registration          | 5 per minute                 | caller      |
+| MCP OAuth token exchange               | 10 per minute                | caller      |
+| MCP tool calls                         | 120 per minute               | connection  |
+| Web page opened for a preview (`0180`) | 60 per minute, 1,000 per day | person      |
+| Web page opened for a preview (`0180`) | 5,000 per day                | everybody   |
 
 **Where each one is enforced** — the layer that cannot be skipped:
 

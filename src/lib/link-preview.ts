@@ -1,9 +1,7 @@
-// What a web address in a message leads to: its title, a line about it and a
-// picture (ADR-0052). Read by the server, kept on this device.
-import { getRequestEvent } from '@solidjs/web';
-
-import { mayAsk, readPreview } from '../server/link-preview';
-import { createSupabaseRequestClient } from '../server/supabase';
+// What a web address in a message leads to: its title and a line about
+// it (ADR-0052). Read by the server, kept on this device.
+import { readPreview } from '../server/link-preview';
+import { createSupabaseRequestClient, createSupabaseServiceClient } from '../server/supabase';
 import { cacheGet, cachePut } from './cache';
 import { requireUser } from './require-user';
 
@@ -12,16 +10,13 @@ export type LinkPreview = {
   site: string;
   title: string;
   description: string;
-  /** Only ever https. */
-  image: string | null;
 };
 
 async function getLinkPreview(url: string): Promise<LinkPreview | null> {
   'use server';
   const user = await requireUser(createSupabaseRequestClient());
-  if (!user || typeof url !== 'string' || !mayAsk(user.id)) return null;
-  const own = getRequestEvent()?.request.url;
-  return readPreview(url, own ? new URL(own).hostname : '');
+  if (!user || typeof url !== 'string') return null;
+  return readPreview(url, user.id, createSupabaseServiceClient);
 }
 
 const HOUR = 60 * 60 * 1000;
