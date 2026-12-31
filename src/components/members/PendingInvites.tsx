@@ -5,6 +5,7 @@ import { For, Show, createSignal } from 'solid-js';
 import { Button } from '../ui/Button';
 import { EmptyState } from '../ui/States';
 import { Surface } from '../ui/Surface';
+import { askFirst } from '../../lib/confirm';
 import { inviteMember, revokeInvite, type Invite } from '../../lib/workspaces';
 import { errorMessage } from '../../lib/error-message';
 import { useOffline } from '../../lib/use-offline';
@@ -107,9 +108,17 @@ export function PendingInvites(props: {
                   variant="ghost"
                   size="sm"
                   disabled={offline()}
-                  onClick={() => revoke(invite)}
+                  onClick={() =>
+                    askFirst({
+                      title: `Revoke the invite to ${invite.email}?`,
+                      body: 'The link they got stops working.',
+                      note: 'You can invite them again.',
+                      action: 'Revoke invite',
+                      run: () => revoke(invite),
+                    })
+                  }
                 >
-                  Revoke
+                  Revoke…
                 </Button>
               </li>
             )}

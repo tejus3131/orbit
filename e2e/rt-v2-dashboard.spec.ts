@@ -30,6 +30,7 @@ import { expect, test, type Browser, type Page } from './support/test';
 import { gotoHydrated, openWorkspace } from './support/board';
 import { holdFor, muteBackgroundPolls, waitForQuiet } from './support/quiet';
 import { authFile } from './support/seed';
+import { sayYes } from './support/confirm';
 
 test.use({ storageState: authFile('admin') });
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -153,9 +154,7 @@ test('boards: a create and a rename ride the topic with zero boards reads', asyn
       .click({ timeout: 10_000 });
     const drawer = olivia.getByRole('complementary');
     await drawer.getByRole('button', { name: 'Retire this board…' }).click({ timeout: 10_000 });
-    await drawer
-      .getByRole('button', { name: 'Retire — nothing is deleted' })
-      .click({ timeout: 10_000 });
+    await sayYes(olivia, 'Retire board');
     await expect(olivia).toHaveURL(/\/home$/, { timeout: 15_000 });
   });
   await olivia.context().close();
@@ -194,7 +193,7 @@ test('boards: a retire removes the card in-frame with zero boards reads', async 
       .filter({ has: olivia.getByText(boardName, { exact: true }) });
     await ownCard.hover({ timeout: 10_000 });
     await ownCard.locator('button[title="Retire board"]').click({ timeout: 10_000 });
-    await ownCard.getByRole('button', { name: 'Retire?' }).click({ timeout: 10_000 });
+    await sayYes(olivia, 'Retire board');
     // The observer's card leaves the frame from the folded removal.
     await expect(page.getByText(boardName, { exact: true })).toHaveCount(0, { timeout: 10_000 });
     await expect(olivia.getByText(boardName, { exact: true })).toHaveCount(0, {

@@ -7,6 +7,7 @@ import { Icon } from '../ui/Icon';
 import { Menu, type MenuItem } from '../ui/Popover';
 import { FOCUS } from '../ui/styles';
 import { PendingBadge } from '../PendingBadge';
+import { askFirst } from '../../lib/confirm';
 import { type RemoteDrag } from '../../lib/presence';
 import { type CardView, type ListRow } from '../../lib/boards';
 import { warmCardStreams } from '../../lib/prefetch';
@@ -87,7 +88,6 @@ export function BoardColumn(props: {
   onToggleCollapse: () => void;
 }) {
   const [renaming, setRenaming] = createSignal(false);
-  const [confirming, setConfirming] = createSignal(false);
 
   // #267 rule 4 — the app already knows this delete will be refused (a
   // list with OPEN cards can't be deleted, #268): say why before the
@@ -390,40 +390,36 @@ export function BoardColumn(props: {
                 />
               </span>
             </Show>
-            <Show
-              when={!confirming()}
-              fallback={
-                <button
-                  type="button"
-                  class="rounded-orb-sm bg-orb-danger-tint px-1.5 py-0.5 text-orb-xs font-medium text-orb-danger"
-                  onClick={() => props.onRemove()}
-                >
-                  Sure?
-                </button>
-              }
-            >
-              <Show when={props.canEdit}>
-                <button
-                  type="button"
-                  aria-disabled={openBlocked() ? 'true' : undefined}
-                  title={
-                    openBlocked()
-                      ? 'This list still has open cards — move or resolve them first'
-                      : 'Delete list'
-                  }
-                  aria-label="Delete list"
-                  class={[
-                    HEAD_BUTTON,
-                    'opacity-0 hover:text-orb-danger group-hover/list:opacity-100 focus-visible:opacity-100',
-                    openBlocked()
-                      ? 'pointer-events-none group-hover/list:opacity-40 pointer-coarse:opacity-40'
-                      : 'pointer-coarse:opacity-100',
-                  ]}
-                  onClick={() => setConfirming(true)}
-                >
-                  <Icon name="x" />
-                </button>
-              </Show>
+            <Show when={props.canEdit}>
+              <button
+                type="button"
+                aria-disabled={openBlocked() ? 'true' : undefined}
+                title={
+                  openBlocked()
+                    ? 'This list still has open cards — move or resolve them first'
+                    : 'Delete list'
+                }
+                aria-label="Delete list"
+                class={[
+                  HEAD_BUTTON,
+                  'opacity-0 hover:text-orb-danger group-hover/list:opacity-100 focus-visible:opacity-100',
+                  openBlocked()
+                    ? 'pointer-events-none group-hover/list:opacity-40 pointer-coarse:opacity-40'
+                    : 'pointer-coarse:opacity-100',
+                ]}
+                onClick={() =>
+                  !openBlocked() &&
+                  askFirst({
+                    title: `Delete “${props.list.name}”?`,
+                    body: 'The list goes away for everyone on this board.',
+                    note: "This can't be undone. Its finished cards stay, with their history.",
+                    action: 'Delete list',
+                    run: () => props.onRemove(),
+                  })
+                }
+              >
+                <Icon name="x" />
+              </button>
             </Show>
           </div>
         </header>

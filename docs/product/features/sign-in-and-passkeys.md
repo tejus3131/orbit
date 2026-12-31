@@ -101,12 +101,12 @@ labelled control in settings for signing out everywhere."
   revoke every session for the account from one device; local is now the
   deliberate default everywhere. **Sign out of all devices**
   (`signOutAllDevices`, `scope: 'global'`) is the deliberate extra: it
-  lives in `/home/security` behind a confirmation whose copy says
-  what it does. Neither action revokes MCP connections — they are
+  lives in `/home/security`. Both ask first, in the one confirmation
+  dialog (ADR-0047), and say what they do. Neither action revokes MCP connections — they are
   `api_tokens` rows, not auth sessions, and stay connected until revoked
   from `/home/security` (held by the J1 sign-out journey with a real minted
   connection). Per-user local caches are still cleared on both paths:
-  `cacheClear()` on submit, and the entity store drops with the user-id
+  `cacheClear()` after the yes, and the entity store drops with the user-id
   change (`App.tsx`).
 - **Session lifecycle (#114):** a session's end is felt everywhere it
   left state, at once.

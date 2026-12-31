@@ -3,6 +3,8 @@
 import { For, Show, createSignal, onCleanup } from 'solid-js';
 
 import { Avatar } from '../Avatar';
+import { askFirst } from '../../lib/confirm';
+import { retireQuestion } from '../../lib/questions';
 import { type CardView, type ListRow } from '../../lib/boards';
 
 import { type Member, type WorkspaceDetail } from '../../lib/workspaces';
@@ -42,7 +44,6 @@ export function BoardSettings(props: {
   onToggleDelegation: (on: boolean) => void;
   detail: WorkspaceDetail;
   meId: string | null;
-  deleting: boolean;
   error: string | null;
   /** Surface a failed server write in the drawer's error strip. */
   onError: (message: string) => void;
@@ -54,7 +55,7 @@ export function BoardSettings(props: {
   onIsGrantable: (member: Member) => boolean;
   onChangeAccess: (userId: string, access: 'edit' | 'view' | null) => void;
   /** Retires the board (#268) — reversible from workspace settings. */
-  onRetire: () => void;
+  onRetire: () => Promise<void>;
   onClose: () => void;
   /** Every card on the board (resolved too) — the retire section's
    *  stakes: everything stays. */
@@ -68,7 +69,6 @@ export function BoardSettings(props: {
 }) {
   const [nameDraft, setNameDraft] = createSignal(props.board.name);
   const [descriptionDraft, setDescriptionDraft] = createSignal<string | null>(null);
-  const [confirmingRetire, setConfirmingRetire] = createSignal(false);
   /** How many resolved rows show at once — "Show more" grows the slice. */
   const [resolvedShown, setResolvedShown] = createSignal(20);
   // #255 — access, delegation, team access and retire are server ops;
@@ -112,6 +112,26 @@ export function BoardSettings(props: {
     { value: 'view', label: 'View', hint: 'See the board, no editing' },
     { value: 'edit', label: 'Write', hint: 'Full editing' },
   ];
+
+  /** Taking access away asks first; giving or changing it does not. "None"
+   *  that is already chosen does nothing: the list may still be the copy saved
+   *  on this device, and must not take away what it does not show. */
+  const takeAwayFirst = (
+    now: 'edit' | 'view' | null,
+    next: 'edit' | 'view' | null,
+    who: string,
+    run: () => void,
+  ) => {
+    if (next !== null) return run();
+    if (now === null) return;
+    askFirst({
+      title: `Remove access for ${who}?`,
+      body: `They can no longer open “${props.board.name}”, unless they have access another way.`,
+      note: 'You can give it again.',
+      action: 'Remove access',
+      run,
+    });
+  };
 
   const accessOf = (member: Member) => props.onEffectiveAccess(member);
 
@@ -306,7 +326,14 @@ export function BoardSettings(props: {
                                 ? 'bg-orb-sel text-orb-text'
                                 : 'text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800'
                             }`}
-                            onClick={() => props.onChangeAccess(member.user_id, option.value)}
+                            onClick={() =>
+                              takeAwayFirst(
+                                current(),
+                                option.value,
+                                member.display_name ?? member.email ?? 'this person',
+                                () => props.onChangeAccess(member.user_id, option.value),
+                              )
+                            }
                           >
                             {option.label}
                           </button>
@@ -450,17 +477,19 @@ export function BoardSettings(props: {
                                   : 'text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800'
                               }`}
                               onClick={() =>
-                                void setBoardTeamAccess({
-                                  boardId: props.boardId,
-                                  teamId: team.id,
-                                  access: option,
-                                })
-                                  .then(() => props.onTeamAccessChanged(team.id, option))
-                                  .catch((error: unknown) => {
-                                    props.onError(
-                                      errorMessage(error, 'Could not change team access'),
-                                    );
+                                takeAwayFirst(current(), option, `@${team.name}`, () => {
+                                  void setBoardTeamAccess({
+                                    boardId: props.boardId,
+                                    teamId: team.id,
+                                    access: option,
                                   })
+                                    .then(() => props.onTeamAccessChanged(team.id, option))
+                                    .catch((error: unknown) => {
+                                      props.onError(
+                                        errorMessage(error, 'Could not change team access'),
+                                      );
+                                    });
+                                })
                               }
                             >
                               {option === null ? 'None' : option === 'view' ? 'View' : 'Write'}
@@ -556,38 +585,16 @@ export function BoardSettings(props: {
           <Show
             when={openCards() > 0}
             fallback={
-              <Show
-                when={confirmingRetire()}
-                fallback={
-                  <button
-                    type="button"
-                    disabled={offline()}
-                    class="mt-2 rounded-lg border border-neutral-300 px-3 py-1.5 text-xs font-semibold text-neutral-600 hover:border-amber-400 hover:text-amber-600 disabled:opacity-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:border-amber-600 dark:hover:text-amber-400"
-                    onClick={() => setConfirmingRetire(true)}
-                  >
-                    Retire this board…
-                  </button>
-                }
-              >
-                <span class="mt-2 flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={props.deleting || offline()}
-                    aria-busy={props.deleting ? 'true' : undefined}
-                    class="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-500 disabled:opacity-50"
-                    onClick={() => props.onRetire()}
-                  >
-                    {props.deleting ? 'Retiring…' : 'Retire — nothing is deleted'}
-                  </button>
-                  <button
-                    type="button"
-                    class="text-xs font-medium text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300"
-                    onClick={() => setConfirmingRetire(false)}
-                  >
-                    Cancel
-                  </button>
-                </span>
-              </Show>
+              <div class="mt-orb-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={offline()}
+                  onClick={() => askFirst(retireQuestion(props.board.name, () => props.onRetire()))}
+                >
+                  Retire this board…
+                </Button>
+              </div>
             }
           >
             <p class="mt-2 text-xs text-amber-600 dark:text-amber-400">

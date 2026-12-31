@@ -8,6 +8,7 @@ import { For, Show, createSignal } from 'solid-js';
 
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Dialog } from '../ui/Dialog';
 import { EntityChip } from '../ui/EntityChip';
 import { Icon } from '../ui/Icon';
@@ -196,7 +197,7 @@ export function MembersList(props: {
                         button={<Icon name="dots-three" />}
                         items={[
                           {
-                            label: 'Remove from workspace',
+                            label: 'Remove from workspace…',
                             icon: 'sign-out',
                             danger: true,
                             disabled: offline(),
@@ -213,45 +214,32 @@ export function MembersList(props: {
         </ul>
       </Surface>
 
-      <Dialog
-        open={leaving() !== null}
-        title={
-          leaving()?.role === 'owner'
-            ? "You can't remove an owner"
-            : `Remove ${leaving() ? nameOf(leaving()!) : ''}?`
-        }
-        onClose={() => close()}
-        actions={
+      <Show when={leaving()}>
+        {(member) => (
           <Show
-            when={leaving()?.role !== 'owner'}
-            fallback={<Button onClick={() => close()}>Got it</Button>}
+            when={member().role !== 'owner'}
+            fallback={
+              <Dialog
+                open
+                title="You can't remove an owner"
+                onClose={close}
+                actions={<Button onClick={close}>Got it</Button>}
+              >
+                <p>Make them an admin or a member first, then remove them.</p>
+              </Dialog>
+            }
           >
-            <Button variant="ghost" onClick={() => close()}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              disabled={offline()}
-              onClick={() => leaving() && remove(leaving()!.user_id)}
-            >
-              Remove
-            </Button>
+            <ConfirmDialog
+              title={`Remove ${nameOf(member())}?`}
+              body={`They lose access to ${props.workspaceName ?? 'this workspace'}: boards, teams and open assignments.`}
+              note="Their cards, comments and messages stay, under their name."
+              action="Remove from workspace"
+              run={() => remove(member().user_id)}
+              onClose={close}
+            />
           </Show>
-        }
-      >
-        <Show
-          when={leaving()?.role !== 'owner'}
-          fallback={<p>Make them an admin or a member first, then remove them.</p>}
-        >
-          <p>
-            They lose access to {props.workspaceName ?? 'this workspace'}: boards, teams and open
-            assignments.
-          </p>
-          <p class="mt-orb-2 text-orb-text-2">
-            Their cards, comments and messages stay, under their name.
-          </p>
-        </Show>
-      </Dialog>
+        )}
+      </Show>
 
       <Show when={newRole()}>
         {(wanted) => (

@@ -71,7 +71,6 @@ export function BoardChat(props: BoardChatProps) {
         setEditingId={messages.setEditingId}
         setEditingKey={messages.setEditingKey}
         saveEdit={messages.saveEdit}
-        confirmId={messages.confirmId()}
         startEdit={messages.startEdit}
         askDelete={messages.askDelete}
         markdownContext={chips.markdownContext}

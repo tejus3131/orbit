@@ -3,6 +3,7 @@
 // sets it. Emoji and text go together, or neither (0169).
 import { For, Show, createSignal } from 'solid-js';
 
+import { askFirst } from '../../lib/confirm';
 import {
   deleteStatusPreset,
   myStatus,
@@ -193,7 +194,12 @@ export function StatusDialog(props: { onClose: () => void }) {
                                 label={`Delete saved status ${item.status.label ?? item.status.emoji ?? ''}`}
                                 disabled={offline() || busy() !== null}
                                 onClick={() =>
-                                  void run(() => deleteStatusPreset(item.index!), false)
+                                  askFirst({
+                                    title: `Delete “${item.status.label ?? item.status.emoji ?? ''}”?`,
+                                    body: 'It leaves your saved statuses. What others see now stays.',
+                                    action: 'Delete saved status',
+                                    run: () => run(() => deleteStatusPreset(item.index!), false),
+                                  })
                                 }
                               />
                             </Show>

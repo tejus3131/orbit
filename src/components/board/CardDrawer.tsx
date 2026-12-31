@@ -397,7 +397,6 @@ export function CardDrawer(props: CardDrawerProps) {
             startCommentEdit={chat.startCommentEdit}
             saveCommentEdit={chat.saveCommentEdit}
             askDeleteComment={chat.askDeleteComment}
-            confirmCommentId={chat.confirmCommentId()}
             commentEditKey={chat.commentEditKey()}
             setEditingCommentId={chat.setEditingCommentId}
             setCommentEditKey={chat.setCommentEditKey}

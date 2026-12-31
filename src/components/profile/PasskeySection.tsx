@@ -2,9 +2,10 @@
 // remove one. Listing and removing go straight to Supabase Auth with the
 // person's own session, which only ever reaches their own passkeys.
 import { revalidate } from '@solidjs/router';
-import { For, Show, createEffect, createSignal, flush } from 'solid-js';
+import { For, Show, createEffect, createSignal } from 'solid-js';
 
 import type { MeProfile } from '../../lib/auth';
+import { askFirst } from '../../lib/confirm';
 import { addPasskey, listPasskeys, removePasskey, type Passkey } from '../../lib/passkey';
 import { showToast } from '../../lib/toasts';
 import { useOffline } from '../../lib/use-offline';
@@ -17,23 +18,12 @@ const day = (iso: string) =>
 
 export function PasskeySection(props: { profile: () => MeProfile }) {
   const offline = useOffline();
-  // Separate flags: "Add a passkey" must stay enabled during a removal, because
-  // focus moves to it (a disabled button cannot take focus).
   const [adding, setAdding] = createSignal(false);
-  const [removing, setRemoving] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [passkeys, setPasskeys] = createSignal<Passkey[] | null>(null);
-  const [confirming, setConfirming] = createSignal<string | null>(null);
   const [listFailed, setListFailed] = createSignal(false);
   const [removed, setRemoved] = createSignal(false);
 
-  // Swapping "Remove…" for the confirm pair unmounts the focused button: put
-  // focus on its replacement (the safe one, when confirming).
-  const swap = (row: Element, id: string | null) => {
-    setConfirming(id);
-    flush();
-    row.querySelector<HTMLButtonElement>('[data-focus]')?.focus();
-  };
   let addRow: HTMLDivElement | undefined;
 
   const load = async () => {
@@ -64,22 +54,15 @@ export function PasskeySection(props: { profile: () => MeProfile }) {
     await load();
   };
 
-  const remove = async (row: Element, id: string) => {
-    setRemoving(true);
-    setError(null);
+  const remove = async (id: string) => {
     setRemoved(false);
     const failure = await removePasskey(id);
-    setRemoving(false);
-    if (failure) {
-      setError(failure);
-      swap(row, null);
-      return;
-    }
+    if (failure) throw new Error(failure);
     revalidate('me');
     await load();
-    setConfirming(null);
     setRemoved(true);
-    addRow?.querySelector('button')?.focus();
+    // The button pressed is gone with its row.
+    setTimeout(() => addRow?.querySelector('button')?.focus());
   };
 
   return (
@@ -100,38 +83,23 @@ export function PasskeySection(props: { profile: () => MeProfile }) {
                     {passkey.last_used_at ? `, last used ${day(passkey.last_used_at)}` : ''}
                   </p>
                 </div>
-                <Show
-                  when={confirming() === passkey.id}
-                  fallback={
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      data-focus=""
-                      disabled={adding() || removing() || offline()}
-                      onClick={(event) => swap(event.currentTarget.closest('li')!, passkey.id)}
-                    >
-                      Remove…
-                    </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Remove ${passkey.friendly_name || 'passkey'}…`}
+                  disabled={adding() || offline()}
+                  onClick={() =>
+                    askFirst({
+                      title: `Remove ${passkey.friendly_name ? `“${passkey.friendly_name}”` : 'this passkey'}?`,
+                      body: 'You can no longer sign in with it.',
+                      note: 'An email link still works, and so do your other ways to sign in.',
+                      action: 'Remove passkey',
+                      run: () => remove(passkey.id),
+                    })
                   }
                 >
-                  <Button
-                    variant="danger"
-                    size="sm"
-                    busy={removing()}
-                    disabled={adding() || offline()}
-                    onClick={(event) => void remove(event.currentTarget.closest('li')!, passkey.id)}
-                  >
-                    Remove passkey
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    data-focus=""
-                    onClick={(event) => swap(event.currentTarget.closest('li')!, null)}
-                  >
-                    Keep
-                  </Button>
-                </Show>
+                  Remove…
+                </Button>
               </li>
             )}
           </For>

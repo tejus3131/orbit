@@ -29,6 +29,9 @@ fixes bumps the patch.
 
 - After you allow or deny an agent, the page says so and stays that way. If a desktop app
   opened, it tells you that you can close the tab, with a button in case the app didn't open
+- Orbit asks the same way, in one dialog, before anything is deleted, removed, revoked,
+  retired or discarded, and now also before you sign out, revoke an invite, take away
+  someone's access or remove a picture. If it is refused, the dialog says why
 - The title bar of the installed app is dark or light like the page, not yellow
 
 ### Removed

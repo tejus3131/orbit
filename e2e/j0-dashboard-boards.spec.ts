@@ -23,6 +23,7 @@ import { gotoHydrated, BOARDS_PATH, openFromHome } from './support/board';
 import { signInWithMagicLink } from './support/auth';
 import { localStack } from './support/stack';
 import { BOARDS, ROLES, USERS, WORKSPACE_ALPHA, authFile } from './support/seed';
+import { sayYes } from './support/confirm';
 
 const EMPTY_TEXT = 'No boards in this workspace yet';
 
@@ -211,6 +212,7 @@ test('passkey sign-in lists the boards without a reload', async ({ browser }) =>
     await page.keyboard.press('Escape'); // close the still-open menu (no-op if shut)
     await page.getByRole('button', { name: ROLES.member.name }).click();
     await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    await sayYes(page, 'Sign out');
     // The nav's Sign in link (the landing page has one too) — the
     // signed-out proof.
     await expect(page.getByRole('navigation').getByRole('link', { name: 'Sign in' })).toBeVisible();

@@ -56,7 +56,6 @@ export function MessageList(props: {
   setEditingId: (id: string | null) => void;
   setEditingKey: (key: string | null) => void;
   saveEdit: () => void;
-  confirmId: string | null;
   startEdit: (message: ChatSnapshot['list'][number]) => void;
   askDelete: (message: ChatSnapshot['list'][number]) => void;
   markdownContext: () => MarkdownContext;
@@ -204,14 +203,7 @@ export function MessageList(props: {
                           !offline() && (props.canEditMsg(message) || props.canDeleteMsg(message))
                         }
                       >
-                        <span
-                          class={[
-                            'flex items-center gap-1 transition-opacity',
-                            props.confirmId === chatRowKey(message)
-                              ? 'opacity-100'
-                              : 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100',
-                          ]}
-                        >
+                        <span class="flex items-center gap-1 transition-opacity opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
                           <Show when={props.canEditMsg(message)}>
                             <button
                               type="button"
@@ -225,22 +217,11 @@ export function MessageList(props: {
                           <Show when={props.canDeleteMsg(message)}>
                             <button
                               type="button"
-                              title={
-                                props.confirmId === chatRowKey(message)
-                                  ? 'Click again to delete'
-                                  : 'Delete message'
-                              }
-                              class={[
-                                'rounded-orb-xs p-0.5 text-orb-xs font-medium hover:bg-orb-bg-2 hover:text-orb-text',
-                                { 'text-orb-danger': props.confirmId === chatRowKey(message) },
-                              ]}
+                              title="Delete message"
+                              class="rounded-orb-xs p-0.5 text-orb-xs font-medium hover:bg-orb-bg-2 hover:text-orb-text"
                               onClick={() => props.askDelete(message)}
                             >
-                              {props.confirmId === chatRowKey(message) ? (
-                                'Delete?'
-                              ) : (
-                                <Icon name="trash" />
-                              )}
+                              <Icon name="trash" />
                             </button>
                           </Show>
                         </span>

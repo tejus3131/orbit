@@ -3,6 +3,7 @@
 import { Show, createSignal } from 'solid-js';
 
 import { Button } from '../ui/Button';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Dialog } from '../ui/Dialog';
 import { Field, Input, Textarea } from '../ui/Input';
 import { Select } from '../ui/Select';
@@ -63,29 +64,22 @@ export default function TagDialogs(props: {
       </Show>
 
       <Show when={props.merging}>
-        <Dialog
-          open
+        <ConfirmDialog
           title={`Merge #${props.tag?.name ?? ''} into…`}
+          body={`${
+            props.edit.cards() === null
+              ? 'Its cards'
+              : `${props.edit.cards()} card${props.edit.cards() === 1 ? '' : 's'}`
+          } and every mention move to the tag you choose, and #${props.tag?.name} disappears.`}
+          note="This can't be undone."
+          action="Merge tags"
+          unready={!targetName()}
+          run={async () => {
+            if (!(await props.edit.merge(target(), targetName()!))) {
+              throw new Error(props.edit.error() ?? undefined);
+            }
+          }}
           onClose={() => props.onClose()}
-          actions={
-            <>
-              <Button variant="ghost" onClick={() => props.onClose()}>
-                Cancel
-              </Button>
-              <Button
-                variant="danger"
-                busy={props.edit.busy()}
-                disabled={props.offline || !targetName()}
-                onClick={() =>
-                  void props.edit.merge(target(), targetName()!).then((done) => {
-                    if (done) props.onClose();
-                  })
-                }
-              >
-                Merge
-              </Button>
-            </>
-          }
         >
           <Select
             aria-label="Merge into tag"
@@ -96,19 +90,7 @@ export default function TagDialogs(props: {
             ]}
             onChange={setTarget}
           />
-          <p class="mt-orb-3">
-            {props.edit.cards() === null
-              ? 'Its cards'
-              : `${props.edit.cards()} card${props.edit.cards() === 1 ? '' : 's'}`}{' '}
-            and every mention move to the tag you choose, and #{props.tag?.name} disappears.
-          </p>
-          <p class="mt-orb-2 text-orb-text-2">This can't be undone.</p>
-          <Show when={props.edit.error()}>
-            <p role="alert" class="mt-orb-2 text-orb-sm text-orb-danger">
-              {props.edit.error()}
-            </p>
-          </Show>
-        </Dialog>
+        </ConfirmDialog>
       </Show>
     </>
   );

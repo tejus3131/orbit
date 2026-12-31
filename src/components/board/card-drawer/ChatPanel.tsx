@@ -53,7 +53,6 @@ export function ChatPanel(props: {
   startCommentEdit: (comment: CommentRow) => void;
   saveCommentEdit: () => void;
   askDeleteComment: (comment: CommentRow) => void;
-  confirmCommentId: string | null;
   commentEditKey: string | null;
   setEditingCommentId: (id: string | null) => void;
   setCommentEditKey: (key: string | null) => void;
@@ -188,14 +187,7 @@ export function ChatPanel(props: {
                             (props.canEditComment(comment) || props.canDeleteComment(comment))
                           }
                         >
-                          <span
-                            class={[
-                              'flex items-center gap-1 transition-opacity',
-                              props.confirmCommentId === chatRowKey(comment)
-                                ? 'opacity-100'
-                                : 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100',
-                            ]}
-                          >
+                          <span class="flex items-center gap-1 transition-opacity opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
                             <Show when={props.canEditComment(comment)}>
                               <button
                                 type="button"
@@ -209,25 +201,11 @@ export function ChatPanel(props: {
                             <Show when={props.canDeleteComment(comment)}>
                               <button
                                 type="button"
-                                title={
-                                  props.confirmCommentId === chatRowKey(comment)
-                                    ? 'Click again to delete'
-                                    : 'Delete comment'
-                                }
-                                class={[
-                                  'rounded-orb-xs p-0.5 text-orb-xs font-medium hover:bg-orb-bg-2 hover:text-orb-text',
-                                  {
-                                    'text-orb-danger':
-                                      props.confirmCommentId === chatRowKey(comment),
-                                  },
-                                ]}
+                                title="Delete comment"
+                                class="rounded-orb-xs p-0.5 text-orb-xs font-medium hover:bg-orb-bg-2 hover:text-orb-text"
                                 onClick={() => props.askDeleteComment(comment)}
                               >
-                                {props.confirmCommentId === chatRowKey(comment) ? (
-                                  'Delete?'
-                                ) : (
-                                  <Icon name="trash" />
-                                )}
+                                <Icon name="trash" />
                               </button>
                             </Show>
                           </span>

@@ -35,6 +35,7 @@ import { gotoHydrated } from './support/board';
 import { createTempMember } from './support/fixtures';
 import { holdFor, muteBackgroundPolls, waitForQuiet } from './support/quiet';
 import { authFile, WORKSPACE_ALPHA } from './support/seed';
+import { sayYes } from './support/confirm';
 
 test.use({ storageState: authFile('admin') });
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -172,6 +173,7 @@ test('members: an invite created and revoked rides the topic with zero workspace
       .filter({ hasText: email })
       .getByRole('button', { name: 'Revoke' })
       .click();
+    await sayYes(olivia, 'Revoke invite');
     await expect(page.getByText(email)).toHaveCount(0, { timeout: 10_000 });
   });
 
