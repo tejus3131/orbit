@@ -192,13 +192,14 @@ The browser asks PostHog for no flags (`advanced_disable_feature_flags`): the se
 resolves them, and those requests cannot be cleaned. A flag that must be read in
 the browser needs that solved first.
 
-| Variable                                 | Where                                                                                                                   | Visibility                          |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| `VITE_POSTHOG_KEY`                       | GitHub environment variable (`preview` and `production` — same value, one project)                                      | public by design                    |
-| `VITE_APP_ENV`                           | GitHub environment variable per deployment (`preview` / `production`) — the `app_environment` event property            | public                              |
-| `POSTHOG_HOST`                           | `wrangler.jsonc` vars (both environments)                                                                               | public                              |
-| `POSTHOG_KEY`                            | `wrangler secret put POSTHOG_KEY` (per env) — publishable value, kept out of the repo like the Supabase publishable key | public-by-design, repo-external     |
-| `POSTHOG_HOST`, `POSTHOG_KEY`, `APP_ENV` | Supabase function secrets per project (the MCP edge function's server-side capture)                                     | key public-by-design, repo-external |
+| Variable                                 | Where                                                                                                                                                                        | Visibility                          |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `VITE_POSTHOG_KEY`                       | GitHub environment variable (`preview` and `production` — same value, one project)                                                                                           | public by design                    |
+| `VITE_APP_ENV`                           | GitHub environment variable per deployment (`preview` / `production`) — the `app_environment` event property                                                                 | public                              |
+| `POSTHOG_HOST`                           | `wrangler.jsonc` vars (both environments)                                                                                                                                    | public                              |
+| `POSTHOG_KEY`                            | `wrangler secret put POSTHOG_KEY` (per env) — publishable value, kept out of the repo like the Supabase publishable key                                                      | public-by-design, repo-external     |
+| `POSTHOG_ERASE_KEY`                      | `wrangler secret put POSTHOG_ERASE_KEY` (per env): a personal API key with the one scope `person:write`. Optional: without it, deleted accounts wait in `analytics_erasures` | **secret**                          |
+| `POSTHOG_HOST`, `POSTHOG_KEY`, `APP_ENV` | Supabase function secrets per project (the MCP edge function's server-side capture)                                                                                          | key public-by-design, repo-external |
 
 `VITE_POSTHOG_KEY` and `POSTHOG_KEY` hold the SAME project token and
 MUST match — one is the build-baked copy for the browser SDK, the other

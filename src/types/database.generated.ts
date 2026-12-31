@@ -23,7 +23,27 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "account_deletions": {
+            "account_consents": {
+                  Row: {
+                    "account_id": string,"terms_accepted_at": string | null,"terms_version": string | null,"tracking": boolean | null,"tracking_answered_at": string | null,"tracking_refusals": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_id": string,"terms_accepted_at"?: string | null,"terms_version"?: string | null,"tracking"?: boolean | null,"tracking_answered_at"?: string | null,"tracking_refusals"?: number
+                  }
+                  Update: {
+                    "account_id"?: string,"terms_accepted_at"?: string | null,"terms_version"?: string | null,"tracking"?: boolean | null,"tracking_answered_at"?: string | null,"tracking_refusals"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "account_consents_account_id_fkey"
+      columns: ["account_id"]
+isOneToOne: true
+      referencedRelation: "accounts"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"account_deletions": {
                   Row: {
                     "account_id": string,"requested_at": string
                   }
@@ -108,6 +128,20 @@ isOneToOne: true
       referencedRelation: "notifications"
       referencedColumns: ["id"]
     }
+                  ]
+                },"analytics_erasures": {
+                  Row: {
+                    "account_id": string,"claimed_at": string | null,"deleted_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_id": string,"claimed_at"?: string | null,"deleted_at"?: string
+                  }
+                  Update: {
+                    "account_id"?: string,"claimed_at"?: string | null,"deleted_at"?: string
+                  }
+                  Relationships: [
+                    
                   ]
                 },"api_token_events": {
                   Row: {
@@ -470,6 +504,26 @@ isOneToOne: false
       columns: ["token_id"]
 isOneToOne: true
       referencedRelation: "api_tokens"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"consent_log": {
+                  Row: {
+                    "account_id": string,"answer": string,"country": string | null,"created_at": string,"id": number,"place": string,"what": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_id": string,"answer": string,"country"?: string | null,"created_at"?: string,"id"?: never,"place": string,"what": string
+                  }
+                  Update: {
+                    "account_id"?: string,"answer"?: string,"country"?: string | null,"created_at"?: string,"id"?: never,"place"?: string,"what"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "consent_log_account_id_fkey"
+      columns: ["account_id"]
+isOneToOne: false
+      referencedRelation: "accounts"
       referencedColumns: ["id"]
     }
                   ]
@@ -1210,6 +1264,9 @@ isOneToOne: false
 "chat_audience_level":
 { Args: { "p_board_id": string,"p_card_id": string,"p_user_id": string }; Returns: string
                            },
+"claim_analytics_erasures":
+{ Args: Record<PropertyKey, never>; Returns: string[]
+                           },
 "claim_key":
 { Args: { "p_token": string }; Returns: string
                            },
@@ -1238,6 +1295,9 @@ isOneToOne: false
                            },
 "end_membership":
 { Args: { "p_account_id": string,"p_workspace_id": string }; Returns: undefined
+                           },
+"finish_analytics_erasures":
+{ Args: { "p_account_ids": (string)[] }; Returns: undefined
                            },
 "finish_news_email":
 { Args: { "p_delivery": string }; Returns: undefined
@@ -1714,6 +1774,9 @@ isOneToOne: false
                            },
 "rt_bump_topic_version":
 { Args: { "p_scope": string,"p_scope_id": string }; Returns: undefined
+                           },
+"save_consent":
+{ Args: { "p_country": string,"p_place": string,"p_terms_version": string,"p_tracking": boolean }; Returns: undefined
                            },
 "save_push_subscription":
 { Args: { "p_auth": string,"p_endpoint": string,"p_p256dh": string }; Returns: undefined

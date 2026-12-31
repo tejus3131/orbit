@@ -38,6 +38,9 @@ declare module 'virtual:solid-env/server' {
     readonly "VAPID_SUBJECT": __Out<__Schema["server"]["VAPID_SUBJECT"]>;
     readonly "POSTHOG_HOST": __Out<__Schema["server"]["POSTHOG_HOST"]>;
     readonly "POSTHOG_KEY": __Out<__Schema["server"]["POSTHOG_KEY"]>;
+    readonly "POSTHOG_ERASE_KEY": __Out<__Schema["server"]["POSTHOG_ERASE_KEY"]>;
+    readonly "POSTHOG_PROJECT_ID": __Out<__Schema["server"]["POSTHOG_PROJECT_ID"]>;
+    readonly "POSTHOG_APP_HOST": __Out<__Schema["server"]["POSTHOG_APP_HOST"]>;
     readonly "VITE_APP_NAME": __Out<__Schema["client"]["VITE_APP_NAME"]>;
     readonly "VITE_APP_URL": __Out<__Schema["client"]["VITE_APP_URL"]>;
     readonly "VITE_CONTACT_EMAIL": __Out<__Schema["client"]["VITE_CONTACT_EMAIL"]>;
