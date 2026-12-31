@@ -26,3 +26,6 @@ export const messageHref = (id: string, place: Pick<MessagePlace, 'boardId' | 'c
   place.cardId
     ? `/b/${place.boardId}?card=${place.cardId}&comment=${id}`
     : `/b/${place.boardId}?chat=${id}`;
+
+/** The lookup for screens. It throws when there is no connection. */
+export const messagePlace = (id: string): Promise<MessagePlace | null> => readMessagePlace(id);

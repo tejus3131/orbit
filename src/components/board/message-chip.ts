@@ -1,6 +1,6 @@
 // A click on a message's chip. Its address (`/m/:id`) works everywhere; here
 // the conversation is one step away, so the board does not close and open again.
-import { messageHref, readMessagePlace } from '../../lib/nav/message-place';
+import { messageHref, messagePlace } from '../../lib/nav/message-place';
 
 /** True when the click was on such a chip and is being answered. */
 export function openMessageChip(
@@ -22,7 +22,7 @@ export function openMessageChip(
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button > 0)
     return true;
   event.preventDefault();
-  void readMessagePlace(id)
+  void messagePlace(id)
     .catch(() => null)
     .then((place) => {
       // The page behind the address says why it cannot be opened.

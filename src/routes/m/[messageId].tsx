@@ -3,13 +3,13 @@
 import type { RouteProps } from '@solidjs/router';
 
 import { ByAddress, ToCanonical } from '../../components/frame/ByAddress';
-import { messageHref, readMessagePlace } from '../../lib/nav/message-place';
+import { messageHref, messagePlace } from '../../lib/nav/message-place';
 
 export default function MessageEntry(props: RouteProps<'/m/:messageId'>) {
   return (
     <ByAddress
       id={props.params.messageId}
-      lookup={readMessagePlace}
+      lookup={messagePlace}
       missing="This message doesn't exist, or you can't see it."
     >
       {(place) => <ToCanonical to={messageHref(props.params.messageId, place())} />}

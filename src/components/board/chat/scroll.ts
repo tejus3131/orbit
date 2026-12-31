@@ -3,7 +3,7 @@
 // notification, a quote), which it flashes.
 import { createEffect, createSignal, onCleanup } from 'solid-js';
 
-import { readMessagePlace } from '../../../lib/nav/message-place';
+import { messagePlace } from '../../../lib/nav/message-place';
 import { showToast } from '../../../lib/toasts';
 
 const FLASH = 'orb-chat-anchor';
@@ -113,9 +113,9 @@ export function createChatScroll({
 
   /** Loads older pages until the message is there. */
   const lookFor = async (id: string) => {
-    let place: Awaited<ReturnType<typeof readMessagePlace>>;
+    let place: Awaited<ReturnType<typeof messagePlace>>;
     try {
-      place = await readMessagePlace(id);
+      place = await messagePlace(id);
     } catch {
       giveUp("Couldn't reach that message. Check your connection and try again.");
       return;
