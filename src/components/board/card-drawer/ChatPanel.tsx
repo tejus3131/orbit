@@ -14,6 +14,7 @@ import { AccessPanel } from '../chat/AccessPanel';
 import { whoDid } from '../../../lib/notification-text';
 import { AgentBadge, bubbleClass, messageColumnClass, showWhole } from '../message-parts';
 import { Button } from '../../ui/Button';
+import { LinkPreviews } from '../LinkPreviews';
 import { MessageActions, MessageQuote, ReplyTo } from '../message-reply';
 import { tombstoneLine } from '../lines';
 import { chatRowKey } from '../../../lib/chat-rows';
@@ -290,6 +291,7 @@ export function ChatPanel(props: {
                             // oxlint-disable-next-line solid/no-innerhtml -- renderMarkdown() sanitizes (DOMPurify) and re-whitelists iframe hosts
                             innerHTML={renderMarkdown(comment.body, props.markdownContext())}
                           />
+                          <LinkPreviews body={comment.body} />
                         </Show>
                       </Show>
                     </div>

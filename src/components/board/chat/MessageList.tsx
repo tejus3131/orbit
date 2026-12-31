@@ -13,6 +13,7 @@ import { SmartTextarea } from '../SmartTextarea';
 import { whoDid } from '../../../lib/notification-text';
 import { AgentBadge, bubbleClass, messageColumnClass, showWhole } from '../message-parts';
 import { Button } from '../../ui/Button';
+import { LinkPreviews } from '../LinkPreviews';
 import { MessageActions, MessageQuote } from '../message-reply';
 import { tombstoneLine } from '../lines';
 import { chatRowKey } from '../../../lib/chat-rows';
@@ -306,6 +307,7 @@ export function MessageList(props: {
                           innerHTML={renderMarkdown(message.body, props.markdownContext())}
                           onClick={props.onBodyClick}
                         />
+                        <LinkPreviews body={message.body} />
                       </Show>
                     </Show>
                   </div>

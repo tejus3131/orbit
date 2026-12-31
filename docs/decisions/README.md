@@ -77,6 +77,7 @@ decision as ADR-000N below.
 | [0049](./0049-a-front-page-where-orbit-is-closed.md)       | A visitor where Orbit is closed sees a front page and can say they want it                                   | Accepted                                            | done                                       |
 | [0050](./0050-the-text-box-shows-its-format.md)            | The text box shows its format while you type, and still saves Markdown                                       | Accepted                                            |
 | [0051](./0051-answers-quote-and-links-name.md)             | An answer points at what it answers, and an Orbit address reads as the thing it opens                        | Accepted                                            | done                                       |
+| [0052](./0052-links-show-where-they-lead.md)               | A web link shows where it leads: the server reads the page, public addresses only                            | Accepted                                            | done                                       |
 
 ## Adding a decision
 

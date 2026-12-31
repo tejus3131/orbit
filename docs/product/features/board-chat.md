@@ -35,6 +35,8 @@ board's chat is for me."
   (`src/lib/quote.ts`, [ADR-0051](../../decisions/0051-answers-quote-and-links-name.md)).
   A press on it goes there, loading older pages when needed. Its author gets a
   `reply` notification.
+- **Web links:** the first two in a message show the title and picture of their page
+  (`src/components/board/LinkPreviews.tsx`, [ADR-0052](../../decisions/0052-links-show-where-they-lead.md)).
 - **Unread:** the read position is a message number per person and
   channel (`channel_state.last_read_seq`), which only moves forward.
   The screens still speak in times (`get_chat_seen` / `mark_chat_seen`);
