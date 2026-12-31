@@ -16,6 +16,7 @@ import { expect, test, type Browser, type Page } from './support/test';
 
 import { card, gotoHydrated, liveBoard, scrollToCard } from './support/board';
 import { authFile, BOARDS } from './support/seed';
+import { sayYes } from './support/confirm';
 
 test.use({ storageState: authFile('member') });
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -136,7 +137,7 @@ test('chat, comments and timeline ride the board topic with zero boardStream rea
       .filter({ hasText: 'deleted this message' })
       .count();
     await rowOf(olivia, edited).getByTitle('Delete message').click();
-    await rowOf(olivia, edited).getByRole('button', { name: 'Delete?' }).click();
+    await sayYes(olivia, 'Delete message');
     await expect(page.locator('[data-msg-id]').filter({ hasText: edited })).toHaveCount(0, {
       timeout: 10_000,
     });
@@ -191,7 +192,7 @@ test('chat, comments and timeline ride the board topic with zero boardStream rea
       .filter({ hasText: 'deleted this comment' })
       .count();
     await commentRowOf(olivia, edited).getByTitle('Delete comment').click();
-    await commentRowOf(olivia, edited).getByRole('button', { name: 'Delete?' }).click();
+    await sayYes(olivia, 'Delete comment');
     await expect(miaDrawer.locator('[data-comment-id]').filter({ hasText: edited })).toHaveCount(
       0,
       {

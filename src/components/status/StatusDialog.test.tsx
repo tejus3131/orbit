@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, within, waitFor } from '@solidjs/testing-library';
+import { flush } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const stubs = vi.hoisted(() => ({
@@ -10,6 +11,7 @@ const stubs = vi.hoisted(() => ({
 vi.mock('../../lib/status', () => ({ ...stubs, myStatus: () => stubs.mine }));
 vi.mock('../../lib/use-offline', () => ({ useOffline: () => () => false }));
 
+import { question } from '../../lib/confirm';
 import { StatusDialog } from './StatusDialog';
 
 const saved = (n: number) => ({ emoji: '🚗', label: `Saved ${n}`, dnd: false, after: '30' });
@@ -38,6 +40,9 @@ it('shows every saved status, the newest first', () => {
   expect(rows).toHaveLength(12);
   expect(rows[0]).toBe('Saved 11');
   fireEvent.click(button('Delete saved status Saved 11'));
+  expect(stubs.deleteStatusPreset).not.toHaveBeenCalled();
+  flush();
+  void question()!.run();
   expect(stubs.deleteStatusPreset).toHaveBeenCalledWith(11);
 });
 

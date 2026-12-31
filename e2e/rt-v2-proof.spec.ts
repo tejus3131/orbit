@@ -31,6 +31,7 @@ import {
 } from './support/rt-raw';
 import { authFile, BOARDS } from './support/seed';
 import { stackSql } from './support/stack';
+import { sayYes } from './support/confirm';
 
 // The default page is the ROW-7 OBSERVER: a v2-wired member seat. The
 // rt v2 forcing mock admits MIA only (the flag's test targeting), so the
@@ -100,6 +101,7 @@ test('row 5 — removing a member: 0 events to the removed client (rotate ignore
     const miaRow = olivia.locator('li').filter({ hasText: 'Mia Member' });
     await expect(miaRow).toBeVisible();
     await miaRow.getByRole('button', { name: 'None', exact: true }).click();
+    await sayYes(olivia, 'Remove access');
     await expect(miaRow.getByRole('button', { name: 'None', exact: true })).toHaveAttribute(
       'aria-pressed',
       'true',

@@ -1,9 +1,11 @@
 // The signed-in nav menu: avatar (or initial) → profile link, theme control,
 // sign out. Click-away and Escape close it.
-import { revalidate, useNavigate } from '@solidjs/router';
+import { revalidate, useAction, useNavigate } from '@solidjs/router';
 import { For, Show, createEffect, createSignal, onSettled } from 'solid-js';
 
 import { Avatar } from './Avatar';
+import { askFirst } from '../lib/confirm';
+import { signOutQuestion } from '../lib/questions';
 import type { MeProfile } from '../lib/auth';
 import { endServerSession, signOut } from '../lib/auth';
 import { cachePurge } from '../lib/cache';
@@ -36,7 +38,7 @@ export function UserMenu(props: {
   const [open, setOpen] = createSignal(false);
   const [passkeyBusy, setPasskeyBusy] = createSignal(false);
   // #273 — the browser's push endpoint, captured when the menu opens so
-  // the sign-out form can carry it to the server action. Empty when push
+  // the sign-out can carry it to the server action. Empty when push
   // isn't set up (the removal then no-ops).
   const [pushEndpoint, setPushEndpoint] = createSignal('');
   let root: HTMLDivElement | undefined;
@@ -86,34 +88,46 @@ export function UserMenu(props: {
     }
   };
 
-  // #254 — the offline sign-out: the POST can never reach the server, so
-  // the device signs out locally and a persisted pending flag ends the
-  // server session the moment the network returns (before any wrapped
-  // read uses it again). Queued edits die with the sign-out
-  // (ADR-0022) — offline they never reached the server, so the loss is
-  // said out loud first.
+  const navigate = useNavigate();
+  const endSession = useAction(signOut);
+  // Offline the POST can never arrive (#254): the device signs out locally,
+  // and a saved flag ends the server session once the network returns, before
+  // any wrapped read uses it again.
   const signOutOffline = async () => {
-    const queued = await outboxDepth(props.profile().id);
-    if (
-      queued > 0 &&
-      !confirm(`${queued} change${queued === 1 ? '' : 's'} will be lost: sign out anyway?`)
-    ) {
-      return;
-    }
     // #273 — the server row goes now, while the session can still name
     // it. Truly offline the call dies silently (the row then lingers
     // until the push service reports the endpoint dead); the browser's
     // own unsubscribe happens in signOutLocally. Never blocks.
     void removePushSubscription(pushEndpoint()).catch(() => {});
     await signOutLocally(props.profile().id, 'local', endServerSession);
-    setOpen(false);
     // Mirrors the online sign-out's redirect: home, now signed-out (the
     // pending flag keeps every wrapped read local, so no request goes
     // out; the reads answer with their signed-out stand-ins).
     navigate('/');
     revalidate();
   };
-  const navigate = useNavigate();
+  const leave = async () => {
+    if (connectivity() === 'offline') return signOutOffline();
+    const form = new FormData();
+    form.set('push_endpoint', pushEndpoint());
+    // Cached data must not outlive the session on a shared device, and the
+    // queued edits go too (ADR-0022: purged on an explicit sign-out, kept on a
+    // mere expiry). #114: the broadcast is armed now and fires when the session
+    // read confirms the end, so the other tabs flip without racing the cookies.
+    cachePurge();
+    outboxPurgeUser(props.profile().id);
+    armSignOut(props.profile().id);
+    // #273 — the server row goes inside the action, before the session ends.
+    void releaseLocalPushSubscription();
+    await endSession(form);
+  };
+  const askSignOut = async () => {
+    // The menu closes under the question: focus comes back to its button.
+    root?.querySelector<HTMLElement>('[data-you-menu]')?.focus();
+    setOpen(false);
+    const queued = await outboxDepth(props.profile().id);
+    askFirst(signOutQuestion(leave, queued));
+  };
 
   return (
     <div ref={root} class="relative">
@@ -128,7 +142,7 @@ export function UserMenu(props: {
           const next = !open();
           setOpen(next);
           // #273 — name the subscription while the menu opens: by the
-          // time the user reaches Sign out, the form field carries it.
+          // time the user reaches Sign out, its call carries it.
           if (next) void currentPushEndpoint().then(setPushEndpoint);
         }}
       >
@@ -246,44 +260,14 @@ export function UserMenu(props: {
             </button>
           </Show>
 
-          <form
-            action={signOut}
-            method="post"
-            onSubmit={(event) => {
-              // Offline (#254): the form action cannot complete — sign the
-              // device out locally instead (the pending flag ends the
-              // server session once the network returns).
-              if (connectivity() === 'offline') {
-                event.preventDefault();
-                event.stopPropagation();
-                void signOutOffline();
-                return;
-              }
-              // Cached data must not outlive the session on a shared
-              // device — clear it as the sign-out posts. The queued edits
-              // go too (ADR-0022: purged on explicit sign-out, kept on a
-              // mere session expiry). #114: arm the sign-out's broadcast
-              // now — it fires when the session read confirms the end,
-              // so sibling tabs purge and flip at once without racing
-              // the still-live cookies.
-              cachePurge();
-              outboxPurgeUser(props.profile().id);
-              armSignOut(props.profile().id);
-              // #273 — the browser stops holding the subscription as the
-              // POST goes; the server row goes inside the action itself,
-              // ordered before the session ends. Best-effort both ways.
-              void releaseLocalPushSubscription();
-            }}
+          <button
+            type="button"
+            role="menuitem"
+            class="w-full rounded-xl px-2 py-2 text-left text-sm font-medium text-neutral-500 hover:bg-neutral-100 hover:text-red-500 dark:text-neutral-400 dark:hover:bg-neutral-800"
+            onClick={() => void askSignOut()}
           >
-            <input type="hidden" name="push_endpoint" value={pushEndpoint()} />
-            <button
-              type="submit"
-              role="menuitem"
-              class="w-full rounded-xl px-2 py-2 text-left text-sm font-medium text-neutral-500 hover:bg-neutral-100 hover:text-red-500 dark:text-neutral-400 dark:hover:bg-neutral-800"
-            >
-              Sign out
-            </button>
-          </form>
+            Sign out…
+          </button>
         </div>
       </Show>
       <Show when={statusOpen()}>

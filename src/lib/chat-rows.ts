@@ -77,7 +77,7 @@ const sameRow = (a: ChatRow, b: ChatRow): boolean => {
  * falls out of the list and its durable twin takes its place (the
  * pre-#230 swap, one frame instead of in place) — UNLESS a surface is
  * interacting with it (`hold`, #230 reopened): an editor with a typed
- * draft or an armed two-step delete. The held row swaps identity in
+ * draft. The held row swaps identity in
  * place like a guarded one, so its DOM — focus and draft included — is
  * not torn down mid-interaction. The hold applies only while the swap is
  * actually happening this pass (a durable twin under a different id);

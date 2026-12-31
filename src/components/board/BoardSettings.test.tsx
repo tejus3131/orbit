@@ -52,7 +52,6 @@ const harness = (over: { isWsAdmin: boolean; accessDelegation: boolean }) => {
       onToggleDelegation={onToggleDelegation}
       detail={detail()}
       meId={MEMBER_ID}
-      deleting={false}
       error={null}
       onError={vi.fn()}
       onTeamAccessChanged={vi.fn()}

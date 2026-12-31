@@ -27,6 +27,7 @@ import { expect, test, type Page } from './support/test';
 import { signInWithMagicLink } from './support/auth';
 import { gotoHydrated, openHome } from './support/board';
 import { BOARDS, ROLES, USERS } from './support/seed';
+import { sayYes } from './support/confirm';
 
 /** The data cache's keys, straight from the shared per-origin store.
  *  Keys are scoped per user by prefix (`<userId>:…`, lib/cache.ts), so
@@ -101,6 +102,7 @@ test.describe('the sibling tabs (signed in as the owner)', () => {
     // Sign out in tab A.
     await tabA.getByRole('button', { name: ROLES.owner.name }).click();
     await tabA.getByRole('menuitem', { name: 'Sign out' }).click();
+    await sayYes(tabA, 'Sign out');
 
     // The signing-out tab lands signed-out (its own path, #238).
     await expect(tabA.getByRole('navigation').getByRole('link', { name: 'Sign in' })).toBeVisible();
@@ -154,6 +156,7 @@ test.describe('the shared device (signed in as admin)', () => {
     // Sign out, then sign the next user in on the same device.
     await page.getByRole('button', { name: ROLES.admin.name }).click();
     await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    await sayYes(page, 'Sign out');
     await expect(page.getByRole('navigation').getByRole('link', { name: 'Sign in' })).toBeVisible();
     await signInWithMagicLink(page, ROLES.member.email);
     await expect(page.getByRole('button', { name: ROLES.member.name })).toBeVisible();

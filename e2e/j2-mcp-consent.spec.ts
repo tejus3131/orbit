@@ -9,6 +9,7 @@ import { expect, test } from './support/test';
 import { gotoHydrated } from './support/board';
 import { authorizeUrl, exchangeCode, mcpCall, pkce } from './support/mcp-client';
 import { authFile } from './support/seed';
+import { sayYes } from './support/confirm';
 
 test.use({ storageState: authFile('member') });
 
@@ -121,7 +122,7 @@ test('consent → code → token exchange → the minted PAT drives the MCP serv
     await row.click();
     await expect(page.getByRole('heading', { name: connectionName })).toBeVisible();
     await page.getByRole('button', { name: 'Revoke this connection' }).click();
-    await page.getByRole('button', { name: 'Yes, revoke it' }).click();
+    await sayYes(page, 'Revoke connection');
     await expect(page).toHaveURL('/home/agents');
 
     // The durable proof is server-side: the PAT is dead the moment the

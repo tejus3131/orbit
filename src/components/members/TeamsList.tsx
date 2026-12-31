@@ -17,6 +17,8 @@ import { FOCUS } from '../ui/styles';
 import { createTeam, deleteTeam, reinstateTeam } from '../../lib/teams';
 import type { Member, TeamView, WorkspaceDetail } from '../../lib/workspaces';
 import { useEntities } from '../../lib/entity-store';
+import { askFirst } from '../../lib/confirm';
+import { deactivateQuestion } from '../../lib/questions';
 import { errorMessage } from '../../lib/error-message';
 import { useOffline } from '../../lib/use-offline';
 import { showToast } from '../../lib/toasts';
@@ -52,13 +54,12 @@ export function TeamsList(props: {
   const [description, setDescription] = createSignal('');
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
-  const [retiring, setRetiring] = createSignal<{ id: string; name: string } | null>(null);
   const [showDeactivated, setShowDeactivated] = createSignal(false);
 
-  const losing = () =>
-    props.boards.filter((board) =>
-      props.teamAccess[board.id]?.some((grant) => grant.teamId === retiring()?.id),
-    );
+  const losing = (teamId: string) =>
+    props.boards
+      .filter((board) => props.teamAccess[board.id]?.some((grant) => grant.teamId === teamId))
+      .map((board) => board.name);
 
   const closeCreate = () => {
     setName('');
@@ -105,10 +106,7 @@ export function TeamsList(props: {
     }
   };
 
-  const deactivate = () => {
-    const team = retiring();
-    if (!team) return;
-    setRetiring(null);
+  const deactivate = (team: { id: string; name: string }) => {
     void run(
       () => deleteTeam(team.id),
       `@${team.name} deactivated`,
@@ -175,7 +173,12 @@ export function TeamsList(props: {
                           icon: 'trash',
                           danger: true,
                           disabled: offline(),
-                          onSelect: () => setRetiring({ id: team.id, name: team.name }),
+                          onSelect: () =>
+                            askFirst(
+                              deactivateQuestion(team.name, losing(team.id), () =>
+                                deactivate(team),
+                              ),
+                            ),
                         },
                       ]}
                     />
@@ -260,31 +263,6 @@ export function TeamsList(props: {
             </Button>
           </div>
         </form>
-      </Dialog>
-
-      <Dialog
-        open={retiring() !== null}
-        title={`Deactivate @${retiring()?.name ?? ''}?`}
-        onClose={() => setRetiring(null)}
-        actions={
-          <>
-            <Button variant="ghost" onClick={() => setRetiring(null)}>
-              Cancel
-            </Button>
-            <Button variant="danger" disabled={offline()} onClick={deactivate}>
-              Deactivate
-            </Button>
-          </>
-        }
-      >
-        <p>
-          {losing().length === 0
-            ? 'It gives access to no boards. Its members leave the team.'
-            : `Its members lose the access it gives to: ${losing()
-                .map((board) => board.name)
-                .join(', ')}.`}
-        </p>
-        <p class="mt-orb-2 text-orb-text-2">You can reinstate it later.</p>
       </Dialog>
     </>
   );

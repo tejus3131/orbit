@@ -10,6 +10,8 @@ import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
 import { Field, Input, Textarea } from '../ui/Input';
 import { Menu } from '../ui/Popover';
+import { askFirst } from '../../lib/confirm';
+import { deactivateQuestion } from '../../lib/questions';
 import { errorMessage } from '../../lib/error-message';
 import { showToast } from '../../lib/toasts';
 import { useOffline } from '../../lib/use-offline';
@@ -29,7 +31,6 @@ export function TeamHeader(props: {
 }) {
   const offline = useOffline();
   const [editing, setEditing] = createSignal(false);
-  const [retiring, setRetiring] = createSignal(false);
   const [name, setName] = createSignal('');
   const [description, setDescription] = createSignal('');
 
@@ -101,7 +102,12 @@ export function TeamHeader(props: {
                     icon: 'trash',
                     danger: true,
                     disabled: offline(),
-                    onSelect: () => setRetiring(true),
+                    onSelect: () =>
+                      askFirst(
+                        deactivateQuestion(props.name ?? '', props.boardNames, () =>
+                          props.onDeactivate(),
+                        ),
+                      ),
                   },
                 ]}
               />
@@ -134,36 +140,6 @@ export function TeamHeader(props: {
             </Button>
           </div>
         </form>
-      </Dialog>
-
-      <Dialog
-        open={retiring()}
-        title={`Deactivate @${props.name ?? ''}?`}
-        onClose={() => setRetiring(false)}
-        actions={
-          <>
-            <Button variant="ghost" onClick={() => setRetiring(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              disabled={offline()}
-              onClick={() => {
-                setRetiring(false);
-                props.onDeactivate();
-              }}
-            >
-              Deactivate
-            </Button>
-          </>
-        }
-      >
-        <p>
-          {props.boardNames.length === 0
-            ? 'It gives access to no boards. Its members leave the team.'
-            : `Its members lose the access it gives to: ${props.boardNames.join(', ')}.`}
-        </p>
-        <p class="mt-orb-2 text-orb-text-2">You can reinstate it later.</p>
       </Dialog>
     </PanelBoundary>
   );

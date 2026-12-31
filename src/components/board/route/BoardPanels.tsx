@@ -179,7 +179,6 @@ export function BoardPanels(props: {
             openCard={ui.openCard}
             navigate={sync.navigate}
             toggleDelegation={ops.toggleDelegation}
-            deleting={actions.deleting}
             settingsError={actions.settingsError}
             setSettingsError={actions.setSettingsError}
             relayTeamAccess={actions.relayTeamAccess}
