@@ -9,6 +9,7 @@ import { createEffect, createMemo, flush, For, Show } from 'solid-js';
 import { AddList } from '../AddList';
 import { BoardColumn } from '../BoardColumn';
 import { PanelBoundary } from '../../PanelBoundary';
+import { Skeleton } from '../../ui/Feedback';
 import { useEntities } from '../../../lib/entity-store';
 import { columnCards } from './column-membership';
 import { createListDrag } from './create-list-drag';
@@ -22,6 +23,21 @@ import type { BoardFilterState } from './create-board-filters';
 import type { BoardOps } from './create-board-ops';
 import type { BoardSync } from './create-board-sync';
 import type { BoardUi } from './create-board-ui';
+
+function ColumnsSkeleton() {
+  return (
+    <div role="status" aria-label="Loading the board" class="flex gap-orb-3">
+      <For each={[3, 2, 4]}>
+        {(cards) => (
+          <div class="flex w-[85vw] max-w-72 shrink-0 flex-col gap-orb-2 self-start rounded-orb-lg p-orb-2">
+            <Skeleton class="h-5 w-24" />
+            <For each={Array.from({ length: cards })}>{() => <Skeleton class="h-16 w-full" />}</For>
+          </div>
+        )}
+      </For>
+    </div>
+  );
+}
 
 export function BoardColumns(props: {
   view: BoardSync['view'];
@@ -71,6 +87,7 @@ export function BoardColumns(props: {
     },
   );
   const columns = createMemo(() => columnsOf(props.view().lists));
+  const waiting = () => !props.engine.resolved() && columns().length === 0;
   const listDrag = createListDrag({
     columns,
     dragging: props.draggingList,
@@ -102,6 +119,11 @@ export function BoardColumns(props: {
         onDragOver={listDrag.onDragOver}
         onDrop={listDrag.onDrop}
       >
+        {/* Nothing saved and nothing answered yet: an empty board would be a
+            lie, and an "Add list" on it an invitation to a wrong start. */}
+        <Show when={waiting()}>
+          <ColumnsSkeleton />
+        </Show>
         <For each={columns().map((column) => column.id)}>
           {(columnId) => {
             const lists = createMemo(
@@ -249,7 +271,7 @@ export function BoardColumns(props: {
           }}
         </For>
 
-        <Show when={props.canEdit()}>
+        <Show when={props.canEdit() && !waiting()}>
           <AddList onAdd={props.addList} />
         </Show>
       </div>

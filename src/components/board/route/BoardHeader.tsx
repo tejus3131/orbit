@@ -91,7 +91,9 @@ export function BoardHeader(props: {
         </Show>
       </Show>
 
-      <Show when={!props.canEdit()}>
+      {/* Not before the board has answered: until then nobody can edit, and
+          "View only" would be a guess. */}
+      <Show when={!props.canEdit() && (props.engine.resolved() || props.view().lists.length > 0)}>
         <span
           class="inline-flex shrink-0 items-center gap-orb-1 rounded-orb-full bg-orb-bg-2 px-orb-2 py-0.5 text-orb-xs font-medium text-orb-text-2"
           title={

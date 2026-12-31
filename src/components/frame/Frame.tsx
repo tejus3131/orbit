@@ -24,6 +24,7 @@ import { installViewMemory } from '../../lib/nav/view-memory';
 import { dismissToast, toast } from '../../lib/toasts';
 import { getMyWorkspaces, switchWorkspaceOrdered, type MyWorkspace } from '../../lib/workspaces';
 import type { DashboardSync } from '../dashboard/dashboard-sync';
+import { LazyPanel } from '../LazyPanel';
 import { ToastRegion } from '../ui/Toast';
 import { IconButton } from '../ui/Button';
 import { BoardsContext } from './boards-context';
@@ -220,28 +221,33 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
             {props.children}
             <Show when={mounted() && foreign()} keyed>
               {(boardId) => (
-                <Loading fallback={null}>
+                <LazyPanel name="foreign-panel" route="app" what="this card">
                   <ForeignPanel boardId={boardId} />
-                </Loading>
+                </LazyPanel>
               )}
             </Show>
           </div>
         </div>
       </div>
       <Show when={mounted() && props.me()}>
-        <Loading fallback={null}>
+        <LazyPanel name="boards" route="app">
           <BoardsHost onReady={setBoards} />
-        </Loading>
+        </LazyPanel>
       </Show>
       <Show when={palette()}>
-        <Loading fallback={null}>
+        <LazyPanel name="palette" route="app" what="search" onFail={() => setPalette(false)}>
           <CommandPalette workspaceId={workspaceId} onClose={() => setPalette(false)} />
-        </Loading>
+        </LazyPanel>
       </Show>
       <Show when={shortcuts()}>
-        <Loading fallback={null}>
+        <LazyPanel
+          name="shortcuts"
+          route="app"
+          what="the shortcuts"
+          onFail={() => setShortcuts(false)}
+        >
           <ShortcutsSheet onClose={() => setShortcuts(false)} />
-        </Loading>
+        </LazyPanel>
       </Show>
       <ToastRegion toast={toast()} onDismiss={dismissToast} />
     </BoardsContext>

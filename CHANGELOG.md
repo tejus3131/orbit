@@ -27,6 +27,10 @@ fixes bumps the patch.
 
 ### Fixed
 
+- A board you open for the first time shows its shape while it loads, not an empty board
+  marked "View only"
+- When a panel can't be downloaded, only that panel stays closed. The rest keeps working,
+  and opening it again tries again
 - The notice about notifications that can't be set up has a **Close** button and stays
   closed. In Brave it names the setting that blocks them
 - New lines typed with **Enter** in a description, or pasted, are kept

@@ -15,6 +15,7 @@ import type { BoardSnapshot } from '../../../../lib/boards';
 import { useOffline } from '../../../../lib/use-offline';
 import { showOfflineToast } from '../../../../components/OfflineToast';
 import { FailureToasts, prefetchBoardPanels } from '../../../../components/board/route/lazy-panels';
+import { LazyPanel } from '../../../../components/LazyPanel';
 import { StatusPage } from '../../../../components/StatusPage';
 import { BoardColumns } from '../../../../components/board/route/BoardColumns';
 import { BoardHeader } from '../../../../components/board/route/BoardHeader';
@@ -214,12 +215,14 @@ function BoardPage(props: RouteProps<'/w/:workspaceId/b/:boardId'> & { onSeeded:
           never the first paint; the idle prefetch has the chunk local
           long before any op can fail. */}
       <Show when={sync.engine.failed().length > 0}>
-        <FailureToasts
-          failures={sync.engine.failed()}
-          kept={true}
-          onRetry={sync.engine.retry}
-          onDismiss={sync.engine.dismiss}
-        />
+        <LazyPanel name="failure-toasts" route="board">
+          <FailureToasts
+            failures={sync.engine.failed()}
+            kept={true}
+            onRetry={sync.engine.retry}
+            onDismiss={sync.engine.dismiss}
+          />
+        </LazyPanel>
       </Show>
     </>
   );

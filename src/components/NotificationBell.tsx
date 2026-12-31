@@ -1,15 +1,6 @@
 // The bell: the count, the live inbox behind it, and what each action in the
 // panel does. The panel itself is a lazy chunk (inbox/InboxPanel).
-import {
-  Loading,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  lazy,
-  onCleanup,
-  onSettled,
-} from 'solid-js';
+import { Show, createEffect, createMemo, createSignal, lazy, onCleanup, onSettled } from 'solid-js';
 import { useLocation, useNavigate } from '@solidjs/router';
 
 import {
@@ -33,6 +24,8 @@ import { captureNotificationClicked } from '../lib/telemetry';
 import { armNotifCardJourney } from '../lib/notif-journey';
 import type { InboxActions } from './inbox/InboxItem';
 import type { InboxView } from './inbox/InboxPanel';
+import { LazyPanel, PanelWaiting } from './LazyPanel';
+import { INBOX_FRAME } from './inbox/frame';
 import { Icon } from './ui/Icon';
 import { FOCUS } from './ui/styles';
 
@@ -296,7 +289,17 @@ export function NotificationBell() {
       </button>
 
       <Show when={open()}>
-        <Loading fallback={null}>
+        <LazyPanel
+          name="inbox"
+          route="app"
+          what="your notifications"
+          onFail={close}
+          waiting={
+            <aside aria-label="Notifications" class={INBOX_FRAME}>
+              <PanelWaiting />
+            </aside>
+          }
+        >
           <InboxPanel
             rows={allRows()}
             ready={ready()}
@@ -314,7 +317,7 @@ export function NotificationBell() {
               load: () => void loadMore(),
             }}
           />
-        </Loading>
+        </LazyPanel>
       </Show>
     </div>
   );

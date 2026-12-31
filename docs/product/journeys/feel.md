@@ -53,6 +53,7 @@ mention, a request), the item carries the action that answers it.
 | no permission | what you can do instead, or Ask                        |
 | cut off       | "Showing the first 200", with a way to the rest        |
 | pending       | a quiet mark only after one second                     |
+| part missing  | that part stays closed and says why; the page stays    |
 
 Loading, empty, error and cut off must never look alike. Today search
 shows "0 cards" when it fails.
