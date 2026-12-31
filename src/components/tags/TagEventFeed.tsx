@@ -7,6 +7,7 @@ import { For, Show } from 'solid-js';
 import { Avatar } from '../Avatar';
 import { PanelBoundary } from '../PanelBoundary';
 import { OfflineNote } from '../OfflineNote';
+import { CONTROL } from '../ui/styles';
 import type { TagEventRow } from '../../lib/tags';
 
 const TIME_WINDOWS: Array<{ id: string; label: string; days: number | null }> = [
@@ -61,12 +62,10 @@ export function TagEventFeed(props: {
     <PanelBoundary name="tag-feed" route="tag">
       <section class="mt-8">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-xs font-semibold uppercase tracking-wide text-neutral-400">
-            Everything about this tag
-          </h2>
+          <h2 class="text-orb-lg font-semibold">Where it was used</h2>
           <div class="flex items-center gap-2">
             <input
-              class="w-44 rounded-lg border border-neutral-200 bg-white px-2.5 py-1 text-xs shadow-sm outline-none focus:border-orb-accent focus:ring-2 focus:ring-orb-accent/20 disabled:opacity-60 dark:border-neutral-700 dark:bg-neutral-900"
+              class={[CONTROL, 'h-(--orb-control-md) w-44 border-orb-line-2']}
               placeholder="Search these entries…"
               disabled={props.offline}
               value={props.queryInput}
@@ -75,7 +74,7 @@ export function TagEventFeed(props: {
             <select
               aria-label="Time window"
               disabled={props.offline}
-              class="rounded-lg border border-neutral-200 bg-white px-2 py-1 text-xs shadow-sm outline-none focus:border-orb-accent disabled:opacity-60 dark:border-neutral-700 dark:bg-neutral-900"
+              class={[CONTROL, 'h-(--orb-control-md) border-orb-line-2']}
               value={props.windowDays ?? 'any'}
               onChange={(event) => {
                 const found = TIME_WINDOWS.find((w) => w.id === event.currentTarget.value);
@@ -89,7 +88,7 @@ export function TagEventFeed(props: {
         <Show
           when={props.events.length > 0 || props.done}
           fallback={
-            <p class="mt-2 text-sm text-neutral-400">
+            <p class="mt-2 text-orb-md text-orb-text-3">
               <Show when={props.offline} fallback={<span class="orb-wait">Loading…</span>}>
                 <OfflineNote label="The tag's history needs a connection" />
               </Show>
@@ -102,17 +101,13 @@ export function TagEventFeed(props: {
                 <li>
                   <a
                     href={eventHref(row)}
-                    class="flex items-start gap-2.5 rounded-xl px-2 py-2 hover:bg-neutral-50 dark:hover:bg-neutral-900"
+                    class="flex items-start gap-2.5 rounded-xl px-2 py-2 hover:bg-orb-bg-2"
                   >
                     <Avatar src={row.avatar_url} name={row.author} size="sm" />
                     <span class="min-w-0 flex-1">
-                      <span class="flex items-center gap-2 text-orb-xs text-neutral-400">
-                        <span class="font-semibold text-neutral-500 dark:text-neutral-300">
-                          {row.author}
-                        </span>
-                        <span class="rounded bg-neutral-100 px-1 py-0.5 text-orb-xs font-semibold uppercase tracking-wide text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
-                          {kindLabel[row.kind]}
-                        </span>
+                      <span class="flex items-center gap-2 text-orb-sm text-orb-text-3">
+                        <span class="font-semibold text-orb-text-2">{row.author}</span>
+                        <span class="rounded-orb-xs bg-orb-bg-2 px-1">{kindLabel[row.kind]}</span>
                         <time>
                           {new Date(row.created_at).toLocaleString(undefined, {
                             month: 'short',
@@ -122,10 +117,8 @@ export function TagEventFeed(props: {
                           })}
                         </time>
                       </span>
-                      <span class="mt-0.5 block text-sm text-neutral-700 dark:text-neutral-300">
-                        {eventWhere(row)}
-                      </span>
-                      <span class="mt-0.5 block truncate text-xs text-neutral-400">
+                      <span class="mt-0.5 block text-orb-md text-orb-text">{eventWhere(row)}</span>
+                      <span class="mt-0.5 block truncate text-orb-sm text-orb-text-3">
                         {row.snippet}
                       </span>
                     </span>
@@ -135,21 +128,21 @@ export function TagEventFeed(props: {
             </For>
           </ul>
           <Show when={props.feedError}>
-            <p class="mt-2 text-xs text-rose-600 dark:text-rose-400">{props.feedError}</p>
+            <p class="mt-2 text-orb-sm text-orb-danger">{props.feedError}</p>
           </Show>
           <Show
             when={!props.done && !props.feedError}
             fallback={
               <Show when={props.done && props.events.length === 0}>
-                <p class="mt-3 text-sm text-neutral-400">
+                <p class="mt-3 text-orb-md text-orb-text-3">
                   {props.query || props.windowDays !== null
                     ? 'Nothing matches these filters.'
-                    : 'Nothing has cited this tag yet — no chat messages, comments, descriptions, or cards.'}
+                    : 'Nobody has used this tag yet.'}
                 </p>
               </Show>
             }
           >
-            <div ref={props.attachSentinel} class="py-3 text-center text-xs text-neutral-400">
+            <div ref={props.attachSentinel} class="py-3 text-center text-orb-sm text-orb-text-3">
               <Show when={props.busy}>
                 <span class="orb-wait">Loading…</span>
               </Show>
