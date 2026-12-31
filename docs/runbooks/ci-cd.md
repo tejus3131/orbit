@@ -376,6 +376,9 @@ Every deploy is a visible release — no deploy happens without a record:
   rides every telemetry event as the `release` super property
   ([`observability.md`](./observability.md)) — the perf dashboard's
   per-deploy slice, so a p95 shift is attributed to a deploy.
+- **A mark in PostHog**: after the release record, both deploys send one
+  `deployed` event (release, commit, what was deployed) with the public project
+  key, so a chart can be read next to the releases. It never fails a deploy.
 - **Versioned releases (`vX.Y.Z`, card #218)**: on top of its `release-rN`
   record, a production deploy that ships a new `package.json` version
   also tags `vX.Y.Z` and publishes a GitHub Release with **user-facing

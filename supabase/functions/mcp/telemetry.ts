@@ -23,6 +23,8 @@ export type Trail = {
   userId: string | null;
   connectionId: string | null;
   workspaceIds: string[];
+  /** The one this call named, once it is known to be the connection's. */
+  workspaceId: string | null;
   /** The catalogue code of a refusal or failure, never its text. */
   code: string | null;
   rows: number | null;
@@ -34,12 +36,17 @@ export type Trail = {
   lookupMs: number | null;
   /** The call's own work, without the token lookup and the rate check. */
   workMs: number | null;
+  /** How much the agent has to read: the size of the answer, never the answer. */
+  answerChars: number | null;
+  /** What broke, when Orbit broke: the kind of error and where. */
+  crash: { name: string; stack: string | null } | null;
   parts: Span[];
 };
 
-/** One workspace names itself; several, or all of them, name none. */
+/** The workspace a call was about: the one it named, or the only one the
+ *  connection has. Several, with none named, name none. */
 const oneWorkspace = (trail: Trail): string | null =>
-  trail.workspaceIds.length === 1 ? trail.workspaceIds[0]! : null;
+  trail.workspaceId ?? (trail.workspaceIds.length === 1 ? trail.workspaceIds[0]! : null);
 
 const short = (value: unknown, most = 256): string | null =>
   typeof value === 'string' && value ? value.slice(0, most) : null;
@@ -55,6 +62,7 @@ export function newTrail(requestId: string, request: Request): Trail {
     userId: null,
     connectionId: null,
     workspaceIds: [],
+    workspaceId: null,
     code: null,
     rows: null,
     clientName: null,
@@ -62,6 +70,8 @@ export function newTrail(requestId: string, request: Request): Trail {
     protocolVersion: short(request.headers.get('mcp-protocol-version'), 32),
     lookupMs: null,
     workMs: null,
+    answerChars: null,
+    crash: null,
     parts: [],
   };
 }
@@ -80,25 +90,81 @@ export async function timed<T>(trail: Trail, name: string, work: PromiseLike<T>)
 export const codeInText = (text: string | undefined): string =>
   /\bORB_[A-Z][A-Z_]*\b/.exec(text ?? '')?.[0] ?? 'FAILED';
 
+/** Refusals before a tool runs. The caller's to fix, so not our failure. */
+const CALLER_CODES = ['NO_TOKEN', 'UNKNOWN_TOKEN', 'PARSE_ERROR', 'UNKNOWN_METHOD', 'UNKNOWN_TOOL', 'UNKNOWN_RESOURCE'];
+
 /** PostHog's failure groups. */
 export function errorTypeOf(code: string): string {
+  if (CALLER_CODES.includes(code) || code.startsWith('OAUTH_')) return 'api_4xx';
   if (code === 'ORB_VALIDATION') return 'validation';
   if (code === 'ORB_RATE_LIMITED') return 'rate_limited';
   if (['ORB_OUT_OF_SCOPE', 'ORB_FORBIDDEN', 'ORB_READ_ONLY'].includes(code)) return 'permission';
   return code.startsWith('ORB_') ? 'api_4xx' : 'api_5xx';
 }
 
-/** A session for one request: this server keeps none, and PostHog asks for a
- *  fresh time-ordered id (UUIDv7) in that case. */
-function sessionId(now: number): string {
-  const time = now.toString(16).padStart(12, '0');
-  const random = crypto.randomUUID();
-  return `ses_${time.slice(0, 8)}-${time.slice(8)}-7${random.slice(15)}`;
+const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
+/** Note the workspace a call or its answer names. One the connection does not
+ *  have is left out: an agent can write anything there. */
+export function noteWorkspace(trail: Trail, value: unknown): void {
+  if (typeof value !== 'string' || !UUID.test(value)) return;
+  if (trail.workspaceIds.length > 0 && !trail.workspaceIds.includes(value)) return;
+  trail.workspaceId ??= value;
 }
+
+/** Steps of connecting an agent: before them there is no account to name. */
+const CONNECT_STEPS = ['oauth/register', 'oauth/token'];
+
+/** A crash or database failure in PostHog's error list: its kind, code and
+ *  place, never its message. */
+function exceptionOf(trail: Trail): Record<string, unknown> {
+  const frames = [...(trail.crash?.stack ?? '').matchAll(/^\s*at\s+(?:(.+?)\s+\()?(\S+?):(\d+):(\d+)\)?$/gm)]
+    .slice(0, 20)
+    .map(([, name, filename, line, column]) => ({
+      platform: 'node:javascript',
+      function: name ?? '?',
+      filename: filename!.split('?')[0],
+      lineno: Number(line),
+      colno: Number(column),
+      in_app: !/^(?:ext|node):|esm\.sh/.test(filename!),
+    }))
+    .reverse();
+  return {
+    $exception_list: [
+      {
+        type: trail.crash?.name ?? trail.code,
+        mechanism: { handled: true, type: 'generic', synthetic: false, exception_id: 0 },
+        ...(frames.length > 0 ? { stacktrace: { type: 'raw', frames } } : {}),
+      },
+    ],
+    $exception_level: 'error',
+    $exception_fingerprint: ['mcp', trail.tool ?? trail.method ?? 'request', trail.code ?? 'crash'].join(':'),
+    source: 'mcp',
+    route: 'mcp',
+    tool: trail.knownTool ? trail.tool : null,
+    code: trail.code,
+    error_id: trail.requestId,
+  };
+}
+
+const SESSION_MS = 30 * 60_000;
+
+/** The session of a call. This server keeps none, so one connection's calls
+ *  within the same half hour count as one: that is what shows which tools an
+ *  agent used, and in what order. PostHog wants a time-ordered id (UUIDv7):
+ *  the time is the half hour's, the rest is the connection's own id. */
+function sessionId(trail: Trail): string {
+  const start = trail.startedAt - (trail.startedAt % SESSION_MS);
+  const time = start.toString(16).padStart(12, '0');
+  const rest = trail.connectionId ?? crypto.randomUUID();
+  return `ses_${time.slice(0, 8)}-${time.slice(8)}-7${rest.slice(15)}`;
+}
+
+const METHOD = /^[\w./-]{1,64}$/;
 
 type Event = { event: string; properties: Record<string, unknown> };
 
-export function eventsOf(trail: Trail, request: Request, now: number): Event[] {
+export function eventsOf(trail: Trail, request: Request, now: number, status = 200): Event[] {
   const { tool, code } = trail;
   const ms = now - trail.startedAt;
   const mcp = {
@@ -110,7 +176,7 @@ export function eventsOf(trail: Trail, request: Request, now: number): Event[] {
     $mcp_protocol_version: trail.protocolVersion,
     $mcp_client_user_agent: short(request.headers.get('user-agent')),
     $mcp_vendor_client: short(request.headers.get('x-anthropic-client')),
-    $session_id: sessionId(trail.startedAt),
+    $session_id: sessionId(trail),
   };
   const own = {
     connection_id: trail.connectionId,
@@ -122,12 +188,23 @@ export function eventsOf(trail: Trail, request: Request, now: number): Event[] {
     event: name,
     properties: { ...mcp, ...own, ...properties },
   });
-  if (trail.method === 'initialize') return [event('$mcp_initialize', {})];
-  if (trail.method === 'tools/list') return [event('$mcp_tools_list', { $mcp_duration_ms: ms })];
-  if (trail.method === 'resources/read') return [event('$mcp_resource_read', { $mcp_duration_ms: ms, $mcp_is_error: code !== null })];
-  if (trail.method !== 'tools/call') return [];
+  const broke = status >= 500 || (code !== null && errorTypeOf(code) === 'api_5xx');
+  const failure = broke ? [event('$exception', exceptionOf(trail))] : [];
+  if (CONNECT_STEPS.includes(trail.method ?? '')) {
+    return [...failure, event('mcp_connect_step', { step: trail.method, ok: code === null, code, status, ms })];
+  }
+  // Nobody to name: a missing, unknown or revoked token.
+  if (!trail.userId) return [...failure, event('mcp_refused', { code, status })];
+  if (trail.method === 'initialize') return [...failure, event('$mcp_initialize', {})];
+  if (trail.method === 'tools/list') return [...failure, event('$mcp_tools_list', { $mcp_duration_ms: ms })];
+  if (trail.method === 'resources/read') return [...failure, event('$mcp_resource_read', { $mcp_duration_ms: ms, $mcp_is_error: code !== null })];
+  if (trail.method !== 'tools/call') {
+    // What agents ask of the protocol that this server does not answer.
+    return code === 'UNKNOWN_METHOD' ? [event('mcp_unknown_method', { method: METHOD.test(trail.method ?? '') ? trail.method : 'other' })] : failure;
+  }
   if (!trail.knownTool) return [event('$mcp_unknown_tool', { requested_tool: /^[\w.:-]{1,64}$/.test(tool ?? '') ? tool : 'other' })];
   return [
+    ...failure,
     event('$mcp_tool_call', {
       $mcp_tool_name: tool,
       $mcp_resource_name: tool,
@@ -136,6 +213,9 @@ export function eventsOf(trail: Trail, request: Request, now: number): Event[] {
       ...(code ? { $mcp_error_type: errorTypeOf(code), $mcp_error_message: code } : {}),
       op: trail.op,
       rows: trail.rows,
+      answer_chars: trail.answerChars,
+      lookup_ms: trail.lookupMs,
+      work_ms: trail.workMs,
     }),
     // Orbit's own event, which the saved dashboards read. It counts the calls
     // that reached the database, as it always has.
@@ -159,8 +239,16 @@ export function eventsOf(trail: Trail, request: Request, now: number): Event[] {
   ];
 }
 
+/** A newer app asking what this server speaks is not a problem to look at:
+ *  it was most of the warnings, and hid the real ones. */
+function levelOf(trail: Trail, status: number): 'info' | 'warn' | 'error' {
+  if (status >= 500 || (trail.code && errorTypeOf(trail.code) === 'api_5xx')) return 'error';
+  if (trail.code === 'UNKNOWN_METHOD') return 'info';
+  return trail.code || status >= 400 ? 'warn' : 'info';
+}
+
 /** Send what the request left behind. Call it without waiting. */
-export async function sendTrail(trail: Trail, request: Request, status: number): Promise<void> {
+export async function sendTrail(trail: Trail, request: Request, status: number, withEvents = true): Promise<void> {
   if (!POSTHOG_HOST || !POSTHOG_KEY) return;
   const now = Date.now();
   const caller = readTraceparent(request.headers.get('traceparent'));
@@ -186,20 +274,22 @@ export async function sendTrail(trail: Trail, request: Request, status: number):
             status,
             code: trail.code,
             rows: trail.rows,
+            answer_chars: trail.answerChars,
             connection_id: trail.connectionId,
             workspace_id: oneWorkspace(trail),
             posthogDistinctId: trail.userId,
+            client_version: trail.clientVersion,
             client: trail.clientName ?? short(request.headers.get('user-agent')),
             region: REGION,
           },
         },
         parts: trail.parts,
-        level: status >= 500 ? 'error' : trail.code || status >= 400 ? 'warn' : 'info',
+        level: levelOf(trail, status),
       },
       { host: POSTHOG_HOST, token: POSTHOG_KEY },
     ),
   ];
-  const events = trail.userId ? eventsOf(trail, request, now) : [];
+  const events = withEvents ? eventsOf(trail, request, now, status) : [];
   if (events.length > 0) {
     const timestamp = new Date(trail.startedAt).toISOString();
     sends.push(
@@ -210,9 +300,13 @@ export async function sendTrail(trail: Trail, request: Request, status: number):
           api_key: POSTHOG_KEY,
           batch: events.map(({ event, properties }) => ({
             event,
-            distinct_id: trail.userId,
+            distinct_id: trail.userId ?? 'orbit-server',
             timestamp,
-            properties: { ...properties, app_environment: APP_ENV },
+            properties: {
+              ...properties,
+              app_environment: APP_ENV,
+              ...(trail.userId ? {} : { $process_person_profile: false }),
+            },
           })),
         }),
         signal: AbortSignal.timeout(2500),

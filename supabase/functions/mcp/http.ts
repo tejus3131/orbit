@@ -14,7 +14,7 @@ import { mcpErrorCodeOf, mcpLog } from './logger.ts';
 import { APP_ORIGIN, MCP_PUBLIC_URL, oauthDiscovery, oauthError, oauthRegister, oauthTokenExchange } from './oauth.ts';
 import { clientIp, dbTake, keyedClientKey, rateAllow } from './ratelimit.ts';
 import { connectionIntro } from './intro.ts';
-import { codeInText, newTrail, sendTrail, timed, type Trail } from './telemetry.ts';
+import { codeInText, newTrail, noteWorkspace, sendTrail, timed, type Trail } from './telemetry.ts';
 import { annotationsOf, findTool, TOOLS } from './tools.ts';
 import { markUntrustedContent } from './untrusted.ts';
 import { APP_VERSION } from './version.ts';
@@ -111,6 +111,10 @@ export async function serveMcp(request: Request): Promise<Response> {
     return response;
   } catch (error) {
     trail.code = mcpErrorCodeOf(error);
+    trail.crash = {
+      name: error instanceof Error ? error.name : 'Error',
+      stack: error instanceof Error ? (error.stack ?? null) : null,
+    };
     record(trail, request, 500);
     // The unhandled leg — the throw the runtime would otherwise turn
     // into a bare 500. One structured line, the error's name only (the
@@ -136,9 +140,21 @@ export async function serveMcp(request: Request): Promise<Response> {
 function record(trail: Trail, request: Request, status: number): void {
   if (request.method !== 'POST') return;
   if (!trail.userId && !rateAllow('telemetry:anonymous', 10, 0.2)) return;
-  const sent = sendTrail(trail, request, status);
+  // Events are kept for a year and counted, so strangers get fewer of them.
+  const events = Boolean(trail.userId) || rateAllow('telemetry:anonymous-events', 10, 0.02);
+  const sent = sendTrail(trail, request, status, events);
   const runtime = (globalThis as { EdgeRuntime?: { waitUntil(work: Promise<unknown>): void } }).EdgeRuntime;
   runtime?.waitUntil(sent);
+}
+
+/** Name a step of connecting an agent, with the code it was refused with. */
+async function connectStep(trail: Trail, step: string, response: Response): Promise<Response> {
+  trail.method = step;
+  if (response.status >= 400) {
+    const { error } = (await response.clone().json()) as { error: string };
+    trail.code = response.status >= 500 ? 'CONNECT_FAILED' : `OAUTH_${error.toUpperCase()}`;
+  }
+  return response;
 }
 
 async function dispatchMcp(request: Request, trail: Trail): Promise<Response> {
@@ -168,7 +184,7 @@ async function dispatchMcp(request: Request, trail: Trail): Promise<Response> {
     }
     const waitMs = await dbTake(serviceClient(), 'mcp_register', await keyedClientKey(request));
     if (waitMs > 0) return slowDown(waitMs, 'too many registration requests; retry shortly');
-    return oauthRegister(request);
+    return connectStep(trail, 'oauth/register', await oauthRegister(request));
   }
   // The OAuth token exchange (POST /token) — before PAT auth: this is
   // how PATs are minted, there is no token to present yet. Capped at
@@ -183,7 +199,11 @@ async function dispatchMcp(request: Request, trail: Trail): Promise<Response> {
     // The cast aligns the inferred client instantiation with the
     // declaration's ReturnType (the pinned supabase-js types infer
     // different generics at the two sites).
-    return oauthTokenExchange(request, service as ReturnType<typeof createClient>);
+    return connectStep(
+      trail,
+      'oauth/token',
+      await oauthTokenExchange(request, service as ReturnType<typeof createClient>),
+    );
   }
   // Streamable HTTP: this server only answers client POSTs.
   if (request.method !== 'POST') {
@@ -226,7 +246,7 @@ async function dispatchMcp(request: Request, trail: Trail): Promise<Response> {
     'token lookup',
     service
       .from('api_tokens')
-      .select('id, user_id, workspace_scope, allowed_ops, workspace_ops, last_used_at')
+      .select('id, user_id, workspace_scope, allowed_ops, workspace_ops, last_used_at, client_name, client_version')
       .eq('token_hash', tokenHash)
       .maybeSingle(),
   );
@@ -245,6 +265,9 @@ async function dispatchMcp(request: Request, trail: Trail): Promise<Response> {
   }
   trail.userId = tokenRow.user_id;
   trail.connectionId = tokenRow.id;
+  // An app says its name once, when it connects; later calls get it from here.
+  trail.clientName = tokenRow.client_name;
+  trail.clientVersion = tokenRow.client_version;
   trail.workspaceIds = tokenRow.workspace_ops ? Object.keys(tokenRow.workspace_ops) : [];
   // Fire-and-forget last-used stamp (never blocks or fails the call), once a
   // minute: a write on every read was the busiest write of a busy agent.
@@ -283,6 +306,7 @@ async function dispatchMcp(request: Request, trail: Trail): Promise<Response> {
     // Every refusal and failure of a tool passes here, so none is missed.
     const answer = result as { isError?: boolean; content?: { text?: string }[] } | undefined;
     if (answer?.isError) trail.code ??= codeInText(answer.content?.[0]?.text);
+    if (answer?.content) trail.answerChars = answer.content[0]?.text?.length ?? 0;
     return id === null
       ? new Response(null, { status: 202, headers: CORS }) // notification: no reply
       : json({ jsonrpc: '2.0', id, result });
@@ -298,6 +322,13 @@ async function dispatchMcp(request: Request, trail: Trail): Promise<Response> {
       if (typeof client?.name === 'string') trail.clientName = client.name.slice(0, 256);
       if (typeof client?.version === 'string') trail.clientVersion = client.version.slice(0, 64);
       trail.protocolVersion = protocolVersion;
+      if (trail.clientName !== tokenRow.client_name || trail.clientVersion !== tokenRow.client_version) {
+        void service
+          .from('api_tokens')
+          .update({ client_name: trail.clientName, client_version: trail.clientVersion })
+          .eq('id', tokenRow.id)
+          .then(() => undefined, () => undefined);
+      }
       return reply({
         protocolVersion,
         capabilities: { tools: { listChanged: false }, resources: {}, extensions: { [PANELS]: {} } },
@@ -375,6 +406,7 @@ async function dispatchMcp(request: Request, trail: Trail): Promise<Response> {
         );
       }
       const args = readLists(tool.inputSchema, message.params?.arguments ?? {});
+      noteWorkspace(trail, args.workspace_id);
       // Validation before scope — the per-op functions' own order: a
       // malformed request is the caller's to fix even on a connection
       // that would be refused anyway.
@@ -480,7 +512,9 @@ async function dispatchMcp(request: Request, trail: Trail): Promise<Response> {
       const rows = (data as { data?: unknown } | null)?.data;
       trail.rows = Array.isArray(rows) ? rows.length : null;
       const result = (data ?? {}) as { ok?: boolean; data?: unknown; code?: string; stale?: boolean };
+      noteWorkspace(trail, (result.data as { workspace_id?: unknown } | null | undefined)?.workspace_id);
       if (error) {
+        trail.code = mcpErrorCodeOf(error);
         // The op's server-side failure leg (card #122): one structured
         // line, the catalogue handle only — the DETAIL text can carry
         // user content, so it never reaches the log. A clean

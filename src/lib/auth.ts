@@ -18,11 +18,13 @@ import {
   SIGN_IN_EMAIL_LIMIT,
   takeKeyedLimit,
 } from '../server/rate-limit';
+import { refreshSettingDefaults } from '../server/setting-defaults';
 import {
   createSupabaseDetachedClient,
   createSupabaseRequestClient,
   createSupabaseServiceClient,
 } from '../server/supabase';
+import type { GivenDefaults } from './setting-defaults';
 import { requireFreshUser } from './require-user';
 import { removePushSubscription } from './push';
 import { offlineQuery, shellRenderHold } from './offline-query';
@@ -31,15 +33,38 @@ import type { Database } from '../types/database.generated';
 export type Profile = Database['public']['Tables']['accounts']['Row'];
 export type MeProfile = Pick<
   Profile,
-  | 'id'
-  | 'email'
-  | 'display_name'
-  | 'avatar_url'
-  | 'has_passkey'
-  | 'theme'
-  | 'priority_colors'
-  | 'created_at'
->;
+  'id' | 'email' | 'display_name' | 'avatar_url' | 'has_passkey' | 'theme' | 'created_at'
+> & {
+  priority_colors: boolean;
+  /** The defaults a flag gave this person, for settings they never chose. */
+  given_defaults: GivenDefaults;
+};
+
+const PROFILE =
+  'id, email, display_name, avatar_url, has_passkey, theme, priority_colors, created_at, ' +
+  'setting_defaults(key, value), status_settings(agent_notices)';
+
+type ProfileRow = Omit<MeProfile, 'priority_colors' | 'given_defaults'> & {
+  priority_colors: boolean | null;
+  setting_defaults: { key: string; value: unknown }[];
+  status_settings: { agent_notices: boolean | null } | null;
+};
+
+function profileOf(row: ProfileRow): MeProfile {
+  const { setting_defaults: given, status_settings: status, priority_colors: colors, ...me } = row;
+  const chosen: Record<string, unknown> = {
+    agent_notices: status?.agent_notices,
+    priority_colors: colors,
+  };
+  const defaults: GivenDefaults = Object.fromEntries(
+    given.filter(({ key }) => chosen[key] == null).map(({ key, value }) => [key, value === true]),
+  );
+  return {
+    ...me,
+    priority_colors: colors ?? defaults.priority_colors ?? false,
+    given_defaults: defaults,
+  };
+}
 
 /** Who is signed in, from their profile row (RLS: own + peers). The
  *  query wraps the server read with the offline contract (#254):
@@ -60,15 +85,20 @@ const readMe = GET(async (): Promise<MeProfile | null> => {
   // one stays on the fresh gate (card #127).
   const user = await requireFreshUser(supabase);
   if (!user) return null;
-  const { data: profile } = await supabase
-    .from('accounts')
-    .select('id, email, display_name, avatar_url, has_passkey, theme, priority_colors, created_at')
-    .eq('id', user.id)
-    .maybeSingle();
+  const read = async () => {
+    const { data } = await supabase
+      .from('accounts')
+      .select(PROFILE)
+      .eq('id', user.id)
+      .maybeSingle<ProfileRow>();
+    return data;
+  };
+  let row = await read();
+  if (row && (await refreshSettingDefaults(row))) row = await read();
   // The profiles trigger mirrors every new auth user; the fallback covers
   // a user that predates it.
   return (
-    profile ?? {
+    (row && profileOf(row)) ?? {
       id: user.id,
       email: user.email ?? '',
       display_name: user.email?.split('@')[0] ?? '',
@@ -76,6 +106,7 @@ const readMe = GET(async (): Promise<MeProfile | null> => {
       has_passkey: false,
       theme: 'system',
       priority_colors: false,
+      given_defaults: {},
       created_at: user.created_at ?? new Date().toISOString(),
     }
   );

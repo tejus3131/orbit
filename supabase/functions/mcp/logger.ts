@@ -43,8 +43,11 @@ export function mcpLog(level: McpLogLevel, line: McpLogLine): void {
  *  domain raises carry the human text in DETAIL (see orbErrorText),
  *  and anything else could carry user content. */
 export function mcpErrorCodeOf(error: unknown): string {
-  const name = error instanceof Error ? error.name : typeof error;
-  const message = error instanceof Error ? error.message : '';
-  const orb = /^ORB_[A-Z][A-Z_]*$/.exec(message.trim());
-  return orb ? orb[0] : name;
+  // A database failure arrives as a plain object, not an Error.
+  const { name, message, code } = (error ?? {}) as Record<string, unknown>;
+  const orb = /^ORB_[A-Z][A-Z_]*$/.exec(typeof message === 'string' ? message.trim() : '');
+  if (orb) return orb[0];
+  if (typeof code === 'string' && /^[0-9A-Z]{5,8}$/.test(code)) return `DB_${code}`;
+  if (error instanceof Error) return error.name;
+  return typeof name === 'string' && /^\w{1,64}$/.test(name) ? name : 'NO_CODE';
 }

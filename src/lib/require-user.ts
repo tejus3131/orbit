@@ -40,6 +40,19 @@
 // .auth.getClaims() outside this file.
 import { isAuthApiError, isAuthRetryableFetchError } from '@supabase/supabase-js';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
+import { getRequestEvent } from '@solidjs/web';
+
+declare module '@solidjs/web' {
+  interface RequestEventLocals {
+    /** Who this request turned out to be, for its log line and trace. */
+    accountId?: string;
+  }
+}
+
+function noteAccount(id: string): void {
+  const event = getRequestEvent();
+  if (event) event.locals.accountId = id;
+}
 
 /**
  * The verified caller for everyday actions. Carries ONLY the id (the
@@ -83,7 +96,9 @@ export async function requireUser(supabase: SupabaseClient): Promise<LocalUser |
     // from the /user fallback, a provably bad token.
     return null;
   }
-  return data?.claims?.sub ? { id: data.claims.sub } : null;
+  if (!data?.claims?.sub) return null;
+  noteAccount(data.claims.sub);
+  return { id: data.claims.sub };
 }
 
 /**
@@ -93,5 +108,6 @@ export async function requireUser(supabase: SupabaseClient): Promise<LocalUser |
 export async function requireFreshUser(supabase: SupabaseClient): Promise<User | null> {
   const { data, error } = await supabase.auth.getUser();
   if (error || !data?.user) return null;
+  noteAccount(data.user.id);
   return data.user;
 }
