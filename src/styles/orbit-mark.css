@@ -1,4 +1,4 @@
-/* The mark's states (ADR-0044). Everything turns on the empty centre of the
+/* The mark's states (ADR-0045). Everything turns on the empty centre of the
    mark, and each rule's resting value is its end state: with reduced motion
    tokens.css makes every step instant, and what is left still says it. */
 
@@ -9,7 +9,7 @@
 }
 .orb-mark g {
   transform-box: view-box;
-  /* 812,527 in the artwork, measured from the view box's corner. */
+  /* 812,527 in the artwork; OrbitMark puts it in the middle. */
   transform-origin: 640px 640px;
 }
 .orb-mark-body {
@@ -135,4 +135,117 @@
 .orb-mark[data-state='offline'] .orb-mark-body {
   opacity: 0.4;
   filter: saturate(0.45);
+}
+
+/* A page that is not there: the lower half drifts off and fades. */
+.orb-mark[data-state='missing'] .orb-mark-bottom {
+  translate: 70px 90px;
+  opacity: 0.25;
+  animation: orb-mark-away var(--orb-dur-4) var(--orb-ease-out) 300ms backwards;
+}
+@keyframes orb-mark-away {
+  from {
+    translate: 0 0;
+    opacity: 1;
+  }
+}
+/* No way in: the halves knock once against each other, under a lock. */
+.orb-mark[data-state='locked'] .orb-mark-top {
+  --orb-part: 28px 20px;
+  animation: orb-mark-knock 500ms ease-out 200ms;
+}
+.orb-mark[data-state='locked'] .orb-mark-bottom {
+  --orb-part: -28px -20px;
+  animation: orb-mark-knock 500ms ease-out 200ms;
+}
+@keyframes orb-mark-knock {
+  30%,
+  70% {
+    translate: var(--orb-part);
+  }
+  50% {
+    translate: 0 0;
+  }
+}
+/* Wait a little: the same lap, slowly. */
+.orb-mark[data-state='waiting'] .orb-mark-body {
+  animation: orb-mark-lap 6s infinite;
+}
+.orb-mark:is([data-state='missing'], [data-state='locked']) .orb-mark-badge circle {
+  fill: var(--orb-text-2);
+}
+.orb-mark:is([data-state='missing'], [data-state='locked']) .orb-mark-badge path {
+  stroke: var(--orb-bg);
+}
+/* Small, the badge would be a dot: it takes more of the picture. */
+.orb-mark[data-small] .orb-mark-badge {
+  scale: 1.9;
+}
+
+/* The mark beside words: in a pressed button, a small wait, a message. One
+   colour, the text's own, and only CSS, so it costs a page no script and also
+   shows while the page's scripts are still on their way (ADR-0045). */
+:root {
+  --orb-mark-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='172 -113 1280 1280'%3E%3Cpath d='M474 781C521 778 573 767 596 755C619 743 627 723 616 704C614 699 609 692 606 687C574 645 566 633 558 612C540 562 544 511 572 456C638 325 798 246 1037 225C1069 222 1077 219 1081 206C1086 188 1067 170 1020 147C924 102 799 96 689 133C532 187 420 311 382 474L379 488L373 492C271 567 226 636 242 691C257 742 327 775 436 781C448 782 460 782 474 781ZM810 956C835 954 863 950 883 946C900 942 905 941 917 937C987 918 1059 878 1110 832C1178 771 1218 706 1243 615L1248 600L1254 595C1275 579 1317 538 1334 518C1383 459 1389 415 1353 381C1305 335 1183 319 1072 343C1041 349 1035 352 1027 360C1013 374 1015 386 1034 415C1083 485 1081 582 1030 666C1006 707 973 740 927 772C901 790 783 831 713 846C679 853 653 858 628 862C591 868 583 872 577 884C569 902 582 915 622 930C676 951 745 960 810 956Z'/%3E%3C/svg%3E");
+  --orb-mark-broken: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='172 -113 1280 1280'%3E%3Cpath transform='translate(-90 -62) rotate(-9 812 527)' d='M474 781C521 778 573 767 596 755C619 743 627 723 616 704C614 699 609 692 606 687C574 645 566 633 558 612C540 562 544 511 572 456C638 325 798 246 1037 225C1069 222 1077 219 1081 206C1086 188 1067 170 1020 147C924 102 799 96 689 133C532 187 420 311 382 474L379 488L373 492C271 567 226 636 242 691C257 742 327 775 436 781C448 782 460 782 474 781Z'/%3E%3Cpath transform='translate(90 62) rotate(7 812 527)' d='M810 956C835 954 863 950 883 946C900 942 905 941 917 937C987 918 1059 878 1110 832C1178 771 1218 706 1243 615L1248 600L1254 595C1275 579 1317 538 1334 518C1383 459 1389 415 1353 381C1305 335 1183 319 1072 343C1041 349 1035 352 1027 360C1013 374 1015 386 1034 415C1083 485 1081 582 1030 666C1006 707 973 740 927 772C901 790 783 831 713 846C679 853 653 858 628 862C591 868 583 872 577 884C569 902 582 915 622 930C676 951 745 960 810 956Z'/%3E%3C/svg%3E");
+  --orb-mark-tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round' d='M3 8.5l3.5 3.5L13 4.5'/%3E%3C/svg%3E");
+}
+[aria-busy='true']:is(button, a)::before,
+form[aria-busy='true'] button[type='submit']:not(:disabled)::before,
+.orb-wait::before,
+.orb-done::before,
+:is(p, span)[role='alert']::before,
+.orb-broken::before {
+  content: '';
+  display: inline-block;
+  flex-shrink: 0;
+  width: 1.15em;
+  height: 1.15em;
+  margin-inline-end: 0.4em;
+  vertical-align: -0.2em;
+  background: currentColor;
+  mask: var(--orb-mark-shape) center / contain no-repeat;
+}
+[aria-busy='true']:is(button, a) {
+  opacity: 0.85;
+  cursor: progress;
+}
+[aria-busy='true']:is(button, a)::before,
+form[aria-busy='true'] button[type='submit']:not(:disabled)::before,
+.orb-wait::before {
+  animation:
+    orb-late var(--orb-dur-2) ease-out 150ms backwards,
+    orb-mark-lap 1.4s infinite;
+}
+/* The gap of a button already keeps the distance. */
+[aria-busy='true']:is(button, a).inline-flex::before,
+form[aria-busy='true'] button[type='submit'].inline-flex::before {
+  margin-inline-end: 0.15em;
+}
+.orb-done::before {
+  mask-image: var(--orb-mark-tick);
+  animation: orb-mark-pop var(--orb-dur-4) var(--orb-ease-spring) backwards;
+}
+:is(p, span)[role='alert']::before,
+.orb-broken::before {
+  background: var(--orb-danger);
+  mask-image: var(--orb-mark-broken);
+  animation: orb-mark-nudge 400ms ease-out;
+}
+@keyframes orb-mark-nudge {
+  25%,
+  75% {
+    translate: -2px 0;
+  }
+  50% {
+    translate: 2px 0;
+  }
+}
+/* The top bar's mark arriving. */
+.orb-popin {
+  animation: orb-mark-pop var(--orb-dur-2) var(--orb-ease-out);
+}
+/* The logo of a public page while the next page is on its way. */
+.orb-lap {
+  animation: orb-mark-lap 1.4s 300ms infinite;
 }

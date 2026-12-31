@@ -90,7 +90,7 @@ export function TagEventFeed(props: {
           when={props.events.length > 0 || props.done}
           fallback={
             <p class="mt-2 text-sm text-neutral-400">
-              <Show when={props.offline} fallback="Loading…">
+              <Show when={props.offline} fallback={<span class="orb-wait">Loading…</span>}>
                 <OfflineNote label="The tag's history needs a connection" />
               </Show>
             </p>
@@ -150,7 +150,9 @@ export function TagEventFeed(props: {
             }
           >
             <div ref={props.attachSentinel} class="py-3 text-center text-xs text-neutral-400">
-              {props.busy ? 'Loading…' : ''}
+              <Show when={props.busy}>
+                <span class="orb-wait">Loading…</span>
+              </Show>
               <Show when={props.offline}>
                 <OfflineNote label="More history needs a connection" />
               </Show>

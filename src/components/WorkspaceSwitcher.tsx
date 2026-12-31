@@ -167,6 +167,7 @@ export function WorkspaceSwitcher(props: { me: () => MeProfile | null }) {
                   <button
                     type="submit"
                     disabled={!newName().trim() || busy() !== null || offline()}
+                    aria-busy={busy() === 'create' ? 'true' : undefined}
                     class="rounded-lg bg-orb-accent px-2.5 py-1 text-xs font-semibold text-orb-on-accent hover:bg-orb-accent-hover disabled:opacity-50"
                   >
                     {busy() === 'create' ? 'Creating…' : 'Create'}

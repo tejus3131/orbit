@@ -245,7 +245,7 @@ export function ActivityFeed(props: { workspaceId: string; meId: string }) {
                     Couldn’t load older activity. Try again.
                   </p>
                 </Show>
-                <Button variant="ghost" disabled={loading()} onClick={() => void showOlder()}>
+                <Button variant="ghost" busy={loading()} onClick={() => void showOlder()}>
                   {loading() ? 'Loading…' : 'Show older'}
                 </Button>
               </div>

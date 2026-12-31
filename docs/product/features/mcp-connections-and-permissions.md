@@ -147,7 +147,7 @@ workspace snapshot in `detail`).
   org → entity → action picker (`PermissionPicker.tsx`). A signed-out
   visitor gets a sign-in link that returns with the OAuth request intact
   (`signInHref`, #104 / #111). Pressing **Allow** or **Deny** replaces the form
-  for good (`createConsent.ts`, `ConsentOutcome.tsx`, ADR-0044): a desktop app
+  for good (`createConsent.ts`, `ConsentOutcome.tsx`, ADR-0045): a desktop app
   opens over the browser, so the tab that is left says it can be closed. A
   refresh does not ask again, and the code is never stored.
 - `/home/agents/[tokenId]`: rename, change permissions (same picker),

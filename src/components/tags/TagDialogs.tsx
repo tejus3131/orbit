@@ -54,7 +54,7 @@ export default function TagDialogs(props: {
               </p>
             </Show>
             <div class="flex justify-end">
-              <Button type="submit" disabled={props.offline || props.edit.busy()}>
+              <Button type="submit" busy={props.edit.busy()} disabled={props.offline}>
                 Save
               </Button>
             </div>
@@ -74,7 +74,8 @@ export default function TagDialogs(props: {
               </Button>
               <Button
                 variant="danger"
-                disabled={props.offline || props.edit.busy() || !targetName()}
+                busy={props.edit.busy()}
+                disabled={props.offline || !targetName()}
                 onClick={() =>
                   void props.edit.merge(target(), targetName()!).then((done) => {
                     if (done) props.onClose();

@@ -255,7 +255,7 @@ export function TeamsList(props: {
             </p>
           </Show>
           <div class="flex justify-end">
-            <Button type="submit" disabled={!name().trim() || busy() || offline()}>
+            <Button type="submit" busy={busy()} disabled={!name().trim() || offline()}>
               {busy() ? 'Creating…' : 'Create team'}
             </Button>
           </div>

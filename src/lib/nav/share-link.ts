@@ -16,6 +16,6 @@ export async function copyShareLink(pathname: string, search: string): Promise<v
     showToast({ message: 'Link copied. Whoever opens it signs in first, then lands here.' });
   } catch {
     // Blocked clipboard: show the link so it can still be copied by hand.
-    showToast({ message: link });
+    showToast({ message: link, tone: 'plain' });
   }
 }

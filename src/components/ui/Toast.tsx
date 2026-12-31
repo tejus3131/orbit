@@ -6,7 +6,7 @@ import { Show, createEffect, createSignal } from 'solid-js';
 
 import type { ToastData } from '../../lib/toasts';
 import { Button, IconButton } from './Button';
-import { Icon } from './Icon';
+import { OrbitMark } from './OrbitMark';
 
 export type { ToastData };
 
@@ -43,10 +43,8 @@ export function ToastRegion(props: {
               if (event.key === 'Escape') props.onDismiss();
             }}
           >
-            <Show when={toast.tone === 'danger'}>
-              <span class="text-orb-danger">
-                <Icon name="warning-circle" />
-              </span>
+            <Show when={toast.tone !== 'plain'}>
+              <OrbitMark state={toast.tone === 'danger' ? 'issue' : 'success'} size={28} />
             </Show>
             <span>{toast.message}</span>
             <Show when={toast.action}>

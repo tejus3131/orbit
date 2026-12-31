@@ -120,8 +120,9 @@ turns all animation and transitions off.
 
 ## The mark's states
 
-`OrbitMark` is the logo saying what a whole page is doing (ADR-0044). Only a
-page or a panel that has nothing else to show gets it, one at a time.
+`OrbitMark` is the logo saying what is going on (ADR-0045). Large, it is a page or
+a panel that has nothing else to show, one at a time. Small, it is in a toast and in
+the top bar.
 
 | State     | Looks like                                   | Used for                               |
 | --------- | -------------------------------------------- | -------------------------------------- |
@@ -129,13 +130,31 @@ page or a panel that has nothing else to show gets it, one at a time.
 | `saving`  | dull, filling with gold from the bottom up   | allowing an agent                      |
 | `success` | still, with a green tick (`--orb-mark-done`) | access allowed                         |
 | `issue`   | shakes, comes apart, red "!"                 | the page for a breakdown               |
+| `missing` | half of it drifts off, grey "?"              | 404, 410                               |
+| `locked`  | knocks once, grey lock                       | 401, 403, a closed country             |
+| `waiting` | turns slowly                                 | 429, 503                               |
 | `offline` | dull and still                               | the offline page, and `offline.html`   |
 | `still`   | the logo                                     | an answer that is neither good nor bad |
 
 Waiting and broken pages use it through `PageMark`, which fetches the drawing
 only then, so that no page carries it. Nothing is said by motion alone: words stand beside it, and with reduced motion
-each state is its last frame. A list, a card or a button never gets the mark;
-they keep `Skeleton` and `Spinner`.
+each state is its last frame. A list or a card keeps
+its `Skeleton`.
+
+Beside words the mark is flat, in the text's colour, and only CSS:
+
+| Write                               | Get                                                 |
+| ----------------------------------- | --------------------------------------------------- |
+| `<Button busy>`                     | the mark turns in it, and it takes no press         |
+| a form with a server action         | the same in its submit button, by itself            |
+| `class="orb-wait"`                  | it turns before "Loading…"                          |
+| `class="orb-done"`                  | a tick before "Saved"                               |
+| `role="alert"` on a `p` or a `span` | the broken mark before the error, by itself         |
+| `showToast({ message })`            | a tick; `tone: 'danger'` breaks, `'plain'` has none |
+
+The top bar's mark (`ActivityMark`) covers every server call and page change a
+person starts, without anything to write. Only the button that was pressed is
+`busy`; the others are `disabled`.
 
 ## Components
 

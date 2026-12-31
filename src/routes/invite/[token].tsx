@@ -131,6 +131,7 @@ export default function AcceptInvite(props: RouteProps<'/invite/:token'>) {
             when={!error()}
             fallback={
               <>
+                <OrbitMark state={retryable() ? 'issue' : 'locked'} />
                 <h1 class="text-orb-lg font-semibold">{heading()}</h1>
                 <p role="alert" class="text-orb-md text-orb-danger">
                   {error()}
@@ -181,7 +182,12 @@ export default function AcceptInvite(props: RouteProps<'/invite/:token'>) {
                     leave.
                   </p>
                   <div class="flex w-full flex-col gap-orb-2">
-                    <Button size="lg" disabled={joining() || offline()} onClick={() => void join()}>
+                    <Button
+                      size="lg"
+                      busy={joining()}
+                      disabled={offline()}
+                      onClick={() => void join()}
+                    >
                       {joining() ? 'Joining…' : 'Join workspace'}
                     </Button>
                     <a href="/home" class={buttonClass('ghost', 'lg')}>

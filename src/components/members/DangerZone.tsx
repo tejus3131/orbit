@@ -69,7 +69,12 @@ export function DangerZone(props: { workspaceId: string; workspaceName: string }
               </p>
             </Show>
             <div class="flex justify-end">
-              <Button type="submit" variant="danger" disabled={!confirmed() || busy() || offline()}>
+              <Button
+                type="submit"
+                variant="danger"
+                busy={busy()}
+                disabled={!confirmed() || offline()}
+              >
                 {busy() ? 'Deleting…' : 'Delete workspace'}
               </Button>
             </div>

@@ -144,7 +144,7 @@ export function InviteDialog(props: {
               />
             </Field>
           </div>
-          <Button type="submit" disabled={busy() || offline()}>
+          <Button type="submit" busy={busy()} disabled={offline()}>
             {busy() ? 'Inviting…' : 'Invite'}
           </Button>
         </div>

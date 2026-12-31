@@ -77,6 +77,8 @@ The more often something happens, the less it moves.
 | menus and popovers in, out              | 150, 100 ms     | cubic-bezier(.05,.7,.1,1)                    |
 | cards making room, remote moves         | 200 ms          | cubic-bezier(.2,0,0,1)                       |
 | drop settling                           | 330–550 ms      | by distance                                  |
+| a press that takes time, in the button  | 150 ms          | the mark turns                               |
+| a press that takes time, in the top bar | 400 ms          | turns, then a tick (1.2 s) or broken (2.5 s) |
 | right panel, dialogs and toasts in, out | 300, 200 ms     | cubic-bezier(.05,.7,.1,1), (.3,0,.8,.15)     |
 | finishing a card                        | 420 ms          | cubic-bezier(.45,1.45,.8,1), the only spring |
 | someone else's change                   | one glow, 1.8 s | ease-out                                     |

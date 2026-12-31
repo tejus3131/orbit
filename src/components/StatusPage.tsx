@@ -137,10 +137,15 @@ const PRESETS: Record<
   },
 };
 
-/** Only where Orbit itself stopped: a wrong address or a missing right is not
- *  a breakdown, and must not look like one. */
-const MARKS: Partial<Record<StatusVariant, OrbitMarkState>> = {
+/** Each reason looks different: only a breakdown is broken. */
+const MARKS: Record<StatusVariant, OrbitMarkState> = {
+  '401': 'locked',
+  '403': 'locked',
+  '404': 'missing',
+  '410': 'missing',
+  '429': 'waiting',
   '500': 'issue',
+  '503': 'waiting',
   offline: 'offline',
 };
 
@@ -204,7 +209,8 @@ function RequestAccessAction(props: { onClick: () => void | Promise<void> }) {
   } as const;
   return (
     <Button
-      disabled={state() === 'pending' || state() === 'sent'}
+      busy={state() === 'pending'}
+      disabled={state() === 'sent'}
       onClick={() => {
         if (state() === 'pending' || state() === 'sent') return;
         setState('pending');
@@ -299,7 +305,7 @@ export function StatusPage(props: StatusPageProps) {
       <Title>
         {title()} - {brand.name}
       </Title>
-      <Show when={MARKS[props.variant]}>{(state) => <PageMark state={state()} size={88} />}</Show>
+      <PageMark state={MARKS[props.variant] ?? 'missing'} size={88} />
       <p
         aria-hidden="true"
         class="text-orb-xs font-semibold uppercase tracking-wider text-orb-text-3"

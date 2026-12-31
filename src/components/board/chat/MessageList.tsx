@@ -130,7 +130,7 @@ export function MessageList(props: {
             </button>
           </Show>
           <Show when={props.loadingEarlier}>
-            <span class="text-orb-xs text-orb-text-3">Loading…</span>
+            <span class="orb-wait text-orb-xs text-orb-text-3">Loading…</span>
           </Show>
         </div>
         <ul

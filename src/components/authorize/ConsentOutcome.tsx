@@ -1,7 +1,7 @@
 // What the consent page becomes once the person has chosen (journeys: G2).
 // The form is gone for good, whatever the agent's app does next: a desktop app
 // opens over the browser and leaves this tab standing, and a tab that still
-// shows the question reads as if nothing happened (ADR-0044).
+// shows the question reads as if nothing happened (ADR-0045).
 import { Show, onSettled } from 'solid-js';
 
 import { brand } from '../../lib/brand';

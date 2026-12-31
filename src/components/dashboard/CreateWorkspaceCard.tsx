@@ -57,7 +57,7 @@ export function CreateWorkspaceCard(props: { onCreated?: (workspaceId: string) =
           value={name()}
           onInput={setName}
         />
-        <Button type="submit" disabled={!name().trim() || busy()}>
+        <Button type="submit" busy={busy()} disabled={!name().trim()}>
           {busy() ? 'Creating…' : 'Create workspace'}
         </Button>
       </form>

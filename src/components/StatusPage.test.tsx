@@ -17,24 +17,19 @@ afterEach(() => {
 
 describe('the mark', () => {
   it.each([
+    ['401', 'locked'],
+    ['403', 'locked'],
+    ['404', 'missing'],
+    ['410', 'missing'],
+    ['429', 'waiting'],
     ['500', 'issue'],
+    ['503', 'waiting'],
     ['offline', 'offline'],
-  ] as const)('%s shows it', async (variant, state) => {
+  ] as const)('%s shows its own', async (variant, state) => {
     const { container } = render(() => <StatusPage variant={variant} />);
     await waitFor(() =>
       expect(container.querySelector('.orb-mark')).toHaveAttribute('data-state', state),
     );
-  });
-
-  it('a wrong address or a missing right is not a breakdown, and has none', async () => {
-    const { container } = render(() => (
-      <>
-        <StatusPage variant="404" />
-        <StatusPage variant="403" />
-        <StatusPage variant="500" />
-      </>
-    ));
-    await waitFor(() => expect(container.querySelectorAll('.orb-mark')).toHaveLength(1));
   });
 });
 

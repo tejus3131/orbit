@@ -1,5 +1,5 @@
 // Waiting. A skeleton shows on a cold load that takes over 200ms; a spinner
-// and the page's loader only after a second. The delays are in motion.css.
+// at once, because someone asked for it; the page's loader after a second. The delays are in motion.css.
 import { Errored, Loading, Show, createSignal, lazy, onSettled } from 'solid-js';
 
 import type { OrbitMarkState } from './OrbitMark';
@@ -29,9 +29,11 @@ export function PageMark(props: { state: OrbitMarkState; size: number }) {
 
 export function Spinner(props: { label?: string }) {
   return (
-    <span role="status" aria-label={props.label ?? 'Working'} class="orb-late inline-flex">
-      <span class="inline-block size-4 animate-spin rounded-orb-full border-2 border-orb-line-2 border-t-orb-text-2" />
-    </span>
+    <span
+      role="status"
+      aria-label={props.label ?? 'Working'}
+      class="orb-wait inline-flex text-orb-base"
+    />
   );
 }
 

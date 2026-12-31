@@ -1,4 +1,4 @@
-// The mark's states and the pages they are for (ADR-0044).
+// The mark's states and the pages they are for (ADR-0045).
 import { For, Show, createSignal } from 'solid-js';
 
 import { ConsentOutcome, type ConsentPhase } from '../authorize/ConsentOutcome';
@@ -6,7 +6,17 @@ import { Button } from '../ui/Button';
 import { OrbitMark, type OrbitMarkState } from '../ui/OrbitMark';
 import { Row, ThemePair } from './GalleryParts';
 
-const STATES: OrbitMarkState[] = ['still', 'loading', 'saving', 'success', 'issue', 'offline'];
+const STATES: OrbitMarkState[] = [
+  'still',
+  'loading',
+  'saving',
+  'success',
+  'issue',
+  'offline',
+  'missing',
+  'locked',
+  'waiting',
+];
 const PHASES: ConsentPhase[] = ['saving', 'allowed', 'handed-over', 'answered', 'denied'];
 
 export function OrbitMarkGallery() {
@@ -45,6 +55,22 @@ export function OrbitMarkGallery() {
         <Button variant="secondary" onClick={() => setSaved((was) => !was)}>
           {saved() ? 'Save again' : 'It worked'}
         </Button>
+      </Row>
+      <Row label="Beside words: a pressed button, a small wait, done, and refused">
+        <Button busy>Saving…</Button>
+        <Button variant="secondary" size="lg" busy>
+          Opening Google…
+        </Button>
+        <span class="orb-wait text-orb-md text-orb-text-2">Loading…</span>
+        <span class="orb-done text-orb-md text-orb-success">Saved</span>
+        <p role="alert" class="text-orb-md text-orb-danger">
+          That did not save. Try again.
+        </p>
+      </Row>
+      <Row label="Small, in a toast and in the top bar">
+        <For each={['loading', 'success', 'issue'] as const}>
+          {(state) => <OrbitMark state={state} size={28} />}
+        </For>
       </Row>
       <Row label="After a consent request is answered">
         <div class="grid w-full grid-cols-1 gap-orb-3 md:grid-cols-2">

@@ -28,11 +28,11 @@ export function PendingInvites(props: {
   onRelayInvite: RelayInvite;
 }) {
   const offline = useOffline();
-  const [busy, setBusy] = createSignal(false);
+  const [busy, setBusy] = createSignal<string | null>(null);
   const linkFor = (token: string) => `${location.origin}/invite/${token}`;
 
   const resend = async (invite: Invite) => {
-    setBusy(true);
+    setBusy(invite.id);
     try {
       const result = await inviteMember({
         workspaceId: props.workspaceId,
@@ -45,13 +45,14 @@ export function PendingInvites(props: {
           ? { message: `Invite emailed again to ${invite.email}` }
           : {
               message: "Invite renewed. Email isn't set up.",
+              tone: 'plain',
               action: { label: 'Copy link', run: () => void copyLink(result.acceptUrl) },
             },
       );
     } catch (cause) {
       showToast({ message: errorMessage(cause, 'Could not resend'), tone: 'danger' });
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
@@ -96,7 +97,8 @@ export function PendingInvites(props: {
                 <Button
                   variant="ghost"
                   size="sm"
-                  disabled={offline() || busy()}
+                  busy={busy() === invite.id}
+                  disabled={offline() || busy() !== null}
                   onClick={() => void resend(invite)}
                 >
                   Resend

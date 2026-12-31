@@ -52,7 +52,12 @@ export function WorkspaceName(props: { workspaceId: string; name: string; isOwne
               onInput={setDraft}
             />
           </div>
-          <Button type="submit" variant="secondary" disabled={!changed() || busy() || offline()}>
+          <Button
+            type="submit"
+            variant="secondary"
+            busy={busy()}
+            disabled={!changed() || offline()}
+          >
             Save
           </Button>
         </form>

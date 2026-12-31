@@ -1,8 +1,8 @@
 import { useNavigate, useSearchParams, useSubmissions } from '@solidjs/router';
-import { revalidate } from '@solidjs/router';
 import { Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
 
 import { AuthTabs, ClosedNote, OrLine, ProviderButtons } from '../../components/auth/AuthForms';
+import { createDoors } from '../../components/auth/create-doors';
 import { Alert, InboxPanel } from '../../components/auth/InboxPanel';
 import { OfflineNote } from '../../components/OfflineNote';
 import { Button } from '../../components/ui/Button';
@@ -16,10 +16,6 @@ import { OPEN, PRIVACY, TERMS } from '../../lib/nav/addresses';
 import { safeNext } from '../../lib/next-path';
 import { readSentTo, writeSentTo } from '../../lib/signin-sent';
 import { SeoHead } from '../../lib/seo';
-import { createPasskeyAutofillGate } from '../../lib/passkey-autofill';
-import { passkeysSupported, signInWithPasskey } from '../../lib/passkey';
-import { track } from '../../lib/telemetry';
-import { browserClient } from '../../lib/supabase-client';
 import { useOffline } from '../../lib/use-offline';
 
 /**
@@ -42,13 +38,7 @@ export default function SignIn() {
     form?: string;
   }>();
   const navigate = useNavigate();
-  // Busy tracks only the passkey ceremony — the link request's in-flight
-  // state is the router's own `aria-busy` on the form (a signal written
-  // while the router runs an action settles with it, so it could never
-  // paint in flight).
-  const [busy, setBusy] = createSignal<false | 'passkey'>(false);
   const [notice, setNotice] = createSignal<string | null>(null);
-  const [cancelled, setCancelled] = createSignal(false);
 
   // Already signed in? The sign-in page is for the signed-out — bounce to
   // the dashboard (the query refreshes post-ceremony, so this also covers
@@ -96,50 +86,9 @@ export default function SignIn() {
     if (stored && !input.value) input.value = stored.email;
   };
 
-  const usePasskey = async () => {
-    autofill.stop();
-    setCancelled(false);
-    setNotice(null);
-    if (!passkeysSupported() || !browserClient()) {
-      setNotice('Passkeys are unavailable in this browser — email a link instead.');
-      return;
-    }
-    setBusy('passkey');
-    const result = await signInWithPasskey();
-    setBusy(false);
-    if (!result.ok) {
-      // A dismissal is not an error: say so quietly and leave the form
-      // ready for another try (or the email fallback).
-      setCancelled(result.cancelled === true);
-      setNotice(result.cancelled ? null : (result.error ?? 'Passkey sign-in failed.'));
-      return;
-    }
-    // The ceremony wrote the session cookies; the page's cached queries
-    // still think this visitor is signed out (me/workspaces were read
-    // before the session existed) — refresh them BEFORE navigating, or
-    // the landing renders one more time and the dashboard needs a manual
-    // reload.
-    revalidate('me');
-    revalidate('workspaces');
-    // Land where the flow asked (invite acceptance) or home.
-    track('signed_in_with_passkey', { how: 'button' });
-    navigate(nextPath());
-  };
-
-  // Passkey autofill (#110): the gate owns the conditional request —
-  // start once the screen is up, abort on any explicit take-over, and
-  // only act on a resolution the person actually caused. The rules and
-  // their reasons live with the gate (src/lib/passkey-autofill.ts).
-  const autofill = createPasskeyAutofillGate({
-    onSignedIn: () => {
-      // Same landing as the button: refresh the cached signed-out
-      // queries before navigating, or the dashboard needs a reload.
-      revalidate('me');
-      revalidate('workspaces');
-      track('signed_in_with_passkey', { how: 'autofill' });
-      navigate(nextPath());
-    },
-    onFailed: (message) => setNotice(message),
+  const { busy, going, nowBusy, cancelled, autofill, usePasskey } = createDoors({
+    next: nextPath,
+    onNotice: setNotice,
   });
 
   onSettled(() => {
@@ -254,10 +203,18 @@ export default function SignIn() {
                   <Button
                     variant="secondary"
                     size="lg"
+                    busy={busy() === 'passkey' || busy() === 'signed-in'}
                     disabled={busy() !== false || offline()}
                     onClick={() => void usePasskey()}
                   >
-                    <Show when={busy() !== 'passkey'} fallback="Waiting for your passkey…">
+                    <Show
+                      when={busy() !== 'passkey' && busy() !== 'signed-in'}
+                      fallback={
+                        busy() === 'passkey'
+                          ? 'Waiting for your passkey…'
+                          : `Opening ${brand.name}…`
+                      }
+                    >
                       <Icon name="lock" />
                       Sign in with a passkey
                     </Show>
@@ -274,7 +231,11 @@ export default function SignIn() {
                   creating={creating()}
                   next={nextPath()}
                   disabled={busy() !== false || offline()}
-                  onSubmit={autofill.stop}
+                  going={going()}
+                  onSubmit={(provider) => {
+                    autofill.stop();
+                    nowBusy(provider);
+                  }}
                 />
               </div>
             </Show>

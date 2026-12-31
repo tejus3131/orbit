@@ -7,3 +7,8 @@ it('says to reload when the function is gone from the new version', () => {
   expect(errorMessage(gone)).toBe(UPDATED_MESSAGE);
   expect(errorMessage(new Error('Name is taken'))).toBe('Name is taken');
 });
+
+it('a bare status number is not a reason', () => {
+  const bare = new Error('Server function call failed with status 500');
+  expect(errorMessage(bare, 'Could not rename')).toBe('Could not rename');
+});

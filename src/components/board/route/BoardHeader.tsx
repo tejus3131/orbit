@@ -133,8 +133,7 @@ export function BoardHeader(props: {
           </span>
         </Show>
         <Show when={props.engine.status() === 'reconnecting'}>
-          <span class="flex items-center gap-1.5 rounded-full bg-amber-50 px-2 py-0.5 text-amber-600 dark:bg-amber-950 dark:text-amber-400">
-            <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-500" />
+          <span class="orb-wait flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-amber-600 dark:bg-amber-950 dark:text-amber-400">
             Reconnecting…
           </span>
         </Show>

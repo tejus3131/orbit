@@ -87,7 +87,8 @@ export function DangerZone() {
                 <Button
                   type="submit"
                   variant="danger"
-                  disabled={deleting() || deleteWord() !== 'delete' || offline()}
+                  busy={deleting()}
+                  disabled={deleteWord() !== 'delete' || offline()}
                 >
                   {deleting() ? 'Scheduling…' : 'Schedule deletion'}
                 </Button>
