@@ -195,14 +195,25 @@ test.describe('in a country Orbit is not open in', () => {
     });
   });
 
-  test('signed out there is only a way to write to us, and nobody signs in', async ({ page }) => {
+  test('a visitor sees what Orbit is and can say they want it, and nobody signs in', async ({
+    page,
+  }) => {
     for (const path of ['/w/anything', '/auth', '/auth?form=create']) {
-      await page.goto(path);
+      expect((await page.goto(path))?.status()).toBe(403);
       await expect(page).toHaveURL(path);
       await expect(closed(page)).toBeVisible();
       await expect(page.getByRole('textbox')).toHaveCount(0);
-      await expect(page.getByRole('link')).toHaveText('Send an email');
+      // Nothing of Orbit is linked: it would not open.
+      const links = await page
+        .getByRole('link')
+        .evaluateAll((all) => all.map((link) => link.getAttribute('href') ?? ''));
+      expect(links.length).toBeGreaterThan(0);
+      for (const href of links) expect(href).toMatch(/^(mailto:|https:\/\/github\.com\/)/);
     }
+    await page.getByRole('button', { name: 'I’d like Orbit in Germany' }).first().click();
+    await expect(page).toHaveURL('/?wish=counted');
+    await expect(page.getByText('Thank you, you are counted.').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'I’d like Orbit in Germany' })).toHaveCount(0);
     await page.goto('/auth/confirm?code=anything');
     await expect(page).toHaveURL('/');
     await expect(closed(page)).toBeVisible();

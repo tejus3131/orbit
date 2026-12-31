@@ -10,10 +10,3 @@ export function closedCountry(): string | null {
   if (isServer) return (getRequestEvent()?.locals.closedCountry as string | undefined) ?? null;
   return document.documentElement.dataset.closed ?? null;
 }
-
-/** "Germany" for DE; null for a code that names no country. */
-export function countryName(code: string | null | undefined): string | null {
-  if (!code || !/^[A-Z]{2}$/.test(code) || code === 'XX') return null;
-  const name = new Intl.DisplayNames(['en'], { type: 'region' }).of(code);
-  return name && name !== code ? name : null;
-}

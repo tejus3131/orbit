@@ -79,7 +79,7 @@ export function BoardPreview() {
         </div>
       </div>
       <figcaption class="mt-orb-2 text-center text-orb-sm text-orb-text-3">
-        An example board with sample data.
+        An example board
       </figcaption>
     </figure>
   );

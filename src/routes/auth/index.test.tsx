@@ -188,9 +188,7 @@ describe('the sign-in screen', () => {
     stubs.passkey.mockResolvedValueOnce({ ok: false, cancelled: true });
     const screen = renderSignIn();
     fireEvent.click(screen.getByRole('button', { name: /Sign in with a passkey/ }));
-    await waitFor(() =>
-      expect(screen.getByText(/Cancelled — nothing was signed in/)).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByText(/Sign-in was cancelled/)).toBeInTheDocument());
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByRole('button', { name: 'Email me a sign-in link' })).toBeEnabled();
   });
