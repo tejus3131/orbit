@@ -456,7 +456,7 @@ select ok(not has_table_privilege('authenticated', 'public.notifications', 'inse
 select ok(not has_table_privilege('anon', 'public.notifications', 'insert'),
            'anon holds no INSERT on notifications');
 select ok(not has_function_privilege('authenticated',
-           'public.notify_chat_mentions(uuid, uuid, uuid, text, uuid[])', 'execute'),
+           'public.notify_chat_mentions(uuid, uuid, uuid, text, uuid[], uuid, text)', 'execute'),
            'the resolver is not callable outside the definer writers');
 select ok(not has_function_privilege('anon', 'public.notify_comment_mentions(uuid)', 'execute'),
            'anon cannot execute the comment writer');
