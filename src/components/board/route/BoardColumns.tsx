@@ -11,6 +11,7 @@ import { BoardColumn } from '../BoardColumn';
 import { PanelBoundary } from '../../PanelBoundary';
 import { Skeleton } from '../../ui/Feedback';
 import { useEntities } from '../../../lib/entity-store';
+import { cardMenu } from './card-menu';
 import { columnCards } from './column-membership';
 import { createListDrag } from './create-list-drag';
 import { listMenu } from './list-menu';
@@ -52,6 +53,7 @@ export function BoardColumns(props: {
   moveList: BoardOps['moveList'];
   finishCardsIn: BoardOps['finishCardsIn'];
   toggleResolve: BoardOps['toggleResolve'];
+  updateCard: BoardOps['updateCard'];
   openCard: BoardUi['openCard'];
   openCardId: BoardUi['openCardId'];
   dragging: BoardUi['dragging'];
@@ -74,6 +76,27 @@ export function BoardColumns(props: {
   // its provisional (temp-id) rows, which the store cannot have yet.
   const entities = useEntities();
   let scroller: HTMLDivElement | undefined;
+  const cardActions = (cardId: string) => {
+    const card = () => props.view().cards.find((entry) => entry.id === cardId);
+    return cardMenu({
+      card,
+      boardId: props.view().board.id,
+      workspaceId: props.view().board.workspace_id,
+      lists: () => props.view().lists,
+      members: () => props.detail().members,
+      canEdit: props.canEdit() && !props.engine.isTemp(cardId),
+      open: () => props.openCard(cardId, card()?.client_op ?? null),
+      // Like from the open card: to the end of the list.
+      move: (listId) =>
+        props.moveCard(
+          cardId,
+          listId,
+          props.view().cards.filter((entry) => entry.list_id === listId).length,
+        ),
+      update: (patch) => props.updateCard(cardId, patch),
+      finish: () => props.toggleResolve(cardId, true),
+    });
+  };
   // The card panel narrows the board, which can hide the very list the card
   // was opened from. Only opening a card may move the board: a card moving
   // list, or the board changing, must not.
@@ -244,6 +267,7 @@ export function BoardColumns(props: {
                           onRename={(name) => props.renameList(listId, name)}
                           onOpenCard={(cardId, clientOp) => props.openCard(cardId, clientOp)}
                           onResolveCard={(cardId) => props.toggleResolve(cardId, true)}
+                          cardMenu={cardActions}
                           collapsed={props.collapsedLists().has(listId)}
                           strip={asStrips()}
                           menu={listMenu({

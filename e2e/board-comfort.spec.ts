@@ -4,6 +4,7 @@ import { expect, test } from './support/test';
 
 import { card, column, openWorkspace } from './support/board';
 import { authFile } from './support/seed';
+import { messageMenu } from './support/message';
 
 test.use({ storageState: authFile('owner'), viewport: { width: 1280, height: 800 } });
 
@@ -142,7 +143,7 @@ test('a name with brackets stays whole: in the menu, sent, and edited again', as
   const row = page.locator('[data-msg-id]').filter({ hasText: 'look at' });
   await expect(row.locator('.orb-board-ref')).toHaveText(name);
 
-  await row.getByTitle('Edit message').click();
+  await messageMenu(row, 'Edit');
   const edit = page.locator('[data-placeholder="Edit message"]');
   await expect(edit.locator('.orb-chip')).toHaveText(name);
   // At the start: a caret beside a chip lands differently per platform.

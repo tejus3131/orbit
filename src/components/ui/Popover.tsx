@@ -78,7 +78,13 @@ export type MenuItem = {
 
 const STEP: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
 
-function moveFocus(menu: HTMLElement, key: string): boolean {
+/** One line of a menu. */
+export const MENU_ROW = [
+  'flex min-h-(--orb-control-md) w-full items-center gap-orb-2 rounded-orb-sm px-orb-2 text-left text-orb-md outline-none',
+  'hover:bg-orb-bg-2 focus-visible:bg-orb-sel disabled:opacity-50 pointer-coarse:min-h-11',
+].join(' ');
+
+export function moveFocus(menu: HTMLElement, key: string): boolean {
   const items = [...menu.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]:not(:disabled)')];
   if (items.length === 0) return false;
   const at = items.indexOf(document.activeElement as HTMLButtonElement);
@@ -149,11 +155,7 @@ export function Menu(
               tabindex={-1}
               disabled={item.disabled}
               onClick={() => choose(item)}
-              class={[
-                'flex min-h-(--orb-control-md) w-full items-center gap-orb-2 rounded-orb-sm px-orb-2 text-left text-orb-md outline-none',
-                'hover:bg-orb-bg-2 focus-visible:bg-orb-sel disabled:opacity-50 pointer-coarse:min-h-11',
-                item.danger ? 'text-orb-danger' : 'text-orb-text',
-              ]}
+              class={[MENU_ROW, item.danger ? 'text-orb-danger' : 'text-orb-text']}
             >
               <Show when={item.icon}>{(name) => <Icon name={name()} />}</Show>
               <span class="flex-1">

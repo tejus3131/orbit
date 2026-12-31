@@ -298,7 +298,6 @@ export function ChatPanel(props: {
                     <Show when={!editing() && !comment.deleted_at}>
                       <MessageActions
                         what="comment"
-                        mine={mine()}
                         onReply={
                           props.canEdit && !offline() && comment.seq != null
                             ? () => props.startReply(comment)

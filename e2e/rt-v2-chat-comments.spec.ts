@@ -17,6 +17,7 @@ import { expect, test, type Browser, type Page } from './support/test';
 import { card, gotoHydrated, liveBoard, scrollToCard } from './support/board';
 import { authFile, BOARDS } from './support/seed';
 import { sayYes } from './support/confirm';
+import { messageMenu } from './support/message';
 
 test.use({ storageState: authFile('member') });
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -109,7 +110,7 @@ test('chat, comments and timeline ride the board topic with zero boardStream rea
     const row = page.locator('[data-msg-id]').filter({ hasText: body });
     await expect(row).toBeVisible({ timeout: 10_000 });
 
-    await rowOf(olivia, body).getByTitle('Edit message').click();
+    await messageMenu(rowOf(olivia, body), 'Edit');
     const editor = olivia.locator('[data-placeholder="Edit message"]');
     await editor.click();
     await editor.press('ControlOrMeta+a');
@@ -132,7 +133,7 @@ test('chat, comments and timeline ride the board topic with zero boardStream rea
       .locator('[data-msg-id]')
       .filter({ hasText: 'deleted this message' })
       .count();
-    await rowOf(olivia, edited).getByTitle('Delete message').click();
+    await messageMenu(rowOf(olivia, edited), 'Delete');
     await sayYes(olivia, 'Delete message');
     await expect(page.locator('[data-msg-id]').filter({ hasText: edited })).toHaveCount(0, {
       timeout: 10_000,
@@ -166,7 +167,7 @@ test('chat, comments and timeline ride the board topic with zero boardStream rea
     const commentRow = miaDrawer.locator('[data-comment-id]').filter({ hasText: body });
     await expect(commentRow).toBeVisible({ timeout: 10_000 });
 
-    await commentRowOf(olivia, body).getByTitle('Edit comment').click();
+    await messageMenu(commentRowOf(olivia, body), 'Edit');
     const commentEditor = olivia.locator('[data-placeholder="Edit comment"]');
     await commentEditor.click();
     await commentEditor.press('ControlOrMeta+a');
@@ -185,7 +186,7 @@ test('chat, comments and timeline ride the board topic with zero boardStream rea
       .locator('[data-comment-id]')
       .filter({ hasText: 'deleted this comment' })
       .count();
-    await commentRowOf(olivia, edited).getByTitle('Delete comment').click();
+    await messageMenu(commentRowOf(olivia, edited), 'Delete');
     await sayYes(olivia, 'Delete comment');
     await expect(miaDrawer.locator('[data-comment-id]').filter({ hasText: edited })).toHaveCount(
       0,

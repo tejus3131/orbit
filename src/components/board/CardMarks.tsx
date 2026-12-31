@@ -69,6 +69,7 @@ export function LinkChip(props: ParentProps & { link: CardLink }) {
         draggable="false"
         title={props.link.url}
         class={`inline-flex min-w-0 items-center gap-orb-1 rounded-orb-xs hover:underline ${FOCUS}`}
+        data-web-link
         onClick={(event) => event.stopPropagation()}
       >
         <Icon name="link" />

@@ -1,17 +1,22 @@
 // Answering a message: the quote above an answer, the quote above the text box
-// while you write one, and the small bar with what you can do to a message.
+// while you write one, and the menu with what you can do to a message.
 // The board chat and a card's comments share all three (ADR-0051).
-import { For, Show, createEffect, createSignal, onSettled } from 'solid-js';
+import { Show, createEffect, onSettled } from 'solid-js';
 
 import { whoDid } from '../../lib/notification-text';
 import { excerptOf } from '../../lib/excerpt';
 import { quoteOf, type Quote } from '../../lib/quote';
 import type { CommentRow } from '../../lib/boards';
 import type { Member, TeamView } from '../../lib/workspaces';
-import { Button, IconButton } from '../ui/Button';
-import type { IconName } from '../ui/icon-paths';
+import { IconButton, buttonClass } from '../ui/Button';
 import { Icon } from '../ui/Icon';
-import { Menu } from '../ui/Popover';
+import {
+  copyText,
+  openBelow,
+  openOnHold,
+  openOnRightClick,
+  type PointerItem,
+} from '../ui/pointer-menu';
 import { FOCUS } from '../ui/styles';
 
 type Reader = { myId: string | null; members: Member[]; teams: TeamView[] };
@@ -65,7 +70,7 @@ export function MessageQuote(
       class={[
         LINE,
         FOCUS,
-        'mt-orb-1 rounded-orb-xs border-l-2 border-orb-line-2 pl-orb-2 pr-orb-1 text-left hover:border-orb-text-3 hover:text-orb-text pointer-coarse:min-h-11',
+        'mt-orb-1 rounded-r-orb-xs border-l-2 border-orb-line-2 pl-orb-2 pr-orb-1 text-left hover:border-orb-text-3 hover:text-orb-text pointer-coarse:min-h-11',
       ]}
       onClick={() => props.onOpen(props.quote.id)}
     >
@@ -125,76 +130,56 @@ export function ReplyTo(
   );
 }
 
-type Action = { label: string; icon: IconName; danger?: boolean; run: () => void };
-
-/** What you can do to a message: on the pointer and on focus, over the empty
- *  end of its first line, so nothing moves. A finger has no hover: there it is
- *  one button that is always there. Put it last in a `group relative` row. */
+/** What you can do to a message, in the menu a right-click or a long press
+ *  opens anywhere on it. Drawn is only the way in for the keyboard: a button
+ *  beside the message, there while it has the focus. Put it last in the row. */
 export function MessageActions(props: {
   what: 'message' | 'comment';
-  /** Your own are on the right, so theirs is the left end. */
-  mine: boolean;
   onReply?: () => void;
   onCopyLink?: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
 }) {
-  const [touch, setTouch] = createSignal(false);
-  onSettled(() => {
-    setTouch(window.matchMedia?.('(pointer: coarse)').matches ?? false);
-  });
-  const actions = (): Action[] => {
-    const all: (Omit<Action, 'run'> & { run?: () => void })[] = [
-      { label: 'Reply', icon: 'arrow-bend-up-left', run: props.onReply },
-      { label: 'Copy link', icon: 'link', run: props.onCopyLink },
-      { label: `Edit ${props.what}`, icon: 'pencil-simple', run: props.onEdit },
-      { label: `Delete ${props.what}`, icon: 'trash', run: props.onDelete, danger: true },
+  let button!: HTMLButtonElement;
+  const items = (): PointerItem[] => {
+    const text = button.parentElement?.querySelector<HTMLElement>('.orb-bubble')?.innerText.trim();
+    const all: PointerItem[] = [
+      { label: 'Reply', onSelect: props.onReply },
+      { label: 'Copy link', onSelect: props.onCopyLink },
+      {
+        label: 'Copy text',
+        onSelect: text ? () => void copyText(text, 'Text copied.') : undefined,
+      },
+      { label: 'Edit', onSelect: props.onEdit },
+      { label: 'Delete', onSelect: props.onDelete, danger: true },
     ];
-    return all.filter((action): action is Action => action.run !== undefined);
+    return all.filter((item) => item.onSelect !== undefined);
   };
-  const side = () => (props.mine ? 'left-0' : 'right-0');
+  const menu = () => ({ label: `This ${props.what}`, items, about: button.parentElement });
+  onSettled(() => {
+    const row = button.parentElement;
+    if (!row) return;
+    const onMenu = (event: MouseEvent) => openOnRightClick(event, menu());
+    row.addEventListener('contextmenu', onMenu);
+    const letGo = openOnHold(row, menu);
+    return () => {
+      row.removeEventListener('contextmenu', onMenu);
+      letGo();
+    };
+  });
   return (
-    <Show when={actions().length > 0}>
-      <Show
-        when={!touch()}
-        fallback={
-          <div class={`absolute -top-orb-3 ${side()}`}>
-            <Menu
-              button={<Icon name="dots-three" />}
-              label={`More for this ${props.what}`}
-              variant="ghost"
-              size="sm"
-              items={actions().map((action) => ({
-                label: action.label,
-                icon: action.icon,
-                danger: action.danger,
-                onSelect: action.run,
-              }))}
-            />
-          </div>
-        }
-      >
-        <div
-          class={[
-            `absolute -top-orb-3 z-10 flex rounded-orb-sm border border-orb-line bg-orb-surface ${side()}`,
-            'opacity-0 transition-opacity duration-orb-1 group-focus-within:opacity-100 group-hover:opacity-100',
-          ]}
-        >
-          <For each={actions()}>
-            {(action) => (
-              <Button
-                variant="ghost"
-                size="sm"
-                title={action.label}
-                aria-label={action.label}
-                onClick={() => action.run()}
-              >
-                <Icon name={action.icon} />
-              </Button>
-            )}
-          </For>
-        </div>
-      </Show>
-    </Show>
+    <button
+      ref={button}
+      type="button"
+      aria-haspopup="menu"
+      aria-label={`Actions for this ${props.what}`}
+      class={[
+        buttonClass('ghost', 'sm'),
+        'sr-only focus-visible:not-sr-only focus-visible:self-center',
+      ]}
+      onClick={() => openBelow(button, menu())}
+    >
+      <Icon name="dots-three" />
+    </button>
   );
 }

@@ -4,6 +4,7 @@ import { gotoHydrated } from './support/board';
 import { BOARDS, authFile } from './support/seed';
 import { stackQuery } from './support/stack';
 import { expect, test } from './support/test';
+import { messageMenu } from './support/message';
 
 test.use({ storageState: authFile('owner'), viewport: { width: 1280, height: 860 } });
 
@@ -25,7 +26,7 @@ test('an answer quotes, tells the writer and can be linked', async ({ page, brow
     await box.press('Enter');
     await expect(row(page, run)).toBeVisible();
     await row(page, run).hover();
-    await row(page, run).getByRole('button', { name: 'Reply' }).click();
+    await messageMenu(row(page, run), 'Reply');
     await expect(page.locator('[data-reply-to]')).toContainText('shall we ship?');
     await expect(page.locator('[data-placeholder^="Message "]')).toBeFocused();
     await page.keyboard.type(`yes ${run}`);
@@ -47,7 +48,7 @@ test('an answer quotes, tells the writer and can be linked', async ({ page, brow
 
   await test.step('a copied link names the message and leads to it', async () => {
     await row(page, `yes ${run}`).hover();
-    await row(page, `yes ${run}`).getByRole('button', { name: 'Copy link' }).click();
+    await messageMenu(row(page, `yes ${run}`), 'Copy link');
     const link = await page.evaluate(() => navigator.clipboard.readText());
     expect(link).toContain(new URL(page.url()).origin);
     await mia.goto(link);
@@ -68,7 +69,7 @@ test('an answer quotes, tells the writer and can be linked', async ({ page, brow
       .filter({ hasText: `${run} shall` })
       .first();
     await original.hover();
-    await original.getByRole('button', { name: 'Delete message' }).click();
+    await messageMenu(original, 'Delete');
     await mia
       .getByRole('dialog')
       .getByRole('button', { name: /Delete/ })

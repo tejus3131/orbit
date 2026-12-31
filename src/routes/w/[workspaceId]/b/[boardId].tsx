@@ -183,6 +183,7 @@ function BoardPage(props: RouteProps<'/w/:workspaceId/b/:boardId'> & { onSeeded:
             moveList={ops.moveList}
             finishCardsIn={ops.finishCardsIn}
             toggleResolve={ops.toggleResolve}
+            updateCard={ops.updateCard}
             openCard={ui.openCard}
             openCardId={ui.openCardId}
             dragging={ui.dragging}
