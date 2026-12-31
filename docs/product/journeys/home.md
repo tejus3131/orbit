@@ -85,7 +85,8 @@ the thing, and one action.
 
 **Today** (#165): "Around you" groups by thing and two hours, with day
 dividers, the "You were last here" line (kept on the device), an
-Everything · People · Agents filter and "Show older". Not yet: previews,
+Everything · People · Agents filter that stays on top, and older pages that
+come by themselves as you scroll. Not yet: previews,
 inline actions, "My boards", and live arrival of new items. On `/home`:
 Continue, Needs you (as links, not yet expanding), Your cards, Recent
 boards with the count of changes since your last visit, and Workspaces.

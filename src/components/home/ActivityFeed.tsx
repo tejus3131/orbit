@@ -1,30 +1,24 @@
 // "Around you" on a workspace's home (journeys: Home): what happened on the
-// things you can see, as cards rather than log lines.
-import { For, Show, createMemo, createSignal } from 'solid-js';
+// things you can see, as cards rather than log lines. Older pages come by
+// themselves as the end of the list comes near.
+import { For, Show, createEffect, createSignal, flush } from 'solid-js';
 
-import {
-  ACTIVITY_PAGE,
-  olderActivity,
-  workspaceActivity,
-  type ActivityLine,
-} from '../../lib/activity';
 import { whoDid } from '../../lib/notification-text';
-import { cacheGet, cachePut } from '../../lib/cache';
 import { useEntities } from '../../lib/entity-store';
 import { boardPath } from '../../lib/nav/addresses';
-import { refusedOffline } from '../OfflineToast';
+import { useOffline } from '../../lib/use-offline';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { FOCUS } from '../ui/styles';
-import { Block, BlockFailure, LIST, createBlockRead } from './Block';
-import { clock, dayLabel, dayOf, feedSentence, groupCards, groupFeed, type FeedItem } from './feed';
+import { BlockFailure, LIST } from './Block';
+import { createActivity, type Filter } from './create-activity';
+import { clock, dayLabel, dayOf, feedSentence, groupCards, type FeedItem } from './feed';
 
-const FILTERS = [
+const FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: 'Everything' },
   { id: 'people', label: 'People' },
   { id: 'agents', label: 'Agents' },
-] as const;
-type Filter = (typeof FILTERS)[number]['id'];
+];
 
 function Item(props: { item: FeedItem; workspaceId: string }) {
   const entities = useEntities();
@@ -69,11 +63,12 @@ function Item(props: { item: FeedItem; workspaceId: string }) {
       </span>
     </>
   );
-  const row = 'flex items-start gap-orb-3 px-orb-3 py-orb-3 text-orb-base text-orb-text';
+  const row =
+    'flex items-start gap-orb-3 rounded-[inherit] px-orb-4 py-orb-3 text-orb-base text-orb-text';
   return (
     <li data-scroll-item={String(head().id)}>
       <Show when={href()} fallback={<div class={row}>{body()}</div>}>
-        <a class={[row, 'hover:bg-orb-bg-2', FOCUS]} href={href()!}>
+        <a class={[row, 'scroll-mt-24 hover:bg-orb-bg-2', FOCUS]} href={href()!}>
           {body()}
         </a>
       </Show>
@@ -81,144 +76,125 @@ function Item(props: { item: FeedItem; workspaceId: string }) {
   );
 }
 
-/** The older pages, and the id they were asked before. Kept here so Back
- *  finds them again. */
-type Older = { anchor: number; rows: ActivityLine[]; ended: boolean };
-const olderPages = new Map<string, Older>();
-const filters = new Map<string, Filter>();
+/** Pages asked for in a row while nothing pushes the end of the list away: a
+ *  filter can hide nearly all of them. After that the person decides. */
+const RUN = 5;
 
 export function ActivityFeed(props: { workspaceId: string; meId: string }) {
-  // Where you were: read once per visit, moved on to now only once the
-  // server has answered. Kept on the device, so a second device starts its
-  // own line.
-  const [since, setSince] = createSignal<number | null>(null);
-  let visit: { id: string; previous: Promise<number | null> } | null = null;
-  const first = createBlockRead(
-    () => props.workspaceId,
-    (id) => {
-      const key = `seen:ws:${id}`;
-      if (visit?.id !== id) {
-        setSince(null);
-        const previous = cacheGet<number>(key);
-        visit = { id, previous };
-        void previous.then((at) => {
-          if (visit?.id === id) setSince(at);
-        });
-      }
-      const { previous } = visit;
-      // Move on only when what is painted came from the server: not the saved
-      // copy, even if the server answers after it was shown.
-      let live: ActivityLine[] | undefined;
-      return workspaceActivity(id, (lines) => (live = lines)).then((shown) => {
-        if (shown === live) void previous.then(() => cachePut(key, Date.now()));
-        return shown;
-      });
+  const offline = useOffline();
+  const feed = createActivity(props);
+  const { first, filter, items, lines } = feed;
+  let section: HTMLElement | undefined;
+  /** Stands under the last row. */
+  const [end, setEnd] = createSignal<HTMLDivElement | null>(null, { ownedWrite: true });
+  let watcher: IntersectionObserver | undefined;
+
+  const [near, setNear] = createSignal(false);
+  const [run, setRun] = createSignal(0);
+  const loadMore = async () => {
+    // Asked anew once the rows are in: where the end is now decides.
+    setNear(false);
+    setRun((count) => count + 1);
+    await feed.showOlder();
+    const el = end();
+    if (!el || !watcher) return;
+    watcher.unobserve(el);
+    watcher.observe(el);
+  };
+  const stopped = () => run() >= RUN;
+  createEffect(
+    () => near() && feed.more() && !feed.loading() && !feed.failed() && !stopped() && !offline(),
+    (wanted) => {
+      if (wanted) void loadMore();
     },
   );
-  const [loading, setLoading] = createSignal(false);
-  const [failed, setFailed] = createSignal(false);
-  const [stored, setStored] = createSignal<{ key: string; pages: Older } | null>(null);
-  const key = () => `${props.meId}:${props.workspaceId}`;
-  // Kept outside the component, so Back finds the same filter.
-  const [picked, setPicked] = createSignal<{ key: string; filter: Filter } | null>(null);
-  const filter = (): Filter => {
-    const state = picked();
-    return state?.key === key() ? state.filter : (filters.get(key()) ?? 'all');
-  };
-  const setFilter = (next: Filter) => {
-    filters.set(key(), next);
-    setPicked({ key: key(), filter: next });
-  };
-  /** The older pages that still join the newest one: after enough news they
-   *  would leave a gap, so they are asked for again. */
-  const older = (): Older | null => {
-    const state = stored();
-    const pages = state?.key === key() ? state.pages : olderPages.get(key());
-    const oldest = first.data()?.at(-1);
-    return pages && oldest && oldest.id <= pages.anchor ? pages : null;
-  };
-
-  const lines = createMemo(() => {
-    const newest = first.data() ?? [];
-    const floor = newest.at(-1)?.id ?? 0;
-    return [...newest, ...(older()?.rows.filter((line) => line.id < floor) ?? [])];
-  });
-  const items = createMemo(() =>
-    groupFeed(lines()).filter(
-      (item) => filter() === 'all' || item.head.agent === (filter() === 'agents'),
-    ),
+  // The connection is back: what it stopped goes on by itself.
+  createEffect(
+    () => offline(),
+    (is) => {
+      if (!is) feed.forgive();
+    },
   );
-  /** The first item you had already seen: the line goes above it. */
-  const seenFrom = createMemo(() => {
-    const at = since();
-    if (at === null) return -1;
-    const index = items().findIndex((item) => Date.parse(item.head.at) <= at);
-    return index > 0 ? index : -1;
-  });
-  const more = () => !older()?.ended && (first.data()?.length ?? 0) === ACTIVITY_PAGE;
+  createEffect(
+    () => end(),
+    (el) => {
+      if (!el) return;
+      const mine = new IntersectionObserver(
+        (entries) => {
+          const inReach = entries.at(-1)!.isIntersecting;
+          setNear(inReach);
+          if (!inReach) setRun(0);
+        },
+        // Most of a screen ahead, so that scrolling rarely meets the end.
+        { root: el.closest('[data-scroll-area]'), rootMargin: '0px 0px 800px' },
+      );
+      watcher = mine;
+      mine.observe(el);
+      return () => mine.disconnect();
+    },
+  );
 
-  const showOlder = async () => {
-    if (loading() || refusedOffline()) return;
-    setLoading(true);
-    setFailed(false);
-    const id = props.workspaceId;
-    const at = key();
-    const held = older();
-    const rows = held?.rows ?? [];
-    const before = lines().at(-1)!.id;
-    try {
-      const page = await olderActivity(id, before);
-      const pages = {
-        anchor: held?.anchor ?? before,
-        rows: [...rows, ...page],
-        ended: page.length < ACTIVITY_PAGE,
-      };
-      olderPages.set(at, pages);
-      setStored({ key: at, pages });
-    } catch {
-      setFailed(true);
-    } finally {
-      setLoading(false);
-    }
+  const pick = (next: Filter) => {
+    setRun(0);
+    feed.setFilter(next);
+    flush();
+    // Deep in the list, another list starts at its start.
+    const area = section?.closest('[data-scroll-area]');
+    if (!section || !area) return;
+    const above = section.getBoundingClientRect().top - area.getBoundingClientRect().top;
+    if (above < 0) area.scrollTop += above;
   };
+
+  /** What stands under the last row when nothing is on its way. */
+  function endNote(): string {
+    if (!feed.more()) {
+      if (items().length === 0) return 'Nothing here for this filter.';
+      return feed.reachedEnd() ? 'That’s everything.' : '';
+    }
+    if (offline()) return 'Older activity needs a connection.';
+    if (feed.failed() || !stopped()) return '';
+    const oldest = dayLabel(lines().at(-1)!.at).replace(/^(Today|Yesterday)$/, (day) =>
+      day.toLowerCase(),
+    );
+    return items().length === 0
+      ? `Nothing here for this filter, back to ${oldest}.`
+      : `Shown back to ${oldest}.`;
+  }
 
   return (
     <>
       <BlockFailure when={first.failed()} what="the activity" onRetry={first.retry} />
       <Show when={first.data()}>
-        <Block title="Around you">
+        <section ref={section} class="mt-orb-5" aria-label="Around you">
+          <div class="sticky top-0 z-20 -mx-4 flex h-14 items-center justify-between gap-orb-3 bg-orb-bg px-4">
+            <h2 class="min-w-0 truncate text-orb-base font-semibold text-orb-text">Around you</h2>
+            <Show when={lines().length > 0}>
+              <div class="flex gap-orb-1" role="group" aria-label="Show">
+                <For each={FILTERS}>
+                  {(option) => (
+                    <Button
+                      variant="ghost"
+                      aria-pressed={filter() === option.id ? 'true' : 'false'}
+                      onClick={() => pick(option.id)}
+                    >
+                      {option.label}
+                    </Button>
+                  )}
+                </For>
+              </div>
+            </Show>
+          </div>
           <Show
             when={lines().length > 0}
             fallback={<p class="text-orb-md text-orb-text-2">Nothing new from others yet.</p>}
           >
-            <div class="mb-orb-3 flex gap-orb-1" role="group" aria-label="Show">
-              <For each={FILTERS}>
-                {(option) => (
-                  <button
-                    type="button"
-                    aria-pressed={filter() === option.id ? 'true' : 'false'}
-                    class={[
-                      'rounded-orb-full px-orb-3 py-orb-1 text-orb-sm text-orb-text-2 hover:bg-orb-bg-2 pointer-coarse:min-h-11',
-                      'aria-pressed:bg-orb-sel aria-pressed:text-orb-text',
-                      FOCUS,
-                    ]}
-                    onClick={() => setFilter(option.id)}
-                  >
-                    {option.label}
-                  </button>
-                )}
-              </For>
-            </div>
-            <Show
-              when={items().length > 0}
-              fallback={<p class="text-orb-md text-orb-text-2">Nothing here for this filter.</p>}
-            >
-              <ol class={LIST}>
+            <Show when={items().length > 0}>
+              <ol class={LIST} aria-busy={feed.loading() ? 'true' : undefined}>
                 <For each={items()} keyed={(item) => item.head.id}>
                   {(item, index) => (
                     <>
-                      <Show when={index() === seenFrom()}>
-                        <li class="px-orb-3 py-orb-1 text-center text-orb-xs font-medium text-orb-text-2">
+                      <Show when={index() === feed.seenFrom()}>
+                        <li class="px-orb-4 py-orb-1 text-center text-orb-xs font-medium text-orb-text-2">
                           You were last here
                         </li>
                       </Show>
@@ -228,7 +204,8 @@ export function ActivityFeed(props: { workspaceId: string; meId: string }) {
                           dayOf(items()[index() - 1]!.head.at) !== dayOf(item().head.at)
                         }
                       >
-                        <li class="bg-orb-bg-1 px-orb-3 py-orb-1 text-orb-xs font-medium text-orb-text-2">
+                        {/* Under the filter while its day is on screen. */}
+                        <li class="sticky top-14 z-10 bg-orb-bg-1 px-orb-4 py-orb-1 text-orb-xs font-medium text-orb-text-2">
                           {dayLabel(item().head.at)}
                         </li>
                       </Show>
@@ -238,20 +215,32 @@ export function ActivityFeed(props: { workspaceId: string; meId: string }) {
                 </For>
               </ol>
             </Show>
-            <Show when={more()}>
-              <div class="mt-orb-3 flex flex-col items-center gap-orb-1">
-                <Show when={failed()}>
-                  <p class="text-orb-sm text-orb-danger" role="alert">
-                    Couldn’t load older activity. Try again.
-                  </p>
+            <div ref={setEnd} />
+            <div class="flex min-h-14 flex-col items-center justify-center gap-orb-2 py-orb-3 text-orb-sm text-orb-text-2">
+              <p role="status" class={{ 'orb-wait': feed.loading() }}>
+                {feed.loading() ? 'Loading…' : endNote()}
+              </p>
+              <Show when={feed.failed() && !offline()}>
+                <p role="alert" class="text-orb-danger">
+                  Couldn’t load older activity.
+                </p>
+              </Show>
+              <Show when={feed.more() && !feed.loading() && !offline()}>
+                <Show when={feed.failed() || stopped()}>
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setRun(0);
+                      void loadMore();
+                    }}
+                  >
+                    {feed.failed() ? 'Try again' : 'Look further back'}
+                  </Button>
                 </Show>
-                <Button variant="ghost" busy={loading()} onClick={() => void showOlder()}>
-                  {loading() ? 'Loading…' : 'Show older'}
-                </Button>
-              </div>
-            </Show>
+              </Show>
+            </div>
           </Show>
-        </Block>
+        </section>
       </Show>
     </>
   );
