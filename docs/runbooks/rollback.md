@@ -8,17 +8,18 @@
 **Describes:** current
 **Purpose:** How to undo a bad release of the Worker, the MCP edge function, or the database, and the migration policy that keeps a code revert safe.
 
-A release has three legs, deployed in this order by
+A release has four legs, deployed in this order by
 `.github/workflows/deploy-preview.yml` (push to `preview`) and
-`.github/workflows/deploy-prod.yml` (push to `main`): **migrations →
-MCP edge function → Worker** ([ci-cd.md](ci-cd.md) W2/W3, ADR-14).
+`.github/workflows/deploy-prod.yml` (push to `main`): **links Worker →
+migrations → MCP edge function → Worker** ([ci-cd.md](ci-cd.md) W2/W3, ADR-14).
 They roll back differently:
 
-| Leg                   | What ships                                            | How it rolls back                                                   |
-| --------------------- | ----------------------------------------------------- | ------------------------------------------------------------------- |
-| Worker                | `pnpm build` + `pnpm exec wrangler deploy`            | Revert PR (normal), or a Cloudflare version rollback (emergency)    |
-| MCP edge function     | `supabase functions deploy mcp --no-verify-jwt --yes` | Revert PR (normal), or redeploy an older commit by hand (emergency) |
-| Database (migrations) | `supabase db push --remote=<pooler url> --yes`        | **Never backwards.** Write a new forward migration.                 |
+| Leg                   | What ships                                              | How it rolls back                                                                       |
+| --------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Worker                | `pnpm build` + `pnpm exec wrangler deploy`              | Revert PR (normal), or a Cloudflare version rollback (emergency)                        |
+| Links Worker          | `wrangler deploy --config workers/links/wrangler.jsonc` | Like the Worker. When it is down, links show without a preview and nothing else changes |
+| MCP edge function     | `supabase functions deploy mcp --no-verify-jwt --yes`   | Revert PR (normal), or redeploy an older commit by hand (emergency)                     |
+| Database (migrations) | `supabase db push --remote=<pooler url> --yes`          | **Never backwards.** Write a new forward migration.                                     |
 
 Rule of thumb: **code rolls back, schema rolls forward.**
 

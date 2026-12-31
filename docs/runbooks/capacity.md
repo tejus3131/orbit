@@ -56,7 +56,10 @@ all API requests) apply to **every project in the org**
 ## Cloudflare Workers
 
 One Worker is the whole site: `orbit` (production) and `orbit-preview`
-([`wrangler.jsonc`](../../wrangler.jsonc)), both on the Workers **Free**
+([`wrangler.jsonc`](../../wrangler.jsonc)). A second, small one reads pages for
+link previews: `orbit-links` and `orbit-links-preview`
+([ADR-0052](../decisions/0052-links-show-where-they-lead.md)); the limits below
+are shared by all four. All are on the Workers **Free**
 plan. Static-asset requests are free and unlimited; only requests that
 run Worker code count.
 
