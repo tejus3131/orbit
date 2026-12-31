@@ -280,6 +280,7 @@ export function BoardSettings(props: {
                     name={member.display_name}
                     email={member.email}
                     size="sm"
+                    userId={member.user_id}
                   />
                   <span class="min-w-0 flex-1">
                     <span class="block truncate text-sm font-medium">

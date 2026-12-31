@@ -71,7 +71,6 @@ export function ChatPanel(props: {
   isWsAdmin: boolean;
   markdownContext: () => MarkdownContext;
   onBodyClick: (event: MouseEvent) => void;
-  onBodyHover: (event: MouseEvent) => void;
 }) {
   // #260 — the offline honesty gate: an empty list is only "no comments
   // yet" when the engine ever saw an answer (live or saved). Offline
@@ -139,12 +138,20 @@ export function ChatPanel(props: {
                     data-comment-id={comment.id}
                     class={`group flex items-start gap-2 ${mine() ? 'flex-row-reverse' : ''}`}
                   >
-                    <Avatar src={comment.avatar_url} name={comment.author} size="sm" />
+                    <Avatar
+                      src={comment.avatar_url}
+                      name={comment.author}
+                      size="sm"
+                      userId={comment.author_id}
+                    />
                     <div class={messageColumnClass(mine(), editing())}>
                       <p
                         class={`flex items-center gap-2 text-orb-xs text-orb-text-3 ${mine() ? 'flex-row-reverse' : ''}`}
                       >
-                        <span class="font-semibold text-orb-text-2">
+                        <span
+                          class="font-semibold text-orb-text-2"
+                          data-user-id={comment.author_id ?? undefined}
+                        >
                           {whoDid(comment.author, fromMe(), comment.agent, comment.connection_name)}
                         </span>
                         <Show when={comment.agent}>
@@ -232,7 +239,6 @@ export function ChatPanel(props: {
                               props.markdownContext(),
                             )}
                             onClick={props.onBodyClick}
-                            onMouseOver={props.onBodyHover}
                           />
                         }
                       >
@@ -297,7 +303,6 @@ export function ChatPanel(props: {
                           <div
                             class={bubbleClass(mine())}
                             onClick={props.onBodyClick}
-                            onMouseOver={props.onBodyHover}
                             // oxlint-disable-next-line solid/no-innerhtml -- renderMarkdown() sanitizes (DOMPurify) and re-whitelists iframe hosts
                             innerHTML={renderMarkdown(comment.body, props.markdownContext())}
                           />

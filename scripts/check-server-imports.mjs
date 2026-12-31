@@ -63,7 +63,6 @@ const ALLOW = {
   'src/components/board/BoardSettings.tsx': ['setBoardTeamAccess'],
   'src/components/board/CardDrawer.tsx': ['markCardNotificationsSeen'],
   'src/components/board/ChatPrefMenu.tsx': ['getChatPref', 'setChatPref'],
-  'src/components/board/DetailHoverCard.tsx': ['statusOf'],
   'src/components/board/TagInput.tsx': ['findOrCreateTag'],
   'src/components/board/card-drawer/comments.ts': [
     'deleteComment',

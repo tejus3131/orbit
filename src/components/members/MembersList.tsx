@@ -134,6 +134,7 @@ export function MembersList(props: {
                   <div class="min-w-0 flex-1">
                     <p class="flex items-center gap-orb-2">
                       <a
+                        data-user-id={member.user_id}
                         href={
                           member.person_id
                             ? personPath(member.person_id, props.workspaceId)
@@ -156,7 +157,7 @@ export function MembersList(props: {
                         <For each={teams().slice(0, TEAMS_SHOWN)}>
                           {(team) => (
                             <EntityChip
-                              entity={{ kind: 'team', label: team.name }}
+                              entity={{ kind: 'team', label: team.name, id: team.id }}
                               href={teamPath(team.id, props.workspaceId)}
                             />
                           )}

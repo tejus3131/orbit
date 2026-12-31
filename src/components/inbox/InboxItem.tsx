@@ -31,7 +31,7 @@ export function InboxItem(props: { group: InboxGroup; open: boolean; actions: In
   return (
     <li data-inbox-row class={['px-orb-3 py-orb-2', { 'bg-orb-bg-1': props.open }]}>
       <div class="flex items-start gap-orb-2">
-        <span class="pt-1">
+        <span class="pt-1" data-user-id={latest().actor_id ?? undefined}>
           <Avatar name={latest().actor_name ?? 'Someone'} size={24} />
         </span>
         <button

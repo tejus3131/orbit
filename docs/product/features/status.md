@@ -56,8 +56,8 @@ emoji and text. Empty, it lists recent and saved statuses and a few suggestions;
 picking one fills the field. Filled, it offers a duration (30 minutes to this
 week, never, or a start and an end), do not disturb and Save for later. A waiting
 status shows below, with a way to cancel it. The status shows on
-`/p/[personId]` (`src/lib/profile-view.ts`), hover cards
-(`DetailHoverCard.tsx`), and mention chips. Viewer avatars and drag
+`/p/[personId]` (`src/lib/profile-view.ts`), the hover card
+(`components/hover/HoverCard.tsx`), and mention chips. Viewer avatars and drag
 ghosts on the board.
 
 ## MCP surface

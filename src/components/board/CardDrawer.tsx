@@ -3,7 +3,6 @@
 // slices live in ./card-drawer/ (card #137); this entry keeps every
 // signal/effect/engine so ownership, creation order, and reactivity
 // stay exactly what they were when it was one file.
-import { hoverTarget } from '../../lib/hover-card';
 import { useNavigate, useSearchParams } from '@solidjs/router';
 import { Show, createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js';
 
@@ -204,28 +203,24 @@ export function CardDrawer(props: CardDrawerProps) {
   /** Team chips route to the team page — this drawer knows the workspace. */
   const navigate = useNavigate();
 
-  /** Citations open cards, tag chips jump to search — and any click
-   *  clears the hover card (it must never stick around after acting). */
+  /** Citations open cards, tag chips jump to search. */
   const onBodyClick = (event: MouseEvent) => {
     const target = event.target as HTMLElement | null;
     const user = target?.closest?.('[data-user-id]');
     if (user) {
       event.preventDefault();
-      props.onHover(null);
       navigate(`/u/${user.getAttribute('data-user-id') ?? ''}`);
       return;
     }
     const ref = target?.closest?.('[data-card-ref]');
     if (ref) {
       event.preventDefault();
-      props.onHover(null);
       props.onOpenCardRef(Number(ref.getAttribute('data-card-ref')));
       return;
     }
     const cross = target?.closest?.('[data-card-id]');
     if (cross) {
       event.preventDefault();
-      props.onHover(null);
       // Backlink anchors ride on the chip: open the citing comment /
       // description event, not just the card.
       props.onOpenCrossCard(cross.getAttribute('data-card-id') ?? '', {
@@ -237,14 +232,12 @@ export function CardDrawer(props: CardDrawerProps) {
     const tag = target?.closest?.('[data-tag-id]');
     if (tag) {
       event.preventDefault();
-      props.onHover(null);
       props.onOpenTag(tag.getAttribute('data-tag-id') ?? '');
       return;
     }
     const teamChip = target?.closest?.('[data-team-id]');
     if (teamChip) {
       event.preventDefault();
-      props.onHover(null);
       if (props.workspaceId) {
         navigate(`/t/${teamChip.getAttribute('data-team-id') ?? ''}`);
       }
@@ -253,7 +246,6 @@ export function CardDrawer(props: CardDrawerProps) {
     const boardChip = target?.closest?.('[data-board-id]');
     if (boardChip) {
       event.preventDefault();
-      props.onHover(null);
       // A backlink chip carries the citing message: land ON it, not just
       // on the board.
       const anchor = boardChip.getAttribute('data-message-id');
@@ -265,14 +257,8 @@ export function CardDrawer(props: CardDrawerProps) {
     const prio = target?.closest?.('[data-priority]');
     if (prio) {
       event.preventDefault();
-      props.onHover(null);
       navigate(`/search?priority=${encodeURIComponent(prio.getAttribute('data-priority') ?? '')}`);
     }
-  };
-
-  const onBodyHover = (event: MouseEvent) => {
-    const target = hoverTarget(event);
-    if (target) props.onHover(target);
   };
 
   return (
@@ -347,7 +333,6 @@ export function CardDrawer(props: CardDrawerProps) {
             onMark={(change) => props.onMark(cardIdNow(), change)}
             markdownContext={markdownContext}
             onBodyClick={onBodyClick}
-            onBodyHover={onBodyHover}
           />
         </Show>
 
@@ -361,7 +346,6 @@ export function CardDrawer(props: CardDrawerProps) {
             activityNeedsConnection={activityNeedsConnection()}
             meId={props.myId}
             onBodyClick={onBodyClick}
-            onBodyHover={onBodyHover}
           />
         </Show>
 
@@ -415,7 +399,6 @@ export function CardDrawer(props: CardDrawerProps) {
             isWsAdmin={props.isWsAdmin}
             markdownContext={markdownContext}
             onBodyClick={onBodyClick}
-            onBodyHover={onBodyHover}
           />
         </Show>
       </Tabs>

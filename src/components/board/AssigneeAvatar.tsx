@@ -17,11 +17,17 @@ export function AssigneeAvatar(props: { teamId: string; members: Member[] }) {
   const nameOf = useAssigneeName();
   const member = () => props.members.find((m) => m.person_id === props.teamId);
   return (
-    <Avatar
-      src={member()?.avatar_url}
-      name={member()?.display_name ?? nameOf(props.teamId, props.members)}
-      email={member()?.email}
-      size="sm"
-    />
+    <span
+      class="flex rounded-orb-full"
+      data-user-id={member()?.user_id}
+      data-team-id={member() ? undefined : props.teamId}
+    >
+      <Avatar
+        src={member()?.avatar_url}
+        name={member()?.display_name ?? nameOf(props.teamId, props.members)}
+        email={member()?.email}
+        size="sm"
+      />
+    </span>
   );
 }

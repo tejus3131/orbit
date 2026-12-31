@@ -206,7 +206,6 @@ describe('a member display-name rename (the writeMembers path) reaches every sur
           onCommentFail={() => {}}
           onCommentArrived={() => () => {}}
           onOpenCardRef={() => {}}
-          onHover={() => {}}
           onOpenCrossCard={() => {}}
           lists={[]}
           onMark={() => {}}

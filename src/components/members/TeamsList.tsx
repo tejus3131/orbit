@@ -143,7 +143,14 @@ export function TeamsList(props: {
                     class={['flex min-w-0 flex-1 items-center gap-orb-3 px-orb-4 py-orb-3', FOCUS]}
                   >
                     <span class="min-w-0 flex-1">
-                      <span class="block truncate text-orb-md font-medium">@{team.name}</span>
+                      <span class="block text-orb-md font-medium">
+                        <span
+                          class="inline-block max-w-full truncate align-bottom"
+                          data-team-id={team.id}
+                        >
+                          @{team.name}
+                        </span>
+                      </span>
                       <span class="block truncate text-orb-sm text-orb-text-2">
                         {team.members.length} member{team.members.length === 1 ? '' : 's'}
                         {team.description ? ` · ${team.description}` : ''}
@@ -152,7 +159,10 @@ export function TeamsList(props: {
                     <span class="hidden shrink-0 -space-x-1 sm:flex" aria-hidden="true">
                       <For each={team.members.slice(0, 4)}>
                         {(member) => (
-                          <span class="rounded-orb-full ring-2 ring-orb-surface">
+                          <span
+                            class="rounded-orb-full ring-2 ring-orb-surface"
+                            data-user-id={member.user_id}
+                          >
                             <Avatar
                               src={personOf(member.user_id)?.avatar_url ?? undefined}
                               name={personOf(member.user_id)?.display_name ?? 'Former member'}

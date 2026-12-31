@@ -36,7 +36,6 @@ export function SidePanel(props: {
   myTeamAdmin: BoardActions['myTeamAdminOnBoard'];
   relayMentionGrant: BoardActions['relayMentionGrant'];
   relayTeamMentionGrant: BoardActions['relayTeamMentionGrant'];
-  setHover: BoardUi['setHover'];
   openCard: BoardUi['openCard'];
   navigate: BoardSync['navigate'];
   toggleDelegation: BoardOps['toggleDelegation'];
@@ -148,7 +147,6 @@ export function SidePanel(props: {
               myTeamAdmin={props.myTeamAdmin()}
               onAccessGranted={props.relayMentionGrant}
               onTeamAccessGranted={props.relayTeamMentionGrant}
-              onHover={props.setHover}
               onOpenCardRef={(num) => {
                 const target = props.view().cards.find((c) => c.number === num);
                 if (target) props.openCard(target.id, target.client_op);

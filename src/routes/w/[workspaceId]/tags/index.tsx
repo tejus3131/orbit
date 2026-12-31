@@ -251,8 +251,13 @@ export default function TagsPage(props: RouteProps<'/w/:workspaceId/tags'>) {
                             class={['flex items-center gap-orb-3 px-orb-4 py-orb-3', FOCUS]}
                           >
                             <span class="min-w-0 flex-1">
-                              <span class="block truncate text-orb-md font-medium">
-                                #{tag.name}
+                              <span class="block text-orb-md font-medium">
+                                <span
+                                  class="inline-block max-w-full truncate align-bottom"
+                                  data-tag-id={tag.id}
+                                >
+                                  #{tag.name}
+                                </span>
                               </span>
                               <Show when={tag.description}>
                                 <span class="block truncate text-orb-sm text-orb-text-2">

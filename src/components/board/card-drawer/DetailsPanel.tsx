@@ -44,7 +44,6 @@ export function DetailsPanel(props: {
   onMark: (change: CardMark) => void;
   markdownContext: () => MarkdownContext;
   onBodyClick: (event: MouseEvent) => void;
-  onBodyHover: (event: MouseEvent) => void;
 }) {
   return (
     <div
@@ -277,7 +276,6 @@ export function DetailsPanel(props: {
               // markdown-rendered card body; clicks on #citations open that card
               class="prose-card text-sm leading-relaxed"
               onClick={props.onBodyClick}
-              onMouseOver={props.onBodyHover}
               // oxlint-disable-next-line solid/no-innerhtml -- renderMarkdown() sanitizes (DOMPurify) and re-whitelists iframe hosts
               innerHTML={renderMarkdown(props.card?.description ?? '', props.markdownContext())}
             />

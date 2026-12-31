@@ -29,6 +29,9 @@ fixes bumps the patch.
 
 ### Changed
 
+- Point at a person, team, tag, card or board anywhere in Orbit and one card tells you the
+  essentials: status, email, members, open cards. It waits for you, so you can copy the email
+  or a link, or open the thing. The keyboard opens it too
 - Phones use their whole width: the strip at the side is gone, and a button at the top
   opens the left pane
 - The path at the top names the team, person, tag or connection you are looking at, and so
