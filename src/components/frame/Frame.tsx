@@ -24,6 +24,7 @@ import { installViewMemory } from '../../lib/nav/view-memory';
 import { dismissToast, toast } from '../../lib/toasts';
 import { getMyWorkspaces, switchWorkspaceOrdered, type MyWorkspace } from '../../lib/workspaces';
 import type { DashboardSync } from '../dashboard/dashboard-sync';
+import { ConfirmHost } from '../ConfirmHost';
 import { LazyPanel } from '../LazyPanel';
 import { ToastRegion } from '../ui/Toast';
 import { BoardsContext } from './boards-context';
@@ -240,6 +241,7 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
           <ShortcutsSheet onClose={() => setShortcuts(false)} />
         </LazyPanel>
       </Show>
+      <ConfirmHost ready />
       <ToastRegion toast={toast()} onDismiss={dismissToast} />
     </BoardsContext>
   );

@@ -4,6 +4,7 @@ import { Show, createSignal } from 'solid-js';
 
 import type { MeProfile } from '../../lib/auth';
 import { uploadAvatar } from '../../lib/avatar';
+import { askFirst } from '../../lib/confirm';
 import { errorMessage } from '../../lib/error-message';
 import { setAvatarUrl } from '../../lib/profile';
 import { useOffline } from '../../lib/use-offline';
@@ -37,15 +38,8 @@ export function PictureField(props: { profile: () => MeProfile }) {
   };
 
   const removeAvatar = async () => {
-    setAvatarBusy(true);
     setAvatarError(null);
-    try {
-      await setAvatarUrl(null);
-    } catch (error) {
-      setAvatarError(errorMessage(error, 'Could not remove the picture'));
-    } finally {
-      setAvatarBusy(false);
-    }
+    await setAvatarUrl(null);
   };
 
   return (
@@ -76,9 +70,17 @@ export function PictureField(props: { profile: () => MeProfile }) {
             <Button
               variant="ghost"
               disabled={avatarBusy() || offline()}
-              onClick={() => void removeAvatar()}
+              onClick={() =>
+                askFirst({
+                  title: 'Remove your picture?',
+                  body: 'Everyone sees your initials instead.',
+                  note: 'You can upload one again.',
+                  action: 'Remove picture',
+                  run: removeAvatar,
+                })
+              }
             >
-              Remove
+              Remove…
             </Button>
           </Show>
         </div>

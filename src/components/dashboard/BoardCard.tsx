@@ -1,17 +1,17 @@
 // Extracted from the dashboard route (card #137): one board card in the
 // masonry list — a render-only panel (props in, events out). It resolves
 // the board's people from the workspace roster, shows teams then avatars,
-// and hands retire up through onAskRetire/onRetire (#268: retire
-// replaces delete on the dashboard); the confirm state and the op
-// itself stay in the route.
+// and hands retire up, after asking (#268: retire replaces delete on the
+// dashboard); the op itself stays in the route.
 import { For, Show } from 'solid-js';
 
 import { Avatar } from '../ui/Avatar';
-import { Button } from '../ui/Button';
 import { FOCUS } from '../ui/styles';
 import type { BoardAccessInfo, BoardSummary } from '../../lib/boards';
+import { askFirst } from '../../lib/confirm';
 import { boardPath } from '../../lib/nav/addresses';
 import { warmBoard } from '../../lib/prefetch';
+import { retireQuestion } from '../../lib/questions';
 
 export function BoardCard(props: {
   board: BoardSummary;
@@ -26,8 +26,6 @@ export function BoardCard(props: {
   }[];
   /** The × only exists for the board's owner and workspace admins. */
   canRetire: boolean;
-  confirming: boolean;
-  onAskRetire: () => void;
   onRetire: () => void;
 }) {
   const people = () =>
@@ -94,42 +92,29 @@ export function BoardCard(props: {
           </div>
         </a>
       </Show>
-      <Show
-        when={props.confirming}
-        fallback={
-          <Show when={props.canRetire}>
-            <button
-              type="button"
-              title="Retire board"
-              aria-label={`Retire ${props.board.name}`}
-              class={[
-                'absolute top-orb-2 right-orb-2 rounded-orb-sm px-orb-2 text-orb-text-3 opacity-0 hover:bg-orb-bg-2 hover:text-orb-text group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:opacity-100',
-                FOCUS,
-              ]}
-              onClick={() => props.onAskRetire()}
-            >
-              ×
-            </button>
-          </Show>
-        }
-      >
-        <span class="absolute top-orb-2 right-orb-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            // It replaces the × under the keyboard: focus follows.
-            ref={(el: HTMLButtonElement) => queueMicrotask(() => el.focus())}
-            onClick={(event) => {
-              // The card is about to go: move on to its neighbour.
-              const card = event.currentTarget.closest('li');
-              const next = card?.nextElementSibling ?? card?.previousElementSibling;
-              props.onRetire();
-              queueMicrotask(() => next?.querySelector('a')?.focus());
-            }}
-          >
-            Retire?
-          </Button>
-        </span>
+      <Show when={props.canRetire}>
+        <button
+          type="button"
+          title="Retire board"
+          aria-label={`Retire ${props.board.name}`}
+          class={[
+            'absolute top-orb-2 right-orb-2 rounded-orb-sm px-orb-2 text-orb-text-3 opacity-0 hover:bg-orb-bg-2 hover:text-orb-text group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:opacity-100',
+            FOCUS,
+          ]}
+          onClick={(event) => {
+            const card = event.currentTarget.closest('li');
+            askFirst(
+              retireQuestion(props.board.name, () => {
+                // The card is about to go: move on to its neighbour.
+                const next = card?.nextElementSibling ?? card?.previousElementSibling;
+                props.onRetire();
+                setTimeout(() => next?.querySelector('a')?.focus());
+              }),
+            );
+          }}
+        >
+          ×
+        </button>
       </Show>
     </li>
   );

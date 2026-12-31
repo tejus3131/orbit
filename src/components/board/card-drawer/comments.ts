@@ -7,6 +7,7 @@
 // tab-gated panel, whose disposal would reset it.
 import { createEffect, createSignal, onCleanup } from 'solid-js';
 
+import { askFirst } from '../../../lib/confirm';
 import { createEngine, type OpSpec } from '../../../lib/sync';
 import { loadDraft, saveDraft } from '../../../lib/draft-store';
 import {
@@ -472,11 +473,6 @@ export function createCardComments(
   // stale mid-edit when the swap rewrites it.
   const [commentEditKey, setCommentEditKey] = createSignal<string | null>(null);
   const [commentEditDraft, setCommentEditDraft] = createSignal('');
-  // The armed delete's address: a chatRowKey for the same reason (#230
-  // reopened) — an id-addressed confirm silently disarms at the swap.
-  const [confirmCommentId, setConfirmCommentId] = createSignal<string | null>(null);
-  let confirmCommentTimer: ReturnType<typeof setTimeout> | undefined;
-  onCleanup(() => clearTimeout(confirmCommentTimer));
 
   let commentEditOriginal = '';
   // The row's client_op at editor-open time (#230): the identity that
@@ -492,8 +488,8 @@ export function createCardComments(
   };
   /** #230 reopened — the key of the row a surface is interacting with:
    *  the merge holds it through the identity swap (in place, DOM and
-   *  focus intact) so the editor or armed delete outlives it. */
-  const heldCommentKey = () => commentEditKey() ?? confirmCommentId();
+   *  focus intact) so the editor outlives it. */
+  const heldCommentKey = () => commentEditKey();
   /** Optimistic edit: the bubble swaps instantly, the guard holds until
    *  the live echo carries the new body (or the older-page row shows it).
    *  An unchanged body closes the editor without stamping an edit. A
@@ -618,19 +614,17 @@ export function createCardComments(
           : false),
     });
   };
-  /** Two-step delete: the first click arms ("Delete?"), the second fires.
-   *  The armed state is keyed by chatRowKey (#230 reopened): a confirm
-   *  armed on a provisional row stays armed across the id swap. */
+  /** Found again by its chatRowKey when the answer comes: a row just posted
+   *  may have got its lasting id while the question was open (#230). */
   const askDeleteComment = (comment: CommentRow) => {
-    if (confirmCommentId() === chatRowKey(comment)) {
-      clearTimeout(confirmCommentTimer);
-      setConfirmCommentId(null);
-      removeComment(comment);
-    } else {
-      setConfirmCommentId(chatRowKey(comment));
-      clearTimeout(confirmCommentTimer);
-      confirmCommentTimer = setTimeout(() => setConfirmCommentId(null), 3000);
-    }
+    const key = chatRowKey(comment);
+    askFirst({
+      title: 'Delete this comment?',
+      body: 'A line saying who deleted it takes its place.',
+      note: "This can't be undone.",
+      action: 'Delete comment',
+      run: () => removeComment(comments().find((row) => chatRowKey(row) === key) ?? comment),
+    });
   };
 
   return {
@@ -653,7 +647,6 @@ export function createCardComments(
     startCommentEdit,
     saveCommentEdit,
     askDeleteComment,
-    confirmCommentId,
     commentEditKey,
     setEditingCommentId,
     setCommentEditKey,

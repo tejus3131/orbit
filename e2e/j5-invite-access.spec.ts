@@ -9,6 +9,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from './su
 import { gotoHydrated, liveBoard } from './support/board';
 import { authFile, BOARDS, ROLES, WORKSPACE_ALPHA } from './support/seed';
 import { stackSql } from './support/stack';
+import { takeAccess } from './support/confirm';
 
 async function pageAs(browser: Browser, role: keyof typeof ROLES): Promise<Page> {
   const context = await browser.newContext({
@@ -223,7 +224,7 @@ test('a blocked mention becomes an access request the admin grants from the bell
       // run (a raced panel render must fail the test, not pass it).
       const row = page.locator('li').filter({ hasText: 'Vic Viewer' });
       await expect(row).toBeVisible();
-      await row.getByRole('button', { name: 'None', exact: true }).click();
+      await takeAccess(page, row);
       await expect(row.getByRole('button', { name: 'None', exact: true })).toHaveAttribute(
         'aria-pressed',
         'true',

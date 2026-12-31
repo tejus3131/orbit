@@ -37,7 +37,6 @@ function Boards(props: { sync: DashboardSync; workspaceId: string }) {
   const [newDescription, setNewDescription] = createSignal('');
   /** Team admins create FOR one of their teams (the board gets access). */
   const [teamId, setTeamId] = createSignal('');
-  const [confirmingDelete, setConfirmingDelete] = createSignal<string | null>(null);
 
   const workspace = () => workspaces().find((w) => w.id === props.workspaceId);
   // A new board lands in the current workspace, so the button waits until
@@ -148,12 +147,7 @@ function Boards(props: { sync: DashboardSync; workspaceId: string }) {
             board.created_by ===
               entities.personIdOf(board.workspace_id ?? '', props.sync.me()?.id ?? ''))
         }
-        confirmingId={confirmingDelete}
-        onAskRetire={setConfirmingDelete}
-        onRetire={(boardId) => {
-          setConfirmingDelete(null);
-          props.sync.retireBoard(boardId);
-        }}
+        onRetire={(boardId) => props.sync.retireBoard(boardId)}
       />
     </div>
   );

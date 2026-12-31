@@ -64,6 +64,7 @@ import { card, gotoHydrated, openWorkspace, openFromHome, BOARDS_PATH } from './
 import { signInWithMagicLink } from './support/auth';
 import { holdFor, muteBackgroundPolls, waitForQuiet } from './support/quiet';
 import { BEA, BOARDS, TEAMS, WORKSPACE_ALPHA, WORKSPACE_BETA, authFile } from './support/seed';
+import { sayYes } from './support/confirm';
 
 // Journey 2's viewer rides the default page: Adam, workspace A's admin
 // (admins see every A board — a colleague's fresh board must appear).
@@ -155,7 +156,7 @@ async function createBoard(page: Page, boardName: string): Promise<void> {
   await expect(page.locator('[data-boards]').getByRole('link', { name: boardName })).toBeVisible();
 }
 
-/** Retire a board card from the dashboard (owner × → Retire?). The ×
+/** Retire a board card from the dashboard (owner ×, then the question). The ×
  *  is `hidden` until the card's `group-hover` — and click() waits for
  *  visibility BEFORE moving the mouse, so it can never reveal the
  *  button itself: hover the card first. #268 — retire replaced delete;
@@ -164,7 +165,7 @@ async function retireBoardCard(page: Page, boardName: string): Promise<void> {
   const boardCard = page.locator('[data-boards] li').filter({ hasText: boardName });
   await boardCard.hover();
   await boardCard.getByTitle('Retire board').click();
-  await boardCard.getByRole('button', { name: 'Retire?' }).click();
+  await sayYes(page, 'Retire board');
   await expect(page.locator('[data-boards]').getByRole('link', { name: boardName })).toHaveCount(0);
 }
 
@@ -214,7 +215,7 @@ async function restoreSeed(
         const retireBoard = boardCard.getByTitle('Retire board');
         if (await retireBoard.isVisible()) {
           await retireBoard.click();
-          await boardCard.getByRole('button', { name: 'Retire?' }).click();
+          await sayYes(page, 'Retire board');
         }
       }
       await expect(

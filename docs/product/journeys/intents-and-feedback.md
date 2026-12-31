@@ -26,6 +26,11 @@ Every row that changes data also writes one history event
 Nobody is told about their own action. No toast for other people's board
 edits. An agent's action behaves the same and is marked agent.
 
+**confirm** is one dialog, the same everywhere
+([ADR-0047](../../decisions/0047-one-question-before-something-goes.md)). It
+asks before something is deleted, removed, revoked, retired or discarded, and
+before signing out. What one click puts back does not ask.
+
 In the tables: **screen** means no message at all. **†** differs from
 today.
 
@@ -110,31 +115,31 @@ today.
 
 ## People and workspace
 
-| Action                      | You mean                 | You see                    | Others see           | Bell                 | Undo                   |
-| --------------------------- | ------------------------ | -------------------------- | -------------------- | -------------------- | ---------------------- |
-| Invite                      | join us                  | "Invite sent"              | pending row          | the invitee          | revoke                 |
-| Resend, revoke              | try again, or never mind | row updates                | row updates          | on resend            | invite again           |
-| Join                        | I'm in                   | the workspace              | member appears       | the inviter †        | leave                  |
-| Decline                     | no thanks                | item shows "Declined"      | still pending        | the inviter †        | open the link again    |
-| Change a role               | more or less control     | row updates                | theirs updates       | the person           | change back            |
-| Leave                       | I'm done here            | what stays and goes †      | marked former member | owners †             | invite again           |
-| Remove someone              | their membership ends    | what stays and goes †      | marked former member | the removed person † | invite again           |
-| Transfer ownership          | they run it now          | confirm                    | roles update         | the new owner        | they give it back      |
-| Ask to remove my name       | forget who I was         | "Deleted user"             | the same             | nobody               | none                   |
-| Team add or remove          | group them               | row updates                | row updates          | the person           | reverse                |
-| Rename, rules, colour       | set the workspace        | screen                     | updates              | nobody               | change back            |
-| Delete the workspace        | close it                 | checklist, type the name † | gone                 | nobody               | none                   |
-| Create, rename, merge a tag | shared words             | screen                     | chips update         | nobody               | rename; merge has none |
+| Action                      | You mean                 | You see                        | Others see           | Bell                 | Undo                   |
+| --------------------------- | ------------------------ | ------------------------------ | -------------------- | -------------------- | ---------------------- |
+| Invite                      | join us                  | "Invite sent"                  | pending row          | the invitee          | revoke                 |
+| Resend, revoke              | try again, or never mind | row updates; revoke: confirm   | row updates          | on resend            | invite again           |
+| Join                        | I'm in                   | the workspace                  | member appears       | the inviter †        | leave                  |
+| Decline                     | no thanks                | item shows "Declined"          | still pending        | the inviter †        | open the link again    |
+| Change a role               | more or less control     | row updates                    | theirs updates       | the person           | change back            |
+| Leave                       | I'm done here            | confirm: what stays and goes † | marked former member | owners †             | invite again           |
+| Remove someone              | their membership ends    | confirm: what stays and goes † | marked former member | the removed person † | invite again           |
+| Transfer ownership          | they run it now          | confirm                        | roles update         | the new owner        | they give it back      |
+| Ask to remove my name       | forget who I was         | "Deleted user"                 | the same             | nobody               | none                   |
+| Team add or remove          | group them               | row updates; remove: confirm   | row updates          | the person           | reverse                |
+| Rename, rules, colour       | set the workspace        | screen                         | updates              | nobody               | change back            |
+| Delete the workspace        | close it                 | checklist, type the name †     | gone                 | nobody               | none                   |
+| Create, rename, merge a tag | shared words             | screen; merge: confirm         | chips update         | nobody               | rename; merge has none |
 
 ## You and agents
 
-| Action                       | You mean                   | You see                      | Others see                     | Undo            |
-| ---------------------------- | -------------------------- | ---------------------------- | ------------------------------ | --------------- |
-| Set status or do not disturb | here's my state            | by your face                 | by your name                   | clear           |
-| Theme, colour                | how I like it              | screen                       | nothing                        | change          |
-| Turn push on                 | reach me                   | "On for this device"         | nothing                        | turn off        |
-| Sign out                     | done on this device        | home                         | nothing                        | sign in         |
-| Sign out everywhere          | secure my account          | confirm                      | nothing                        | sign in         |
-| Export, delete account       | take my data, or leave     | file, or confirm and goodbye | boards stay with the workspace | none for delete |
-| Connect an agent             | let it help, within limits | what it may do               | agent-marked actions           | revoke          |
-| Change or revoke an agent    | rein it in                 | list updates                 | nothing                        | connect again   |
+| Action                       | You mean                   | You see                       | Others see                     | Undo            |
+| ---------------------------- | -------------------------- | ----------------------------- | ------------------------------ | --------------- |
+| Set status or do not disturb | here's my state            | by your face                  | by your name                   | clear           |
+| Theme, colour                | how I like it              | screen                        | nothing                        | change          |
+| Turn push on                 | reach me                   | "On for this device"          | nothing                        | turn off        |
+| Sign out                     | done on this device        | confirm, then home            | nothing                        | sign in         |
+| Sign out everywhere          | secure my account          | confirm                       | nothing                        | sign in         |
+| Export, delete account       | take my data, or leave     | file, or confirm and goodbye  | boards stay with the workspace | none for delete |
+| Connect an agent             | let it help, within limits | what it may do                | agent-marked actions           | revoke          |
+| Change or revoke an agent    | rein it in                 | list updates; revoke: confirm | nothing                        | connect again   |
