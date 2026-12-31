@@ -5,6 +5,7 @@ import { useNavigate } from '@solidjs/router';
 import { createMemo, onSettled } from 'solid-js';
 
 import { SignedInOnly } from '../components/home/SignedInOnly';
+import { PageLoading } from '../components/ui/Feedback';
 import { getMe } from '../lib/auth';
 import { openHref } from '../lib/nav/resume';
 
@@ -14,10 +15,8 @@ function Resume() {
     void openHref().then((to) => navigate(to, { replace: true }));
   });
   return (
-    <main class="p-orb-4">
-      <p role="status" class="text-sm text-neutral-500">
-        Opening…
-      </p>
+    <main>
+      <PageLoading label="Opening…" />
     </main>
   );
 }

@@ -70,6 +70,7 @@ decision as ADR-000N below.
 | [0042](./0042-emails-need-an-approval.md)                  | Release and policy emails go out after their own approval                                                    | Accepted                                            | done                                       |
 | [0043](./0043-one-colour-butter.md)                        | Orbit has one colour                                                                                         | Accepted                                            | partial                                    |
 | [0044](./0044-one-question-on-the-account.md)              | One question, saved on the account, in three countries                                                       | Accepted                                            | done (verified 2026-12-31)                 |
+| [0045](./0045-the-mark-shows-state.md)                     | The mark shows what a page is doing, and an answered consent page ends                                       | Accepted                                            | done                                       |
 
 ## Adding a decision
 

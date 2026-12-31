@@ -97,7 +97,8 @@ forms `/b/:id`, `/t/:id`, `/p/:id` and `/u/:id` stay as **entry addresses**: a
 notification, a push, a chip or an old email names the thing without its
 workspace, so the app looks the workspace up and replaces the address with the
 canonical one. `/open` is where the installed app and the landing page's button
-start; `/s/:code` is a shared link.
+start: it opens the last page, or Home if the device doesn't answer in two
+seconds. `/s/:code` is a shared link.
 
 ## The right panel
 

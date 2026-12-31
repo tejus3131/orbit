@@ -61,6 +61,7 @@ import { SwUpdateChip } from './components/SwUpdateChip';
 import { ConnectionBanner } from './components/ConnectionBanner';
 import { QueuePanel } from './components/QueuePanel';
 import { OfflineToast, showOfflineToast } from './components/OfflineToast';
+import { PageLoading } from './components/ui/Feedback';
 import { installOfflineBoardGuard } from './lib/offline-board-guard';
 import { createInstallCardGate } from './components/InstallCard';
 // The perf debug panel (?perf=1) — a devtool, so it ships as its own
@@ -131,14 +132,6 @@ function AppBoundaryError(props: {
         copyErrorId
       />
     </Show>
-  );
-}
-
-function RouteLoading() {
-  return (
-    <div role="status" class="p-6 text-sm text-neutral-500 dark:text-neutral-400">
-      Loading…
-    </div>
   );
 }
 
@@ -334,8 +327,8 @@ export default function App() {
           },
         );
         const page = () => (
-          <Loading fallback={<RouteLoading />}>
-            <Show when={routeReady() && !moved()} fallback={<RouteLoading />}>
+          <Loading fallback={<PageLoading />}>
+            <Show when={routeReady() && !moved()} fallback={<PageLoading />}>
               {/* The route boundary (card #118's tier 2): a route error
                 renders the branded page with Retry / Go back / Copy error
                 ID, the frame around it stays interactive. */}
@@ -390,7 +383,7 @@ export default function App() {
                     </div>
                   }
                 >
-                  <Loading fallback={<RouteLoading />}>
+                  <Loading fallback={<PageLoading />}>
                     <Frame me={me}>{page()}</Frame>
                   </Loading>
                 </Show>

@@ -10,6 +10,7 @@ import { Show, createSignal, onSettled } from 'solid-js';
 
 import { OfflineNote } from '../../components/OfflineNote';
 import { Button, buttonClass } from '../../components/ui/Button';
+import { OrbitMark } from '../../components/ui/OrbitMark';
 import { Surface } from '../../components/ui/Surface';
 import {
   acceptInvite,
@@ -156,9 +157,13 @@ export default function AcceptInvite(props: RouteProps<'/invite/:token'>) {
             <Show
               when={invite()}
               fallback={
-                <p role="status" class="text-orb-md text-orb-text-2">
+                <div
+                  role="status"
+                  class="flex flex-col items-center gap-orb-3 text-orb-md text-orb-text-2"
+                >
+                  <OrbitMark state="loading" />
                   {joining() ? 'Joining…' : 'Opening your invitation…'}
-                </p>
+                </div>
               }
             >
               {(offer) => (

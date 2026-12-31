@@ -15,6 +15,29 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('the mark', () => {
+  it.each([
+    ['500', 'issue'],
+    ['offline', 'offline'],
+  ] as const)('%s shows it', async (variant, state) => {
+    const { container } = render(() => <StatusPage variant={variant} />);
+    await waitFor(() =>
+      expect(container.querySelector('.orb-mark')).toHaveAttribute('data-state', state),
+    );
+  });
+
+  it('a wrong address or a missing right is not a breakdown, and has none', async () => {
+    const { container } = render(() => (
+      <>
+        <StatusPage variant="404" />
+        <StatusPage variant="403" />
+        <StatusPage variant="500" />
+      </>
+    ));
+    await waitFor(() => expect(container.querySelectorAll('.orb-mark')).toHaveLength(1));
+  });
+});
+
 describe('the variant presets', () => {
   it('404 — back to the boards as the primary, Search as the secondary', () => {
     const { getByRole } = render(() => <StatusPage variant="404" />);
