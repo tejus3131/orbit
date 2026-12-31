@@ -199,7 +199,7 @@ export function createCardComments(
           payload.body,
           payload.clientOp,
           payload.cardClientOp ?? null,
-          payload.quote?.id,
+          payload.quote?.id ?? null,
         ),
       resolveIds: (durable) => {
         const row = durable.list.find((entry) => entry.client_op === payload.clientOp);
@@ -353,21 +353,25 @@ export function createCardComments(
       })(),
     };
     const tracked = queue.author(record, () =>
-      addComment(cardIdNow(), body, payload.clientOp, props.clientOp ?? null, answered?.id).then(
-        (ack) => {
-          // The op reports mentions it could not deliver (0104) — the
-          // server truth behind the composer's pre-flight guess.
-          const withheld = ack.withheld;
-          if (withheld.users.length > 0 || withheld.teams.length > 0) {
-            const names = [
-              ...withheld.users.map((person) => person.name),
-              ...withheld.teams.map((team) => `@${team.name}`),
-            ].join(', ');
-            showAccessNote(`Not delivered to ${names} — they can't see this board.`);
-          }
-          return ack;
-        },
-      ),
+      addComment(
+        cardIdNow(),
+        body,
+        payload.clientOp,
+        props.clientOp ?? null,
+        answered?.id ?? null,
+      ).then((ack) => {
+        // The op reports mentions it could not deliver (0104) — the
+        // server truth behind the composer's pre-flight guess.
+        const withheld = ack.withheld;
+        if (withheld.users.length > 0 || withheld.teams.length > 0) {
+          const names = [
+            ...withheld.users.map((person) => person.name),
+            ...withheld.teams.map((team) => `@${team.name}`),
+          ].join(', ');
+          showAccessNote(`Not delivered to ${names} — they can't see this board.`);
+        }
+        return ack;
+      }),
     );
     // The comment's row applies through THIS engine (guarded until the
     // echo retires it); the card's stats + relay go through the board's.

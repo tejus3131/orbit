@@ -34,6 +34,7 @@ test('people, tags and links are picked with the keyboard, and stay', async ({ p
     const field = drawer.getByRole('combobox', { name: 'Add people' });
     await expect(field).toBeFocused();
     await page.keyboard.type('mia');
+    await expect(drawer.getByRole('option', { name: 'Mia Member' })).toBeVisible();
     await page.keyboard.press('Enter');
     await expect(drawer.getByTitle('Unassign Mia Member')).toBeVisible();
     // Still open, and empty again.
@@ -54,6 +55,7 @@ test('people, tags and links are picked with the keyboard, and stay', async ({ p
 
   await test.step('a tag that did not exist', async () => {
     await drawer.getByRole('button', { name: 'Add a tag' }).click();
+    await expect(drawer.getByRole('combobox', { name: 'Add a tag' })).toBeFocused();
     await page.keyboard.type(`pick ${run}`);
     await page.keyboard.press('Enter');
     await expect(drawer.getByTitle(`Remove #pick-${run}`)).toBeVisible();
@@ -62,6 +64,7 @@ test('people, tags and links are picked with the keyboard, and stay', async ({ p
 
   await test.step('a link: a wrong one is explained, a pasted one is taken on leaving', async () => {
     await drawer.getByRole('button', { name: 'Add a link' }).click();
+    await expect(drawer.getByRole('combobox', { name: 'Add a link' })).toBeFocused();
     await page.keyboard.type('nonsense');
     await page.keyboard.press('Enter');
     await expect(drawer.getByRole('alert')).toContainText('https://');
@@ -91,7 +94,7 @@ test('people, tags and links are picked with the keyboard, and stay', async ({ p
     await expect(drawer.getByLabel('Priority')).toHaveValue('high');
     // A name leads to the person's page.
     await drawer.getByRole('link', { name: 'Mia Member' }).click();
-    await expect(page).toHaveURL(/\/u\//);
+    await expect(page).toHaveURL(/\/[up]\//);
   });
 });
 

@@ -108,7 +108,7 @@ export async function sendDirect(record: import('./outbox-store').OutboxRecord):
       record.boardId,
       payload.body ?? '',
       payload.clientOp ?? '',
-      payload.quote?.id,
+      payload.quote?.id ?? null,
     );
   }
   // The board registry's kinds: the same rebuild the open board's drain

@@ -231,7 +231,7 @@ export function createBoardChatMessages(
       describe: () => 'send your message',
       apply: (current) => addPendingRow(current, payload),
       send: () =>
-        postBoardMessage(record.boardId, payload.body, payload.clientOp, payload.quote?.id),
+        postBoardMessage(record.boardId, payload.body, payload.clientOp, payload.quote?.id ?? null),
       resolveIds: (durable) => {
         const row = durable.list.find((entry) => entry.client_op === payload.clientOp);
         return row ? { [payload.tempId]: row.id } : {};
@@ -304,7 +304,7 @@ export function createBoardChatMessages(
       summary: `Send “${body.length > 40 ? `${body.slice(0, 40)}…` : body}” to the board chat`,
     };
     const tracked = queue.author(record, () =>
-      postBoardMessage(props.boardId, body, clientOp, answered?.id).then((ack) => {
+      postBoardMessage(props.boardId, body, clientOp, answered?.id ?? null).then((ack) => {
         // The op reports mentions it could not deliver (0104) — the
         // server truth behind the composer's pre-flight guess.
         const withheld = ack.withheld;

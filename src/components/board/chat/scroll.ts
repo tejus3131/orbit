@@ -10,6 +10,8 @@ const FLASH = 'orb-chat-anchor';
 const FLASH_MS = 2400;
 /** How long to wait for a message that is newer than what is loaded. */
 const LIVE_MS = 8000;
+/** Frames a loaded message gets to be drawn. */
+const SEEK_FRAMES = 120;
 
 type Row = { id: string; seq?: number | null };
 
@@ -154,13 +156,22 @@ export function createChatScroll({
           void lookFor(wanted.id);
           return;
         }
-        reveal?.(index);
-        // One moment for the row to be drawn.
-        requestAnimationFrame(() => {
-          if (target() !== wanted || !scroller()?.querySelector(rowSelector(wanted.id))) return;
-          setTarget(null);
-          flash(wanted.id);
-        });
+        clearTimeout(liveTimer);
+        // A list that draws a part needs a moment for the row, more so while the
+        // chat still loads.
+        const seek = (tries: number) => {
+          if (target() !== wanted) return;
+          if (scroller()?.querySelector(rowSelector(wanted.id))) {
+            setTarget(null);
+            flash(wanted.id);
+            return;
+          }
+          if (tries === 0) return giveUp("Couldn't load that message. Try again.");
+          const now = rows().findIndex((row) => row.id === wanted.id);
+          if (now >= 0) reveal?.(now);
+          requestAnimationFrame(() => seek(tries - 1));
+        };
+        seek(SEEK_FRAMES);
       });
     },
   );

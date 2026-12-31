@@ -309,16 +309,20 @@ export function MessageList(props: {
                       </Show>
                     </Show>
                   </div>
-                  {/* A message still on its way has no address yet, and offline
+                  {/* A message still on its way cannot be answered or linked, and offline
                       (#260) nothing but its link would work. */}
-                  <Show when={!editing() && !message.deleted_at && message.seq != null}>
+                  <Show when={!editing() && !message.deleted_at}>
                     <MessageActions
                       what="message"
                       mine={mine()}
                       onReply={
-                        props.canEdit && !offline() ? () => props.startReply(message) : undefined
+                        props.canEdit && !offline() && message.seq != null
+                          ? () => props.startReply(message)
+                          : undefined
                       }
-                      onCopyLink={() => props.copyLink(message.id)}
+                      onCopyLink={
+                        message.seq != null ? () => props.copyLink(message.id) : undefined
+                      }
                       onEdit={
                         !offline() && props.canEditMsg(message)
                           ? () => props.startEdit(message)

@@ -293,16 +293,20 @@ export function ChatPanel(props: {
                         </Show>
                       </Show>
                     </div>
-                    {/* A message still on its way has no address yet, and offline
+                    {/* A message still on its way cannot be answered or linked, and offline
                         (#260) nothing but its link would work. */}
-                    <Show when={!editing() && !comment.deleted_at && comment.seq != null}>
+                    <Show when={!editing() && !comment.deleted_at}>
                       <MessageActions
                         what="comment"
                         mine={mine()}
                         onReply={
-                          props.canEdit && !offline() ? () => props.startReply(comment) : undefined
+                          props.canEdit && !offline() && comment.seq != null
+                            ? () => props.startReply(comment)
+                            : undefined
                         }
-                        onCopyLink={() => props.copyLink(comment.id)}
+                        onCopyLink={
+                          comment.seq != null ? () => props.copyLink(comment.id) : undefined
+                        }
                         onEdit={
                           !offline() && props.canEditComment(comment)
                             ? () => props.startCommentEdit(comment)

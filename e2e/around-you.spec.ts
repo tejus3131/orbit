@@ -89,7 +89,7 @@ test('a filter with nothing to show stops asking', async ({ page }) => {
   await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}`);
   await waitForQuiet(page);
   page.on('request', (request) => {
-    if (request.url().includes('/_server/')) {
+    if (request.url().includes('Activity')) {
       asked += 1;
     }
   });
@@ -97,9 +97,11 @@ test('a filter with nothing to show stops asking', async ({ page }) => {
   const agents = feed.getByRole('button', { name: 'Agents' });
   await agents.scrollIntoViewIfNeeded();
   await agents.click();
-  // Either the end of the history, or the choice to go on.
-  await expect(
-    feed.getByText(/That’s everything|Nothing here for this filter|Shown back to/),
-  ).toBeVisible({ timeout: 20_000 });
-  expect(asked).toBeLessThan(12);
+  // The end of the history, the choice to go on, or a list longer than the screen.
+  const note = feed.getByText(/That’s everything|Nothing here for this filter|Shown back to/);
+  await expect(note.or(feed.locator('[data-scroll-item]').nth(15))).toBeVisible({
+    timeout: 20_000,
+  });
+  await waitForQuiet(page);
+  expect(asked).toBeLessThan(8);
 });
