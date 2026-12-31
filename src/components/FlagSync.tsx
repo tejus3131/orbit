@@ -10,8 +10,27 @@ import type { MeProfile } from '../lib/auth';
 import { startUnhandledErrorReporting } from '../lib/errors/report';
 import { syncFlagClient, type FlagSyncState } from '../lib/flags/client';
 import { FLAG_COUNT } from '../lib/flags/registry';
-import { setAuthStateForTelemetry, startTelemetry } from '../lib/telemetry';
+import { DEFAULT_FLAGS, variantOf, type SettingKey } from '../lib/setting-defaults';
+import {
+  setAuthStateForTelemetry,
+  startTelemetry,
+  telemetryRuntime,
+  track,
+} from '../lib/telemetry';
 import { getMyWorkspaces, type MyWorkspace } from '../lib/workspaces';
+
+const NEW_ACCOUNT_MS = 10 * 60_000;
+
+/** Once per tab, also after a reload. */
+function firstTime(what: string): boolean {
+  try {
+    if (sessionStorage.getItem(what)) return false;
+    sessionStorage.setItem(what, '1');
+  } catch {
+    // blocked storage: counted again on a reload
+  }
+  return true;
+}
 
 export function FlagSync(props: { me: () => MeProfile | null }) {
   // The same request-scoped query WorkspaceSwitcher reads — no extra
@@ -65,6 +84,7 @@ export function FlagSync(props: { me: () => MeProfile | null }) {
     () => state(),
     (next, prev) => {
       syncFlagClient(prev, next);
+      telemetryRuntime()?.register({ workspace_id: next.workspaceId });
       // After the context changed, re-evaluate the snapshot on the
       // server (same identity + the new ob_ws cookie) so `flag()` reads
       // fresh values. Skipped on the hydration run — the SSR render
@@ -81,6 +101,27 @@ export function FlagSync(props: { me: () => MeProfile | null }) {
         FLAG_COUNT > 0
       ) {
         revalidate('flags');
+      }
+    },
+  );
+
+  // After the identity above, so both belong to the person.
+  createEffect(
+    () => props.me(),
+    (me) => {
+      if (!me) return;
+      if (Date.now() - Date.parse(me.created_at) < NEW_ACCOUNT_MS && firstTime('orb-signed-up'))
+        track('user_signed_up', {});
+      // Who got which default: what an experiment compares.
+      for (const [key, value] of Object.entries(me.given_defaults ?? {})) {
+        const { flag } = DEFAULT_FLAGS[key as SettingKey];
+        const variant = variantOf(key as SettingKey, value);
+        if (!firstTime(`orb-default:${flag}:${variant}`)) continue;
+        telemetryRuntime()?.capture('$feature_flag_called', {
+          $feature_flag: flag,
+          $feature_flag_response: variant,
+          [`$feature/${flag}`]: variant,
+        });
       }
     },
   );

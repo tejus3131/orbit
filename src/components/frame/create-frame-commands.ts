@@ -22,6 +22,7 @@ import { places } from '../../lib/nav/places';
 import { canShare, copyShareLink } from '../../lib/nav/share-link';
 import type { Theme } from '../../lib/theme';
 import { connectivity } from '../../lib/offline-state';
+import { commandName, track } from '../../lib/telemetry';
 import { undoLast } from '../../lib/toasts';
 import type { MyWorkspace } from '../../lib/workspaces';
 import { mayCreateBoard } from '../../lib/workspaces/rights';
@@ -202,6 +203,7 @@ export function createFrameCommands(frame: {
       if (!command || command.disabled) return;
       event.preventDefault();
       command.run();
+      track('command_run', { command: commandName(command.id), how: 'keys' });
     };
     document.addEventListener('keydown', onKey);
     return () => {

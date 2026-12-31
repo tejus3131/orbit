@@ -5,6 +5,7 @@ import { Show, createSignal, For } from 'solid-js';
 
 import { THEMES, type Theme } from '../lib/theme';
 import { chooseTheme, themeChoice } from '../lib/theme-choice';
+import { track } from '../lib/telemetry';
 import { errorMessage } from '../lib/error-message';
 import { FOCUS } from './ui/styles';
 
@@ -19,6 +20,7 @@ export function ThemePicker(props: { theme: () => string | null }) {
 
   const pick = (theme: Theme) => {
     setError(null);
+    track('setting_changed', { setting: 'theme', value: theme });
     chooseTheme(theme).catch((err: unknown) =>
       setError(errorMessage(err, 'Could not save your theme')),
     );

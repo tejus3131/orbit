@@ -14,6 +14,7 @@ import {
 } from '../../lib/commands/palette';
 import { allCommands } from '../../lib/commands/registry';
 import { readDirectory, readSavedCards } from '../../lib/commands/saved';
+import { commandName, track } from '../../lib/telemetry';
 import { isMac, keyLabel } from '../../lib/commands/shortcuts';
 import { loadPlaces, places } from '../../lib/nav/places';
 import { parseCardNumberQuery } from '../../lib/search-query';
@@ -147,6 +148,11 @@ export default function CommandPalette(props: {
   const run = (item: PaletteItem | undefined) => {
     if (!item || item.disabled) return;
     props.onClose();
+    // Only commands have names of ours; the rest are people's boards and cards.
+    track('command_run', {
+      command: item.run ? commandName(item.key) : 'open_result',
+      how: 'palette',
+    });
     if (item.href) navigate(item.href);
     else item.run?.();
   };

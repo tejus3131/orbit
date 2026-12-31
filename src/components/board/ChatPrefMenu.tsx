@@ -3,6 +3,7 @@
 import { For, Show, createSignal, onSettled } from 'solid-js';
 
 import { Icon } from '../ui/Icon';
+import { track } from '../../lib/telemetry';
 import { getChatPref, setChatPref, CHAT_LEVELS, type ChatLevel } from '../../lib/chat-prefs';
 
 /**
@@ -36,6 +37,7 @@ export function ChatPrefMenu(props: { scopeType: 'board' | 'card'; scopeId: stri
   const current = () => level() ?? 'mentions_team';
   const pick = (next: ChatLevel | null) => {
     setLevel(next);
+    track('setting_changed', { setting: `${props.scopeType}_chat_level`, value: next });
     void setChatPref(props.scopeType, props.scopeId, next).catch(() => {});
     setOpen(false);
   };

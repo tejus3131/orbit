@@ -1,6 +1,6 @@
 import { Title } from '@solidjs/meta';
 import { useSearchParams } from '@solidjs/router';
-import { Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
+import { Show, createEffect, createMemo, createSignal, onSettled, untrack } from 'solid-js';
 
 import { Page } from '../components/frame/Page';
 import { MembershipWatch } from '../components/MembershipWatch';
@@ -22,6 +22,7 @@ import {
   setFilter,
   type SearchFilters,
 } from '../lib/search-syntax';
+import { trackSearch } from '../lib/search-tracking';
 import { useOffline } from '../lib/use-offline';
 import { getMyWorkspaces, type WorkspaceDetail } from '../lib/workspaces';
 
@@ -165,8 +166,12 @@ export default function SearchPage() {
     (run) => {
       if (!run) return;
       let stale = false;
+      const startedAt = Date.now() + SEARCH_DELAY_MS;
+      let settled: ReturnType<typeof setTimeout> | undefined;
       const show = (hits: SearchHit[]) => {
         if (stale) return;
+        const ms = Date.now() - startedAt - SEARCH_DELAY_MS;
+        settled = trackSearch(untrack(query), hits.length, run.off, startedAt);
         last = { ws: run.ws, key: run.key, hits };
         setAnswer(last);
         setFailed(false);
@@ -183,6 +188,7 @@ export default function SearchPage() {
       return () => {
         stale = true;
         clearTimeout(timer);
+        clearTimeout(settled);
       };
     },
   );

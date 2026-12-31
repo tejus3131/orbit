@@ -36,6 +36,7 @@ import { env } from 'virtual:solid-env/client';
 import type { FlagClient } from './flags/client';
 import type { ErrorCode } from './errors/catalogue';
 import { stackFrames } from './errors/sanitize';
+import { setLogSink } from './logger';
 import type { NotificationRow } from './notifications';
 import { setPerfSink } from './perf';
 import { onTrackingChoice, readTrackingChoice } from './tracking-choice';
@@ -170,6 +171,38 @@ export function captureTeammateInvited(input: { channel: 'email' | 'link' }): vo
     channel: input.channel,
   });
 }
+
+/** What people do, by name. Values are choices from a list, counts and yes or
+ *  no: never what was typed (docs/runbooks/observability.md). */
+type Behavior = {
+  user_signed_up: Record<string, never>;
+  setting_changed: { setting: string; value: string | boolean | null };
+  filter_used: { on: 'board' | 'search'; kinds: string };
+  search_done: {
+    filters: string;
+    has_words: boolean;
+    results: number;
+    offline: boolean;
+    ms: number;
+  };
+  command_run: { command: string; how: 'keys' | 'palette' };
+  undo_used: Record<string, never>;
+  card_form_closed: { sent: boolean; had_text: boolean; seconds: number };
+  push_opened: Record<string, never>;
+};
+
+export function track<Name extends keyof Behavior>(event: Name, properties: Behavior[Name]): void {
+  telemetryRuntime()?.capture(event, properties);
+}
+
+/** A command's name without the workspace or board it is for. */
+export function commandName(id: string): string {
+  return id.replace(/\.?[0-9a-f]{8}-[0-9a-f-]{27}$/i, '');
+}
+
+/** Warnings and errors the app caught and lived with, a few per page load. */
+const LOG_CAP = 20;
+let logsLeft = LOG_CAP;
 
 /** board_created — activation's first moment: a board exists. Fires at
  *  the create op's echo retirement. `is_from_template` is false today
@@ -434,6 +467,8 @@ const MARK_EVENTS: Record<string, { event: 'page_open' | 'panel_open'; name: str
   'board-chat-open': { event: 'panel_open', name: 'board-chat' },
   'card-timeline-open': { event: 'panel_open', name: 'card-timeline' },
   'card-comments-open': { event: 'panel_open', name: 'card-comments' },
+  'notif-card-open': { event: 'panel_open', name: 'card-from-notification' },
+  'board-refresh': { event: 'panel_open', name: 'board-refresh' },
 };
 
 /** The share of app loads whose mark buckets flow to PostHog. Minute
@@ -505,11 +540,13 @@ function quantile(sorted: number[], q: number): number {
 
 /** Flush every completed minute bucket as one event each — one per
  *  (label, minute, warm/cold side) with samples, never per sample. */
-function flushBuckets(): void {
+function flushBuckets(leaving = false): void {
   const runtime = telemetryRuntime();
   if (!runtime) return;
   const authed = authState?.() ?? false;
-  const now = minuteOf(Date.now());
+  // On the way out the minute still filling goes too, or a short visit would
+  // never count.
+  const now = leaving ? Infinity : minuteOf(Date.now());
   for (const [label, bucket] of markBuckets) {
     if (bucket.minute >= now) continue; // still filling
     const mapped = MARK_EVENTS[label]!;
@@ -528,6 +565,8 @@ function flushBuckets(): void {
     }
     markBuckets.delete(label);
   }
+  // Cache counters are many and tell little one visit at a time.
+  if (leaving) return;
   for (const [type, bucket] of cacheBuckets) {
     if (bucket.minute >= now) continue;
     if (bucket.hits > 0) runtime.capture('cache_hit', { entity_type: type, count: bucket.hits });
@@ -536,6 +575,33 @@ function flushBuckets(): void {
     }
     cacheBuckets.delete(type);
   }
+}
+
+const lastWords = new Set<() => void>();
+const sayLastWords = () => {
+  for (const run of lastWords) run();
+};
+const onHide = () => {
+  if (document.visibilityState === 'hidden') sayLastWords();
+};
+
+/** Call when the page is hidden or left, in time for what it captures to be
+ *  sent. Leaving fires `pagehide` first, when posthog-js sends its last batch.
+ *  One listener serves everyone, set by the first caller before the SDK loads,
+ *  so callers that come after the SDK are in time too. Switching tabs or
+ *  closing the app on a phone may only change the visibility. */
+export function onLeaving(run: () => void): () => void {
+  if (lastWords.size === 0) {
+    addEventListener('pagehide', sayLastWords, { capture: true });
+    document.addEventListener('visibilitychange', onHide);
+  }
+  lastWords.add(run);
+  return () => {
+    lastWords.delete(run);
+    if (lastWords.size > 0) return;
+    removeEventListener('pagehide', sayLastWords, { capture: true });
+    document.removeEventListener('visibilitychange', onHide);
+  };
 }
 
 // ── wiring ──────────────────────────────────────────────────────────────
@@ -555,13 +621,18 @@ export function startTelemetry(): (() => void) | null {
   if (shouldSampleMarks()) {
     setPerfSink((label, duration, at, warm) => onPerfSample(label, duration, at, warm));
   }
+  logsLeft = LOG_CAP;
+  setLogSink((level, scope, reason, fields) => {
+    if (logsLeft <= 0) return;
+    logsLeft -= 1;
+    telemetryRuntime()?.capture('client_log', { level, scope, reason, ...fields });
+  });
   const timer = setInterval(() => flushBuckets(), 60_000);
-  // A pageleave never guarantees the interval fires; flush completed
-  // buckets opportunistically (pagehide keeps it cheap).
-  addEventListener('pagehide', flushBuckets);
+  const stopLeaving = onLeaving(() => flushBuckets(true));
   return () => {
     clearInterval(timer);
-    removeEventListener('pagehide', flushBuckets);
+    stopLeaving();
+    setLogSink(null);
     setPerfSink(null);
   };
 }

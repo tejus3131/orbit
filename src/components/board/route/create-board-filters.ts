@@ -13,6 +13,7 @@ import {
 } from '../../../lib/board-filters';
 import type { CardView } from '../../../lib/boards';
 import { useEntities } from '../../../lib/entity-store';
+import { track } from '../../../lib/telemetry';
 import type { BoardActions } from './create-board-actions';
 import type { BoardSync } from './create-board-sync';
 
@@ -27,6 +28,13 @@ export function createBoardFilters(sync: BoardSync, detail: BoardActions['detail
   const added = new Set<string>();
   const set = (next: BoardFilters) => {
     added.clear();
+    // Which filters are on, never what was picked in them.
+    if (filtering(next)) {
+      const kinds = Object.entries(next).filter(([, on]) =>
+        Array.isArray(on) ? on.length > 0 : on,
+      );
+      track('filter_used', { on: 'board', kinds: kinds.map(([kind]) => kind).join(',') });
+    }
     navigate(location.pathname + withFilters(location.search, next), { replace: true });
   };
   const toggle = (kind: FilterKind, value: string) => {

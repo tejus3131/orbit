@@ -1,10 +1,11 @@
 // A new card with everything on it, made in one go. What is typed is kept per
 // board for this tab, so closing the form by accident loses nothing.
-import { For, Show, createSignal, untrack } from 'solid-js';
+import { For, Show, createSignal, onCleanup, untrack } from 'solid-js';
 
 import type { NewCardExtra } from '../../lib/board-ops';
 import type { CardView, CrossCard, ListRow } from '../../lib/boards';
 import { linkKey } from '../../lib/card-links';
+import { track } from '../../lib/telemetry';
 import type { Member, TeamView } from '../../lib/workspaces';
 import { TagChip } from '../TagChip';
 import { Button } from '../ui/Button';
@@ -118,6 +119,16 @@ export function NewCardDialog(props: {
     }
     return false;
   };
+
+  // How often a card is started and left, and how long one takes.
+  const openedAt = Date.now();
+  onCleanup(() =>
+    track('card_form_closed', {
+      sent,
+      had_text: Boolean(now.title.trim() || now.description.trim()),
+      seconds: Math.round((Date.now() - openedAt) / 1000),
+    }),
+  );
 
   const add = () => {
     const title = now.title.trim();

@@ -5,6 +5,7 @@
 import { For, Show, createEffect, createSignal } from 'solid-js';
 
 import { getMyStatus, setWorkHours } from '../../lib/status';
+import { track } from '../../lib/telemetry';
 import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
 import { Button } from '../ui/Button';
@@ -70,6 +71,7 @@ export function WorkHoursSection() {
           : { start: null, end: null, workdays: [1, 2, 3, 4, 5] },
       );
       setSaved(true);
+      track('setting_changed', { setting: 'work_hours', value: valid });
     } finally {
       setBusy(false);
     }

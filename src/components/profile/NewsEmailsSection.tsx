@@ -2,6 +2,7 @@
 import { Show, createEffect, createSignal } from 'solid-js';
 
 import { getNewsEmails, setNewsEmails } from '../../lib/news-emails';
+import { track } from '../../lib/telemetry';
 import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
 import { Switch } from '../ui/Choice';
@@ -28,6 +29,7 @@ export function NewsEmailsSection() {
     setFailed(false);
     try {
       setOn(await setNewsEmails(next));
+      track('setting_changed', { setting: 'news_emails', value: next });
     } catch {
       setOn(!next);
       setFailed(true);
