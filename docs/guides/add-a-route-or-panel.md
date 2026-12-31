@@ -219,7 +219,8 @@ work. A new kind of panel should:
 ## 8. Prove it
 
 - UI evidence per the PR template: before/after recording or screenshots
-  in light and dark mode.
+  in light and dark mode. `pnpm pr:pictures <PR> <files>` stores them and
+  prints the Markdown.
 - The canonical test if the page shows entity names.
 - Offline: open the page, go offline, reload. App routes should paint the
   saved data, read only (ADR-0026).
