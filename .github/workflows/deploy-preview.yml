@@ -40,6 +40,7 @@ jobs:
       migrations: ${{ steps.legs.outputs.migrations }}
       functions: ${{ steps.legs.outputs.functions }}
       worker: ${{ steps.legs.outputs.worker }}
+      links: ${{ steps.legs.outputs.links }}
       emails: ${{ steps.emails.outputs.names }}
     steps:
       # fetch-depth: 0 (full clone) fetches ALL tags plus full history —
@@ -112,6 +113,8 @@ jobs:
               - 'wrangler.jsonc'
               - 'package.json'
               - 'pnpm-lock.yaml'
+            links:
+              - 'workers/links/**'
 
       # Single source of the leg outputs. BASE empty (first run or guard
       # tripped) → all legs true; a `force` dispatch does the same.
@@ -125,16 +128,19 @@ jobs:
         run: |
           FORCE="${{ inputs.force }}"
           if [ -z "${{ steps.base.outputs.base }}" ] || [ "$FORCE" = "true" ]; then
-            MIG=true; FUN=true; WRK=true
+            MIG=true; FUN=true; WRK=true; LNK=true
           else
             MIG="${{ steps.filter.outputs.migrations }}"
             FUN="${{ steps.filter.outputs.functions }}"
             WRK="${{ steps.filter.outputs.worker }}"
+            LNK="${{ steps.filter.outputs.links }}"
           fi
           echo "migrations=$MIG" >> "$GITHUB_OUTPUT"
           echo "functions=$FUN" >> "$GITHUB_OUTPUT"
           echo "worker=$WRK" >> "$GITHUB_OUTPUT"
+          echo "links=$LNK" >> "$GITHUB_OUTPUT"
           LEGS=""
+          [ "$LNK" = "true" ] && LEGS="${LEGS}links+"
           [ "$MIG" = "true" ] && LEGS="${LEGS}migrations+"
           [ "$FUN" = "true" ] && LEGS="${LEGS}functions+"
           [ "$WRK" = "true" ] && LEGS="${LEGS}worker+"
@@ -162,7 +168,7 @@ jobs:
     # Load-bearing gate: a no-op run (docs-only merge, zero-leg diff)
     # must NOT deploy and must NOT tag — a tag from an empty run would
     # poison the next run's BASE and strand the diff it skipped.
-    if: needs.changes.outputs.migrations == 'true' || needs.changes.outputs.functions == 'true' || needs.changes.outputs.worker == 'true'
+    if: needs.changes.outputs.migrations == 'true' || needs.changes.outputs.functions == 'true' || needs.changes.outputs.worker == 'true' || needs.changes.outputs.links == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: preview
@@ -190,6 +196,17 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      # 0. The links Worker (ADR-0052), before anything else changes: Orbit's
+      #    own Worker can only be deployed when the Worker it calls exists,
+      #    and a refusal here leaves the environment as it was. This config
+      #    is not built by Vite, so the environment is chosen here.
+      - name: Deploy links worker (preview)
+        if: needs.changes.outputs.links == 'true'
+        run: pnpm exec wrangler deploy --config workers/links/wrangler.jsonc --env preview
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
 
       # The supabase CLI is NOT preinstalled on ubuntu-latest — without
       # this step the migrations deploy dies with "command not found".
@@ -381,6 +398,7 @@ jobs:
         run: |
           TAG="preview-r${{ github.run_number }}"
           legs=""
+          [ "${{ needs.changes.outputs.links }}" = "true" ] && legs="${legs}links-worker "
           [ "${{ needs.changes.outputs.migrations }}" = "true" ] && legs="${legs}migrations "
           [ "${{ needs.changes.outputs.functions }}" = "true" ] && legs="${legs}mcp-functions "
           [ "${{ needs.changes.outputs.worker }}" = "true" ] && legs="${legs}worker "
