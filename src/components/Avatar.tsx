@@ -2,7 +2,7 @@
 // coloured initials. Used in the nav, the profile page, and member lists.
 import { Show, createSignal } from 'solid-js';
 
-import { nameColor } from './ui/Avatar';
+import { nameColor } from './ui/name-color';
 
 const SIZES = {
   xs: 'size-5 text-[9px]',

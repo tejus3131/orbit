@@ -7,11 +7,12 @@
 import { For, Show } from 'solid-js';
 
 import { watermarkSeam } from '../../../lib/board-watermarks';
-import { presenceColor } from '../../../lib/presence';
 import { useOffline } from '../../../lib/use-offline';
+import { Avatar } from '../../Avatar';
 import { SyncStatusChip } from '../../SyncStatusChip';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
+import { Input } from '../../ui/Input';
 import { FOCUS } from '../../ui/styles';
 import { FilterButtons } from './BoardFilterBar';
 import type { BoardActions } from './create-board-actions';
@@ -53,7 +54,7 @@ export function BoardHeader(props: {
         when={!props.renamingBoard()}
         fallback={
           <form
-            class="flex items-center gap-2"
+            class="flex w-64 max-w-full items-center"
             onSubmit={(event) => {
               event.preventDefault();
               const name = String(new FormData(event.currentTarget).get('name') ?? '').trim();
@@ -61,11 +62,10 @@ export function BoardHeader(props: {
               props.setRenamingBoard(false);
             }}
           >
-            <input
+            <Input
               name="name"
               value={props.view().board.name}
               aria-label="Board name"
-              class="max-w-64 py-1 text-base font-semibold"
               autofocus
               onBlur={() => props.setRenamingBoard(false)}
             />
@@ -95,7 +95,7 @@ export function BoardHeader(props: {
           "View only" would be a guess. */}
       <Show when={!props.canEdit() && (props.engine.resolved() || props.view().lists.length > 0)}>
         <span
-          class="inline-flex shrink-0 items-center gap-orb-1 rounded-orb-full bg-orb-bg-2 px-orb-2 py-0.5 text-orb-xs font-medium text-orb-text-2"
+          class="inline-flex shrink-0 items-center gap-orb-1 rounded-orb-xs bg-orb-bg-2 px-1.5 py-0.5 text-orb-sm font-medium text-orb-text-2"
           title={
             offline()
               ? 'You’re offline: editing is back when you reconnect'
@@ -107,40 +107,27 @@ export function BoardHeader(props: {
         </span>
       </Show>
 
-      <span class="flex shrink-0 items-center gap-orb-2 whitespace-nowrap text-orb-xs text-orb-text-3">
+      <span class="flex shrink-0 items-center gap-orb-2 whitespace-nowrap text-orb-sm text-orb-text-2">
         <Show when={props.presence.others().length > 0}>
-          <span class="flex -space-x-2">
+          <span class="flex -space-x-1">
             <For each={props.presence.others()}>
               {(other) => (
-                <span
-                  title={other.name}
-                  class="flex h-6 w-6 items-center justify-center overflow-hidden rounded-full border-2 border-white text-[10px] font-semibold text-white dark:border-neutral-950"
-                  style={{ 'background-color': presenceColor(other.userId) }}
-                >
-                  <Show when={other.avatarUrl} fallback={other.name.slice(0, 2).toUpperCase()}>
-                    {/* crossorigin as in Avatar.tsx: cors mode makes the
-                      fetch cacheable by the service worker. */}
-                    <img
-                      src={other.avatarUrl!}
-                      alt={other.name}
-                      crossorigin="anonymous"
-                      class="h-full w-full object-cover"
-                    />
-                  </Show>
+                <span title={other.name} class="rounded-orb-full ring-2 ring-orb-bg">
+                  <Avatar src={other.avatarUrl} name={other.name} size="xs" />
                 </span>
               )}
             </For>
           </span>
         </Show>
         <Show when={props.engine.status() === 'reconnecting'}>
-          <span class="orb-wait flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-amber-600 dark:bg-amber-950 dark:text-amber-400">
+          <span class="orb-wait flex items-center rounded-orb-xs bg-orb-warning-tint px-1.5 py-0.5 font-medium text-orb-text">
             Reconnecting…
           </span>
         </Show>
         {/* A dead live stream with nothing queued: the chip below
             only speaks about changes, so say it here. */}
         <Show when={props.engine.status() === 'offline' && !props.engine.saving()}>
-          <span class="rounded-full bg-red-50 px-2 py-0.5 text-red-600 dark:bg-red-950 dark:text-red-400">
+          <span class="rounded-orb-xs bg-orb-danger-tint px-1.5 py-0.5 font-medium text-orb-text">
             Offline
           </span>
         </Show>

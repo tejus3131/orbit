@@ -60,7 +60,7 @@ const SCOPE = path.join('src', 'components');
 const ALLOW = {
   'src/components/AccessRequestActions.tsx': ['acceptInvite', 'resolveAccessRequest'],
   'src/components/authorize/createAuthorizeSession.ts': ['mcpAuthSignedIn'],
-  'src/components/board/BoardSettings.tsx': ['setBoardTeamAccess'],
+  'src/components/board/settings/BoardAccess.tsx': ['setBoardTeamAccess'],
   'src/components/board/CardDrawer.tsx': ['markCardNotificationsSeen'],
   'src/components/board/ChatPrefMenu.tsx': ['getChatPref', 'setChatPref'],
   'src/components/board/DetailHoverCard.tsx': ['statusOf'],

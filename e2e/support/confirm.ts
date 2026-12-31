@@ -8,8 +8,8 @@ export const sayYes = (page: Page, action: string) =>
 /** Takes board access away in the open settings. The list can first show the
  *  copy saved on the device, so this waits until the row shows the access. */
 export const takeAccess = async (page: Page, row: Locator) => {
-  const none = row.getByRole('button', { name: 'None', exact: true });
-  await expect(none).toHaveAttribute('aria-pressed', 'false');
-  await none.click();
+  const access = row.getByRole('combobox');
+  await expect(access).not.toHaveValue('');
+  await access.selectOption('');
   await sayYes(page, 'Remove access');
 };

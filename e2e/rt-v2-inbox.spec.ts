@@ -250,9 +250,11 @@ test('tag page: chat, a comment and a tag attach refresh the capsule through the
     // The tag input lives on the drawer's Details tab (the click above
     // opened Comments for the composer).
     await olivia.getByRole('tab', { name: 'Details' }).click();
-    const tagInput = olivia.getByPlaceholder('+ tag…');
+    await olivia.getByRole('button', { name: 'Add a tag' }).click();
+    const tagInput = olivia.getByPlaceholder('Find or create a tag…');
     await tagInput.fill('perf');
     await tagInput.press('Enter');
+    await tagInput.press('Escape');
     await expect
       .poll(() => feedRows.count(), {
         timeout: 10_000,

@@ -54,10 +54,10 @@ export function Textarea(
 export function Field(props: ParentProps & { label: string; hint?: string }) {
   return (
     <label class="block">
-      <span class="mb-1 block text-orb-xs font-medium text-orb-text-2">{props.label}</span>
+      <span class="mb-1 block text-orb-sm font-medium text-orb-text-2">{props.label}</span>
       {props.children}
       <Show when={props.hint}>
-        <span class="mt-1 block text-orb-xs text-orb-text-3">{props.hint}</span>
+        <span class="mt-1 block text-orb-sm text-orb-text-2">{props.hint}</span>
       </Show>
     </label>
   );

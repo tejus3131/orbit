@@ -203,7 +203,7 @@ test('offline board settings are read only, access controls included', async ({ 
   // (ADR-0026).
   await page.getByTitle('Board settings — name, description, member access').click();
   await expect(page.getByText('Access on this board')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'None', exact: true }).first()).toBeDisabled();
+  await expect(page.getByLabel(/^Access for /).first()).toBeDisabled();
   // #268 — delete became retire. Roadmap still has open cards, so the
   // section's honest offline state is its precondition message: there
   // is no control to disable — nothing retires an unsettled board.
@@ -215,7 +215,7 @@ test('offline board settings are read only, access controls included', async ({ 
   await expect(details.locator('input')).toHaveCount(0);
 
   await ctx.setOffline(false);
-  await expectReenabled(page.getByRole('button', { name: 'None', exact: true }).first());
+  await expectReenabled(page.getByLabel(/^Access for /).first());
   await expect(details.locator('input').first()).toBeEnabled();
   await ctx.close();
 });

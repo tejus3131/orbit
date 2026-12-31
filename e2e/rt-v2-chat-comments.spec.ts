@@ -218,10 +218,11 @@ test('chat, comments and timeline ride the board topic with zero boardStream rea
     const unassign = drawer.getByTitle('Unassign Mia Member');
     if (await unassign.isVisible()) {
       await unassign.click();
-      await expect(drawer.getByRole('button', { name: '+ Assign' })).toBeVisible();
+      await expect(drawer.getByRole('button', { name: 'Add people' })).toBeVisible();
     }
-    await drawer.getByRole('button', { name: '+ Assign' }).click();
-    await drawer.getByRole('button', { name: 'Mia Member' }).click();
+    await drawer.getByRole('button', { name: 'Add people' }).click();
+    await drawer.getByRole('option', { name: 'Mia Member' }).click();
+    await olivia.keyboard.press('Escape');
     await expect(drawer.getByTitle('Unassign Mia Member')).toBeVisible();
 
     await expect(
@@ -231,7 +232,7 @@ test('chat, comments and timeline ride the board topic with zero boardStream rea
     // Restoration: the assignment is undone (the seed's rows stay as
     // the journeys after this one expect them).
     await drawer.getByTitle('Unassign Mia Member').click();
-    await expect(drawer.getByRole('button', { name: '+ Assign' })).toBeVisible();
+    await expect(drawer.getByRole('button', { name: 'Add people' })).toBeVisible();
   });
 
   // Criterion 1's verdict, judged over the WHOLE journey: the composite

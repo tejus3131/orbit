@@ -101,10 +101,7 @@ test('row 5 — removing a member: 0 events to the removed client (rotate ignore
     const miaRow = olivia.locator('li').filter({ hasText: 'Mia Member' });
     await expect(miaRow).toBeVisible();
     await takeAccess(olivia, miaRow);
-    await expect(miaRow.getByRole('button', { name: 'None', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    await expect(miaRow.getByRole('combobox')).toHaveValue('');
 
     // The commit landed: the removed member's version read stops
     // returning rows (RLS hides the scope — the gate's own signal). The

@@ -15,7 +15,7 @@ export function CardStatus(props: {
 }) {
   return (
     <Show when={props.card?.status_line || props.card?.needs_you}>
-      <div class="flex shrink-0 flex-wrap items-center gap-orb-2 px-5 pb-orb-2 text-orb-sm text-orb-text-2">
+      <div class="flex shrink-0 flex-wrap items-center gap-orb-2 px-orb-4 pb-orb-2 text-orb-sm text-orb-text-2">
         <Show when={props.card?.needs_you}>
           <NeedsYouMark />
         </Show>

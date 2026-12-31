@@ -14,7 +14,7 @@ export function OfflineComposer(props: { what: string }) {
   return (
     <p
       role="status"
-      class="rounded-orb-sm bg-orb-bg-1 px-orb-3 py-orb-2 text-center text-orb-sm text-orb-text-2"
+      class="rounded-orb-sm bg-orb-bg-2 px-orb-3 py-orb-2 text-center text-orb-sm text-orb-text-2"
     >
       You’re offline. You can read, and {props.what} is back when you reconnect.
     </p>

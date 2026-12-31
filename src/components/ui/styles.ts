@@ -13,6 +13,6 @@ export const CONTROL =
 /** The same control where its value is what you read (a `Property`): no box
  *  until the pointer or the keyboard is on it. */
 export const CONTROL_QUIET =
-  'rounded-orb-sm border border-transparent bg-transparent px-orb-2 text-orb-md text-orb-text ' +
+  'rounded-orb-sm bg-transparent px-orb-2 text-orb-md text-orb-text ' +
   'placeholder:text-orb-text-3 hover:bg-orb-bg-2 pointer-coarse:min-h-11 pointer-coarse:text-base ' +
   `disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS}`;

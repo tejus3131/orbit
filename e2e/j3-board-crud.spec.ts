@@ -31,7 +31,7 @@ test(
     });
 
     await test.step('add a list', async () => {
-      await page.getByRole('button', { name: '+ Add list' }).click();
+      await page.getByRole('button', { name: 'Add list', exact: true }).click();
       await page.getByPlaceholder('List name…').fill(listName);
       await page.getByRole('button', { name: 'Add list', exact: true }).click();
       await expect(column(page, listName)).toBeVisible();
@@ -58,7 +58,7 @@ test(
       await titleInput.press('Enter');
       await expect(card(page, renamed)).toBeVisible();
 
-      await drawer.getByRole('button', { name: 'Add description' }).click();
+      await drawer.getByRole('button', { name: 'Add a description' }).click();
       await drawer.getByRole('textbox').last().fill(`Steps for ${run}`);
       await drawer.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(drawer.getByText(`Steps for ${run}`)).toBeVisible();

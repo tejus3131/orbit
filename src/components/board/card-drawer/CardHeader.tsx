@@ -21,14 +21,14 @@ export function CardHeader(props: {
   onClose: () => void;
 }) {
   return (
-    <div class="flex shrink-0 flex-col gap-orb-2 px-orb-4 pt-orb-3">
-      <div class="flex items-center gap-orb-2 text-orb-xs text-orb-text-3">
+    <div class="flex shrink-0 flex-col gap-orb-1 px-orb-4 pt-orb-3 pb-orb-1">
+      <div class="flex items-center gap-orb-2 text-orb-sm text-orb-text-2">
         <Show when={props.card?.number}>
           {(number) => <span class="tabular-nums">#{number()}</span>}
         </Show>
         <Show when={props.card?.resolved_at}>
           <span
-            class="rounded-orb-full bg-orb-success-tint px-orb-2 py-0.5 font-medium text-orb-success"
+            class="rounded-orb-xs bg-orb-success-tint px-1.5 py-0.5 font-medium text-orb-success"
             title="Hidden from the board — reopen to bring it back"
           >
             Finished
@@ -62,7 +62,7 @@ export function CardHeader(props: {
       <Show
         when={props.canEdit}
         fallback={
-          <h2 class="break-words text-orb-lg font-semibold text-orb-text">
+          <h2 class="break-words pb-orb-1 text-orb-xl font-semibold text-orb-text">
             {props.card?.title ?? '…'}
           </h2>
         }
@@ -72,7 +72,7 @@ export function CardHeader(props: {
           aria-label="Title"
           rows={1}
           value={props.draft ?? props.card?.title ?? ''}
-          class={`-mx-1.5 field-sizing-content resize-none rounded-orb-sm border border-transparent bg-transparent px-1.5 text-orb-lg font-semibold text-orb-text hover:border-orb-line ${FOCUS}`}
+          class={`-mx-orb-2 field-sizing-content resize-none rounded-orb-sm bg-transparent px-orb-2 pb-orb-1 text-orb-xl font-semibold text-orb-text hover:bg-orb-bg-2 ${FOCUS}`}
           onInput={(event) => props.onType(event.currentTarget.value)}
           onBlur={() => props.onSave(false)}
           onKeyDown={(event) => {

@@ -97,7 +97,7 @@ test('a create whose reply is lost is sent again and lands once', async ({ brows
 
   await test.step('a list', () =>
     loseTheReply(context, listName, boardUrl, async (page) => {
-      await page.getByRole('button', { name: '+ Add list' }).click();
+      await page.getByRole('button', { name: 'Add list', exact: true }).click();
       await page.getByPlaceholder('List name…').fill(listName);
       await page.getByRole('button', { name: 'Add list', exact: true }).click();
     }));

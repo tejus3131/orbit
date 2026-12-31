@@ -176,11 +176,3 @@ export function createBoardPresence(
 
   return { others, remoteDrag, broadcastDrag, broadcastDragHover, broadcastOp, broadcastOpFail };
 }
-
-/** An avatar: the image when present, otherwise initials on a color. */
-export function presenceColor(userId: string): string {
-  const palette = ['#3b82f6', '#ec4899', '#f59e0b', '#10b981', '#06b6d4', '#65a30d'];
-  let hash = 0;
-  for (let i = 0; i < userId.length; i++) hash = (hash * 31 + userId.charCodeAt(i)) >>> 0;
-  return palette[hash % palette.length];
-}
