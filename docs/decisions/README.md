@@ -75,6 +75,8 @@ decision as ADR-000N below.
 | [0047](./0047-one-question-before-something-goes.md)       | One dialog asks before anything is deleted, removed, revoked, retired or signed out                          | Accepted                                            | done                                       |
 ||||||| e872fc3a
 | [0048](./0048-no-side-strip.md)                            | Nothing stays at the side when the left pane is closed; the trail ends in names                              | Accepted                                            | done                                       |
+||||||| e872fc3a
+| [0049](./0049-a-front-page-where-orbit-is-closed.md)       | A visitor where Orbit is closed sees a front page and can say they want it                                   | Accepted                                            | done                                       |
 
 ## Adding a decision
 

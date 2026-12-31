@@ -11,9 +11,13 @@ export function closedCountry(): string | null {
   return document.documentElement.dataset.closed ?? null;
 }
 
-/** "Germany" for DE; null for a code that names no country. */
+/** Named with an article in a sentence: "in the Netherlands". */
+const WITH_THE = 'AE BS CD CF CG DO FK GB GM KM KY MH MV NL PH SB SC TC US VG VI'.split(' ');
+
+/** "Germany" for DE, "the Netherlands" for NL; null for a code that names no country. */
 export function countryName(code: string | null | undefined): string | null {
   if (!code || !/^[A-Z]{2}$/.test(code) || code === 'XX') return null;
   const name = new Intl.DisplayNames(['en'], { type: 'region' }).of(code);
-  return name && name !== code ? name : null;
+  if (!name || name === code) return null;
+  return WITH_THE.includes(code) ? `the ${name}` : name;
 }

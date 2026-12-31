@@ -97,7 +97,7 @@ const PRESETS: Record<
   '404': {
     code: '404',
     title: 'Page not found',
-    message: `That address doesn't match anything in ${brand.name}. The page may have moved, or the link may be stale.`,
+    message: `There is nothing at this address. The page may have moved, or the link may be old.`,
     primary: { label: 'Back to Home', href: '/home' },
     secondary: { label: 'Search', href: '/search' },
   },

@@ -78,8 +78,10 @@ flowchart TD
   condition on the person property `country` (two letters, such as `CA`). An answer is
   kept for five minutes.
 - **Everywhere else** every address stays what it is, answers 403 and shows the closed
-  screen (`components/closed`): why, a way to write to us, and for somebody signed in
-  sign out, export and delete. No header, no footer, no link that would not open
+  screen (`components/closed`). A visitor sees a front page: what Orbit is, a button that
+  counts one more wish for their country, GitHub and our email address
+  ([ADR-0049](../../decisions/0049-a-front-page-where-orbit-is-closed.md)). Somebody signed in
+  sees why, and sign out, export and delete. Neither links to anything that would not open
   ([ADR-0046](../../decisions/0046-a-closed-country-replaces-the-app.md)).
 - **Two parts do it.** `App.tsx`, the router's root, draws the closed screen in place of
   the app, so the page is never made and reads nothing. `countryGate` refuses every
@@ -96,7 +98,8 @@ flowchart TD
 ## Events
 
 `sign_in_requested` and `signed_in` (method, form), `signed_in_with_passkey`,
-`welcome_done`, `tracking_answered` (answer, place), `country_blocked` (country, route).
+`welcome_done`, `tracking_answered` (answer, place), `country_blocked` (country, route),
+`country_wanted` (country).
 See [observability.md](../../runbooks/observability.md).
 
 ## Tests

@@ -52,7 +52,7 @@ export default function McpDocsPage() {
             <a href="https://modelcontextprotocol.io" class="underline underline-offset-2">
               Model Context Protocol
             </a>{' '}
-            (MCP) over streamable HTTP.
+            (MCP).
           </>
         }
         contents={CONTENTS}
@@ -130,13 +130,6 @@ export default function McpDocsPage() {
               { name: 'Never deleted', text: 'Cards. A finished or unwanted one is resolved.' },
             ]}
           />
-          <h3>Older names</h3>
-          <p>
-            Four tools have clearer names now. The old ones keep working: <code>delete_board</code>{' '}
-            (<code>retire_board</code>), <code>delete_team</code> (<code>deactivate_team</code>),{' '}
-            <code>change_board_access</code> (<code>set_board_access</code>) and{' '}
-            <code>resolve_access_request</code> (<code>answer_access_request</code>).
-          </p>
         </section>
 
         <section id="mentions">

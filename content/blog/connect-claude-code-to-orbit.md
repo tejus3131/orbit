@@ -27,7 +27,7 @@ claude mcp add --transport http orbit https://orbit.tejusgupta.dev/api/mcp
 ```
 
 Orbit speaks the [Model Context Protocol](https://modelcontextprotocol.io)
-(MCP) over streamable HTTP.
+(MCP).
 
 ## 2. Sign in and allow it
 

@@ -73,6 +73,12 @@ declare module "virtual:file-routes" {
       $$route?: undefined;
     },
     {
+      path: "/api/interest";
+      page: false;
+      $POST: FileRouteLazyRef<Pick<typeof import("./src/routes/api/interest"), Extract<"POST", keyof typeof import("./src/routes/api/interest")>>>;
+      $$route?: undefined;
+    },
+    {
       path: "/api/mcp/*path";
       page: false;
       $GET: FileRouteLazyRef<Pick<typeof import("./src/routes/api/mcp/[...path]"), Extract<"GET", keyof typeof import("./src/routes/api/mcp/[...path]")>>>;
