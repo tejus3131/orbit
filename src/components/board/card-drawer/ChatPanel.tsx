@@ -18,6 +18,7 @@ import { splitFiles, type FileRef } from '../../../lib/file-refs';
 import { AddFilesButton, FileTray } from '../../files/AddFiles';
 import { MessageFiles } from '../../files/FileView';
 import { createUploads } from '../../files/uploads';
+import { LinkPreviews } from '../LinkPreviews';
 import { SendFailure } from '../SendFailure';
 import { MessageActions, MessageQuote, ReplyTo } from '../message-reply';
 import { tombstoneLine } from '../lines';
@@ -308,6 +309,7 @@ export function ChatPanel(props: {
                             row={comment.id}
                             mine={mine()}
                           />
+                          <LinkPreviews body={splitFiles(comment.body).text} mine={mine()} />
                         </Show>
                       </Show>
                     </div>

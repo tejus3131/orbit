@@ -34,6 +34,10 @@
     "directory": "./dist/client",
     "binding": "ASSETS",
   },
+  // Reads web pages for link previews, away from the secrets of this Worker
+  // (workers/links, ADR-0052). It must exist before this one is deployed;
+  // both workflows deploy it first. Bindings are not inherited by `env`.
+  "services": [{ "binding": "LINKS", "service": "orbit-links" }],
   "observability": {
     "enabled": true,
   },
@@ -52,6 +56,7 @@
   "env": {
     "preview": {
       "name": "orbit-preview",
+      "services": [{ "binding": "LINKS", "service": "orbit-links-preview" }],
       "vars": {
         "SUPABASE_URL": "https://nopozruoekakakvwfpmh.supabase.co",
         "SUPABASE_REGION": "ap-northeast-1",

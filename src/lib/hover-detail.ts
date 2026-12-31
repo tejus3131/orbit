@@ -8,6 +8,7 @@ import { cacheDelete, cacheGet, cachePut } from './cache';
 import type { CardClaim } from './card-links';
 import type { EntityStore } from './entity-store';
 import type { HoverKind, HoverTarget } from './hover-card';
+import { linkPreview, type LinkPreview } from './link-preview';
 import { decodeLabel, LABEL } from './reference-label';
 import { requireUser } from './require-user';
 import type { PublicStatus } from './status';
@@ -84,7 +85,8 @@ export type HoverDetail =
       workspaceId: string | null;
       /** A comment stands on a card. */
       card?: { id: string; title: string };
-    };
+    }
+  | ({ kind: 'link' } & LinkPreview);
 
 type Ask = { kind: HoverKind; id: string; boardId: string | null; workspaceId: string | null };
 
@@ -553,6 +555,11 @@ export type HoverAnswer = {
 export function createHoverReader() {
   const recent = new Map<string, { at: number; answer: Promise<HoverDetail | null> }>();
   return (target: HoverTarget, workspaceId: string | null): HoverAnswer => {
+    if (target.kind === 'link')
+      return {
+        saved: Promise.resolve(null),
+        fresh: linkPreview(target.id).then((found) => found && { kind: 'link', ...found }),
+      };
     const ask = askOf(target, workspaceId);
     const key = keyOf(ask);
     const saved = cacheGet<HoverDetail>(key).then((held) => held ?? fromSavedBoard(ask));

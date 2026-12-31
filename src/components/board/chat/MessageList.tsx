@@ -15,6 +15,7 @@ import { AgentBadge, bubbleClass, messageColumnClass, showWhole } from '../messa
 import { Button } from '../../ui/Button';
 import { splitFiles } from '../../../lib/file-refs';
 import { MessageFiles } from '../../files/FileView';
+import { LinkPreviews } from '../LinkPreviews';
 import { MessageActions, MessageQuote } from '../message-reply';
 import { tombstoneLine } from '../lines';
 import { chatRowKey } from '../../../lib/chat-rows';
@@ -317,6 +318,7 @@ export function MessageList(props: {
                           row={message.id}
                           mine={mine()}
                         />
+                        <LinkPreviews body={splitFiles(message.body).text} mine={mine()} />
                       </Show>
                     </Show>
                   </div>

@@ -199,6 +199,11 @@ export default function PrivacyPolicy() {
           you added but never sent is deleted after a day.
         </p>
         <p>
+          When someone writes a web link, our server opens that page to show its title. The site
+          sees our server, not you, and is not told who asked. We keep the title for a day, and your
+          browser keeps it for a week.
+        </p>
+        <p>
           Usage and agent records are kept for up to one year, screen recordings for up to 30 days,
           and logs and traces for up to 30 days. When your account is deleted, we also have the
           usage records and recordings linked to it deleted, which can take a few weeks. Logs and

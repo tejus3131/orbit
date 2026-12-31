@@ -6,7 +6,7 @@ import { createSignal, onCleanup } from 'solid-js';
 
 import { boardIn, panelOf } from './nav/panel';
 
-export type HoverKind = 'user' | 'card' | 'tag' | 'team' | 'board' | 'message' | 'comment';
+export type HoverKind = 'user' | 'card' | 'tag' | 'team' | 'board' | 'message' | 'comment' | 'link';
 
 export type HoverTarget = {
   kind: HoverKind;
@@ -29,7 +29,9 @@ export const LEAVE_MS = 250;
 // already) and a comment in its thread.
 const SELECTOR =
   '[data-user-id], [data-card-ref], [data-card-id]:not([data-card]), [data-tag-id], [data-team-id], ' +
-  '[data-board-id], [data-message-id], [data-comment-id]:not(li)';
+  '[data-board-id], [data-message-id], [data-comment-id]:not(li), ' +
+  // Web links on a card and in a description; a message shows them below itself.
+  'a[data-web-link], .prose-card:not(.orb-bubble) a[href^="http"]';
 // In a list you choose from, a card would cover the next choice. What is
 // outside an open dialog cannot be reached, so nothing opens from inside one.
 const QUIET = '[role="menu"], [role="listbox"], dialog, [data-hover-card]';
@@ -51,6 +53,11 @@ export function hoverTarget(node: EventTarget | null): HoverTarget | null {
     of('team', 'team-id') ??
     of('board', 'board-id');
   if (found) return found;
+  const link = chip as HTMLAnchorElement;
+  if (link.href && /^https?:/.test(link.href) && !link.closest('[contenteditable="true"]'))
+    return link.host === window.location.host
+      ? null
+      : { kind: 'link', id: link.href, chip, rect: chip.getBoundingClientRect() };
   const cited = of('card', 'card-ref');
   if (!cited) return null;
   const { pathname, search } = window.location;

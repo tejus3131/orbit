@@ -18,6 +18,7 @@ import { EntityChip } from '../ui/EntityChip';
 import { Skeleton } from '../ui/Feedback';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/icon-paths';
+import { copyText } from '../ui/pointer-menu';
 import { FOCUS } from '../ui/styles';
 
 type Of<K extends HoverDetail['kind']> = Extract<HoverDetail, { kind: K }>;
@@ -43,6 +44,8 @@ export function hoverAddress(detail: HoverDetail): string {
         ? `${board}?card=${detail.card.id}&comment=${detail.id}`
         : `${board}?chat=${detail.id}`;
     }
+    case 'link':
+      return detail.url;
   }
 }
 
@@ -60,6 +63,8 @@ export function hoverName(detail: HoverDetail): string {
       return detail.name;
     case 'message':
       return `Message from ${detail.author.name}`;
+    case 'link':
+      return detail.title;
   }
 }
 
@@ -70,6 +75,7 @@ const OPEN: Record<HoverDetail['kind'], string> = {
   card: 'Open card',
   board: 'Open board',
   message: 'Open message',
+  link: 'Open in a new tab',
 };
 
 const many = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`;
@@ -103,18 +109,27 @@ export function HoverCard(props: {
         <Match when={as('message')}>
           {(it) => <MessageBody it={it()} href={props.href} go={go} />}
         </Match>
+        <Match when={as('link')}>{(it) => <LinkBody it={it()} />}</Match>
       </Switch>
       <Show when={props.waiting}>
         <Skeleton class="h-10 w-full" />
       </Show>
       <div class="mt-auto flex items-center gap-orb-1 pt-orb-1">
-        <a href={props.href} onClick={go} class={buttonClass('secondary', 'sm')}>
+        <a
+          href={props.href}
+          target={props.detail.kind === 'link' ? '_blank' : undefined}
+          rel={props.detail.kind === 'link' ? 'noopener noreferrer' : undefined}
+          onClick={go}
+          class={buttonClass('secondary', 'sm')}
+        >
           {OPEN[props.detail.kind]}
         </a>
         <Button
           variant="ghost"
           size="sm"
           onClick={() => {
+            if (props.detail.kind === 'link')
+              return void copyText(props.detail.url, 'Link copied.');
             const [path = '', query] = hoverAddress(props.detail).split('?');
             void copyShareLink(path, query ? `?${query}` : '');
           }}
@@ -423,6 +438,16 @@ function BoardBody(props: Body<'board'>) {
         </For>
       </Chips>
     </>
+  );
+}
+
+function LinkBody(props: { it: Of<'link'> }) {
+  return (
+    <div class="min-w-0">
+      <p class="truncate text-orb-xs text-orb-text-3">{props.it.site}</p>
+      <p class="line-clamp-2 text-orb-base font-semibold break-words">{props.it.title}</p>
+      <p class="line-clamp-3 text-orb-sm break-words text-orb-text-2">{props.it.description}</p>
+    </div>
   );
 }
 
