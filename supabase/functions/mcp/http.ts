@@ -2,6 +2,7 @@
 // /register, /token), PAT auth, and the JSON-RPC dispatch (initialize,
 // tools/list, tools/call). Split from index.ts as a pure move (card
 // #137) — behaviour, tool surface, and error codes are unchanged.
+import { fileArguments, withStorage } from './files.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
 import brand from './brand.json' with { type: 'json' };
 import { CORS, json, serviceClient, sha256Hex } from './helpers.ts';
@@ -454,6 +455,10 @@ async function dispatchMcp(request: Request, trail: Trail): Promise<Response> {
           return reply({ content: [{ type: 'text', text: refused(String(args.action)) }], isError: true });
         }
       }
+      const file = tool.op === 'add_file' ? fileArguments(args) : null;
+      if (typeof file === 'string') {
+        return reply({ content: [{ type: 'text', text: `Error: ORB_VALIDATION \u2014 ${file}` }], isError: true });
+      }
       const toolStartedAt = Date.now();
       // The connection's boundary: null = unrestricted (legacy only), [] = no
       // workspace (account-only per-workspace token). p_token_id (0100) is for
@@ -505,7 +510,7 @@ async function dispatchMcp(request: Request, trail: Trail): Promise<Response> {
       const { data, error } = await service.rpc(tool.panelOnly ? 'panel_click_exec' : 'mcp_exec', {
         ...boundary,
         p_op: tool.panelOnly ? (click?.op ?? null) : read.op,
-        p_arg: tool.panelOnly ? clickArgs : read.args,
+        p_arg: tool.panelOnly ? clickArgs : (file?.args ?? read.args),
         ...(tool.panelOnly ? { p_code: args.code ?? null } : {}),
       });
       trail.workMs = Date.now() - toolStartedAt;
@@ -549,6 +554,18 @@ async function dispatchMcp(request: Request, trail: Trail): Promise<Response> {
           ...(result.code ? { _meta: { [CODE_KEY]: result.code } } : {}),
           isError: false,
         });
+      }
+      if (tool.op === 'add_file' || tool.op === 'get_files') {
+        try {
+          result.data = await withStorage(service, tool.op, args, result.data as Record<string, unknown>, file?.bytes ?? null, async (fileId) => {
+            const done = await service.rpc('mcp_exec', { ...boundary, p_op: 'finish_file', p_arg: { file_id: fileId } });
+            if (done.error || done.data?.ok !== true) throw new Error('the file did not arrive whole');
+            return done.data.data;
+          });
+        } catch (failure) {
+          mcpLog('error', { request_id: requestId, tool: tool.name, code: 'STORAGE' });
+          return reply({ content: [{ type: 'text', text: `Error: ${(failure as Error).message}. Try again.` }], isError: true });
+        }
       }
       // create_workspace names the connection page (0100); the database has
       // no origin, so the full link the agent hands its human is built here.

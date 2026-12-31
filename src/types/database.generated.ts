@@ -571,6 +571,52 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"file_trash": {
+                  Row: {
+                    "claimed_at": string | null,"created_at": string,"file_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "claimed_at"?: string | null,"created_at"?: string,"file_id": string
+                  }
+                  Update: {
+                    "claimed_at"?: string | null,"created_at"?: string,"file_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"files": {
+                  Row: {
+                    "channel_id": string,"created_at": string,"height": number | null,"id": string,"message_id": string | null,"mime": string,"name": string,"on_card": boolean,"ready": boolean,"size": number,"uploader": string,"width": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "channel_id": string,"created_at"?: string,"height"?: number | null,"id"?: string,"message_id"?: string | null,"mime": string,"name": string,"on_card"?: boolean,"ready"?: boolean,"size": number,"uploader": string,"width"?: number | null
+                  }
+                  Update: {
+                    "channel_id"?: string,"created_at"?: string,"height"?: number | null,"id"?: string,"message_id"?: string | null,"mime"?: string,"name"?: string,"on_card"?: boolean,"ready"?: boolean,"size"?: number,"uploader"?: string,"width"?: number | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "files_channel_id_fkey"
+      columns: ["channel_id"]
+isOneToOne: false
+      referencedRelation: "channels"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "files_message_id_fkey"
+      columns: ["message_id"]
+isOneToOne: false
+      referencedRelation: "messages"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "files_uploader_fkey"
+      columns: ["uploader"]
+isOneToOne: false
+      referencedRelation: "teams"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"list_seq": {
                   Row: {
                     "last_pos": number,"list_id": string
@@ -1267,6 +1313,9 @@ isOneToOne: false
 "claim_analytics_erasures":
 { Args: Record<PropertyKey, never>; Returns: string[]
                            },
+"claim_file_trash":
+{ Args: Record<PropertyKey, never>; Returns: string[]
+                           },
 "claim_key":
 { Args: { "p_token": string }; Returns: string
                            },
@@ -1298,6 +1347,15 @@ isOneToOne: false
                            },
 "finish_analytics_erasures":
 { Args: { "p_account_ids": (string)[] }; Returns: undefined
+                           },
+"finish_file":
+{ Args: { "p_id": string }; Returns: Json
+                           },
+"finish_file_as":
+{ Args: { "p_id": string,"p_user_id": string }; Returns: Json
+                           },
+"finish_file_trash":
+{ Args: { "p_ids": (string)[] }; Returns: undefined
                            },
 "finish_news_email":
 { Args: { "p_delivery": string }; Returns: undefined
@@ -1362,6 +1420,9 @@ isOneToOne: false
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
 "mcp_add_comment":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
+"mcp_add_file":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
 "mcp_add_team_member":
@@ -1478,6 +1539,9 @@ isOneToOne: false
 "mcp_finish_card":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
+"mcp_finish_file":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
 "mcp_get_board":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
@@ -1491,6 +1555,9 @@ isOneToOne: false
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
 "mcp_get_cards":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
+"mcp_get_files":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
 "mcp_get_me":
@@ -1553,6 +1620,9 @@ isOneToOne: false
 "mcp_mark_notification_unread":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
+"mcp_may_file":
+{ Args: { "p_channel": Omit<Database["public"]['Tables']["channels"]['Row'], Database["public"]['Tables']["channels"]['ComputedFields']>,"p_on_card": boolean,"p_scope": (string)[],"p_ws_ops": Json }; Returns: boolean
+                           },
 "mcp_merge_tags":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
@@ -1575,6 +1645,9 @@ isOneToOne: false
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
 "mcp_remove_card_link":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
+"mcp_remove_file":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
 "mcp_remove_member":
@@ -1772,6 +1845,12 @@ isOneToOne: false
 "realtime_topic_version_allows":
 { Args: { "p_topic": string }; Returns: boolean
                            },
+"remove_file":
+{ Args: { "p_id": string }; Returns: undefined
+                           },
+"remove_file_as":
+{ Args: { "p_id": string,"p_user_id": string }; Returns: undefined
+                           },
 "request_account_deletion":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
@@ -1825,6 +1904,12 @@ isOneToOne: false
                            },
 "snapshot_due":
 { Args: { "p_every": string,"p_kind": string }; Returns: boolean
+                           },
+"start_file":
+{ Args: { "p_arg": Json }; Returns: string
+                           },
+"start_file_as":
+{ Args: { "p_arg": Json,"p_user_id": string }; Returns: string
                            },
 "start_scheduled_statuses":
 { Args: Record<PropertyKey, never>; Returns: undefined

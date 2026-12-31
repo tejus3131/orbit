@@ -77,12 +77,16 @@ function Modal(props: ModalProps & { class: string }) {
   );
 }
 
-export function Dialog(props: ModalProps & { size?: 'sm' | 'md' }) {
+export function Dialog(props: ModalProps & { size?: 'sm' | 'md' | 'lg' }) {
   return (
     <Modal
       {...props}
-      class={`orb-dialog m-auto rounded-orb-lg ${
-        props.size === 'md' ? 'w-[min(560px,calc(100vw-32px))]' : 'w-[min(400px,calc(100vw-32px))]'
+      class={`orb-dialog m-auto text-left rounded-orb-lg ${
+        {
+          sm: 'w-[min(400px,calc(100vw-32px))]',
+          md: 'w-[min(560px,calc(100vw-32px))]',
+          lg: 'w-[min(960px,calc(100vw-32px))]',
+        }[props.size ?? 'sm']
       }`}
     />
   );

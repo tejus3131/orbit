@@ -18,6 +18,7 @@ import { routeNameOf } from '../lib/route-name';
 import { sendEvents } from './events';
 import { forwardServerException, runDetached } from './exceptions';
 import { maybeEraseAnalytics } from './analytics-erasure';
+import { maybeClearFiles } from './file-trash';
 import { maybeSnapshot } from './system-snapshot';
 import { recordRequest, startTrace } from './telemetry';
 
@@ -148,6 +149,7 @@ export const requestLogger: StartMiddleware = async (event, next) => {
     record(response.status, response.status >= 500 ? `http_${response.status}` : null);
     void runDetached(maybeSnapshot());
     void runDetached(maybeEraseAnalytics());
+    void runDetached(maybeClearFiles());
     return response;
   } catch (error) {
     record(500, serverErrorCodeOf(error));

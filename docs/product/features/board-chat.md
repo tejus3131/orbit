@@ -35,6 +35,9 @@ board's chat is for me."
   (`src/lib/quote.ts`, [ADR-0051](../../decisions/0051-answers-quote-and-links-name.md)).
   A press on it goes there, loading older pages when needed. Its author gets a
   `reply` notification.
+- **Files:** pick, paste or drop images, PDFs, video and audio, at most five a
+  message. Stored as `[name](file:<id>)` (`src/lib/files.ts`, `0178`,
+  [ADR-0053](../../decisions/0053-files-are-written-like-mentions.md)).
 - **Unread:** the read position is a message number per person and
   channel (`channel_state.last_read_seq`), which only moves forward.
   The screens still speak in times (`get_chat_seen` / `mark_chat_seen`);
