@@ -36,7 +36,7 @@ export function OfflineToast() {
         <div
           role="status"
           aria-live="polite"
-          class="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-xl border border-neutral-200 bg-white px-4 py-2.5 text-sm shadow-lg dark:border-neutral-800 dark:bg-neutral-900"
+          class="fixed bottom-orb-4 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-orb-md border border-orb-line bg-orb-surface-2 px-orb-4 py-orb-3 text-orb-md text-orb-text shadow-orb-2"
         >
           {message()}
         </div>

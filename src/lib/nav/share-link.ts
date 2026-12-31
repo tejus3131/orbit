@@ -1,6 +1,7 @@
 // The Share button and its palette command: copy `origin/s/<code>` for the
 // page and panel in view (ADR-0036).
 import { showToast } from '../toasts';
+import { messageHref, type MessagePlace } from './message-place';
 import { sharePath } from './share';
 
 /** Whether this address can be shared (the button hides when it cannot). */
@@ -19,3 +20,9 @@ export async function copyShareLink(pathname: string, search: string): Promise<v
     showToast({ message: link, tone: 'plain' });
   }
 }
+
+/** The link of one message or comment: it opens the conversation there. */
+export const copyMessageLink = (
+  id: string,
+  place: Pick<MessagePlace, 'boardId' | 'cardId'>,
+): Promise<void> => copyShareLink(messageHref(id, place), '');

@@ -65,7 +65,10 @@ export function BoardCard(props: {
             <span class="flex -space-x-0.5">
               <For each={people().slice(0, 5)}>
                 {(member) => (
-                  <span class="rounded-orb-full ring-2 ring-orb-surface">
+                  <span
+                    class="rounded-orb-full ring-2 ring-orb-surface"
+                    data-user-id={member.user_id}
+                  >
                     <Avatar
                       src={member.avatar_url ?? undefined}
                       name={member.display_name ?? member.email ?? 'member'}
@@ -78,7 +81,11 @@ export function BoardCard(props: {
               <span>+{people().length - 5}</span>
             </Show>
             <For each={(props.access?.teams ?? []).slice(0, 3)}>
-              {(team) => <span class="truncate">@{team.name}</span>}
+              {(team) => (
+                <span class="truncate" data-team-id={team.teamId}>
+                  @{team.name}
+                </span>
+              )}
             </For>
             <Show when={(props.access?.teams.length ?? 0) > 3}>
               <span>+{(props.access?.teams.length ?? 0) - 3}</span>

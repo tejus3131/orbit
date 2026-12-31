@@ -7,7 +7,7 @@ import { showToast } from '../../lib/toasts';
 import { useOffline } from '../../lib/use-offline';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
-import { SettingsSection } from './SettingsSection';
+import { Section } from '../profile/Section';
 
 export function WorkspaceName(props: { workspaceId: string; name: string; isOwner: boolean }) {
   const offline = useOffline();
@@ -40,7 +40,7 @@ export function WorkspaceName(props: { workspaceId: string; name: string; isOwne
   };
 
   return (
-    <SettingsSection title="Name" hint={props.isOwner ? undefined : 'Only owners can change this.'}>
+    <Section title="Name" hint={props.isOwner ? undefined : 'Only owners can change this.'}>
       <Show when={props.isOwner} fallback={<p class="text-orb-md">{props.name}</p>}>
         <form class="flex gap-orb-2" onSubmit={rename}>
           <div class="w-72 min-w-0">
@@ -62,6 +62,6 @@ export function WorkspaceName(props: { workspaceId: string; name: string; isOwne
           </Button>
         </form>
       </Show>
-    </SettingsSection>
+    </Section>
   );
 }

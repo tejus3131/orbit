@@ -131,9 +131,7 @@ test('a card rename reaches the face, the drawer and the citation chip in one fr
   // body carries the bare org-wide number; the renderer's citation pass
   // turns it into a chip that reads "Roadmap › Seed card 20".
   await liveBoard(page).getByTitle('Board chat').click();
-  const composer = page.locator(
-    '[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]',
-  );
+  const composer = page.locator('[data-placeholder^="Message "]');
   await composer.click();
   // The run id keeps repeated journeys' rows apart — the seeded board's
   // chat accumulates every run's message (J4's tombstone rule).

@@ -465,3 +465,48 @@ describe('invalidate and the registry', () => {
     expect(rtV2TopicFor('board-b')).toBe(b);
   });
 });
+
+// ── answers (ADR-0051) ─────────────────────────────────────────────────
+
+describe('an answer', () => {
+  const answer = {
+    entity: 'board_message',
+    op: 'insert',
+    id: 'm1',
+    row: {
+      id: 'm1',
+      user_id: 'u1',
+      body: 'yes',
+      seq: 2,
+      created_at: '2026-01-01T00:00:01Z',
+      quote: { id: 'm0', user_id: 'u2', agent: false, body: 'shall we?', deleted: false },
+    },
+  } as never;
+
+  it('carries what it answers, and follows its edit and its deletion', async () => {
+    setRtV2AuthorResolver((id) => ({
+      display_name: id === 'u2' ? 'Mia' : 'Ada',
+      avatar_url: null,
+    }));
+    const topic = createRtV2BoardTopic('b1', { fetchChat: emptyChat, client: fakeClient({}) });
+    const signal = cancelSignal();
+    await pull(topic, signal);
+    topic.onRows([answer]);
+    const quote = async () => (await pull(topic, signal)).chat.find((r) => r.id === 'm1')?.quote;
+    expect(await quote()).toMatchObject({ id: 'm0', author: 'Mia', body: 'shall we?' });
+
+    // The original is older than what is loaded, so only the answer shows it.
+    topic.onRows([
+      {
+        entity: 'board_message',
+        op: 'update',
+        id: 'm0',
+        row: { id: 'm0', user_id: 'u2', body: 'shall we go?', edited_at: '2026-01-02T00:00:00Z' },
+      } as never,
+    ]);
+    expect(await quote()).toMatchObject({ body: 'shall we go?', deleted: false });
+
+    topic.onRows([{ entity: 'board_message', op: 'delete', id: 'm0', row: null } as never]);
+    expect(await quote()).toMatchObject({ body: '', deleted: true });
+  });
+});

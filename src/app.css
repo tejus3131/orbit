@@ -287,7 +287,15 @@ textarea:where(:not([data-orb])) {
    The prefix (@, #, "Board ›") tells them apart, not colour. The border
    keeps a chip visible inside a tinted message bubble. */
 .prose-card
-  :is(a[data-card-ref], .orb-mention, .orb-all-ref, .orb-board-ref, .orb-card-ref, .orb-tag-ref),
+  :is(
+    a[data-card-ref],
+    .orb-mention,
+    .orb-all-ref,
+    .orb-board-ref,
+    .orb-card-ref,
+    .orb-tag-ref,
+    .orb-message-ref
+  ),
 .orb-chip-all,
 .orb-chip-user,
 .orb-chip-card,
@@ -295,8 +303,23 @@ textarea:where(:not([data-orb])) {
   @apply rounded-orb-xs border border-orb-line-2 bg-orb-bg-2 px-1 font-medium text-orb-text no-underline hover:bg-orb-sel;
 }
 .prose-card
-  :is(a[data-card-ref], .orb-mention, .orb-all-ref, .orb-board-ref, .orb-card-ref, .orb-tag-ref) {
+  :is(
+    a[data-card-ref],
+    .orb-mention,
+    .orb-all-ref,
+    .orb-board-ref,
+    .orb-card-ref,
+    .orb-tag-ref,
+    .orb-message-ref
+  ) {
   @apply inline-flex max-w-full items-center text-[0.9em];
+}
+/* The ones that go somewhere (markdown.ts). */
+.prose-card [role='link'] {
+  @apply cursor-pointer;
+}
+.prose-card [role='link']:focus-visible {
+  @apply outline-2 outline-offset-2 outline-orb-accent-strong;
 }
 /* In the timeline a line is mostly names: plain words, not a row of boxes. */
 .orb-timeline :is(.orb-mention, .orb-tag-ref, .orb-backlink) {
@@ -343,33 +366,67 @@ textarea:where(:not([data-orb])) {
 }
 .orb-diff-text {
   @apply min-w-0 flex-1;
-} /* Rendered mention chips invite a hover (the detail card). */
-.prose-card .orb-mention {
-  @apply cursor-help;
-}
-.prose-card a[data-card-ref] {
-  @apply cursor-help;
 }
 /* A reference the viewer can't reach — board name and number stay hidden. */
 .prose-card .orb-locked-ref {
   @apply inline-flex items-center rounded-orb-xs bg-orb-bg-2 px-1.5 py-0.5 text-[0.85em] font-medium text-orb-text-3;
 }
 
-/* ── The mention composer (contenteditable chips) ─────────────────────
-   Mentions/citations are real non-editable nodes: one Backspace removes
-   a whole chip, and the raw markdown is never visible while typing. */
+/* ── The text box (components/editor) ─────────────────────────────────
+   Its text wears .prose-card, so writing looks like what is sent. Chips are
+   whole: one Backspace removes one. */
 .orb-composer {
   @apply cursor-text;
+  position: relative;
+  white-space: pre-wrap;
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
 }
+/* Empty, before the editor is here and after. It takes no room of its own. */
 .orb-composer:empty::before,
 .orb-composer.no-text::before {
   content: attr(data-placeholder);
   @apply text-orb-text-3;
+  float: left;
+  height: 0;
   pointer-events: none;
+}
+.orb-composer pre {
+  white-space: pre-wrap;
+}
+/* Markdown the box does not draw: tables, HTML. */
+.orb-composer pre[data-source] {
+  @apply border border-orb-line-2 bg-transparent text-orb-text-2;
+}
+.orb-composer code[data-source] {
+  @apply bg-transparent p-0 text-orb-text-3;
+}
+.orb-composer img {
+  @apply inline-block max-h-40;
+}
+.orb-composer .ProseMirror-separator {
+  display: inline !important;
+  width: 0 !important;
+  height: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+}
+.orb-composer li[data-task] {
+  @apply list-none;
+}
+.orb-composer li[data-task]::before {
+  content: '☐';
+  float: left;
+  margin-left: -1.25rem;
+}
+.orb-composer li[data-task='done']::before {
+  content: '☑';
+}
+.orb-composer .ProseMirror-selectednode {
+  outline: 2px solid var(--orb-accent-strong);
 }
 .orb-chip {
   @apply inline-flex items-center text-[0.9em];
-  user-select: all; /* a click selects the whole chip */
 }
 
 /* ── Reverted-write flash (#121) ─────────────────────────────────────

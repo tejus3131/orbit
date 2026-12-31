@@ -18,7 +18,7 @@ export async function addCard(list: Locator, title: string): Promise<void> {
   const listId = await list.getAttribute('data-column');
   await page.getByRole('button', { name: 'Add card', exact: true }).click();
   const form = page.getByRole('dialog', { name: 'New card' });
-  await form.getByLabel('List').selectOption(listId!);
+  await form.getByLabel('List', { exact: true }).selectOption(listId!);
   await form.getByLabel('Title').fill(title);
   await form.getByRole('button', { name: 'Add card' }).click();
   await expect(form).toBeHidden();

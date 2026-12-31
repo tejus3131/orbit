@@ -6,6 +6,7 @@ import { parseSearch, setFilter, type FilterKey } from '../../lib/search-syntax'
 import type { WorkspaceDetail } from '../../lib/workspaces';
 import { Button } from '../ui/Button';
 import { Checkbox } from '../ui/Choice';
+import { Input } from '../ui/Input';
 import { Popover } from '../ui/Popover';
 import { Select } from '../ui/Select';
 
@@ -38,15 +39,15 @@ function FilterMenu(props: {
       button={props.selected.length ? `${props.label} · ${props.selected.length}` : props.label}
     >
       <Show when={props.options.length >= SEARCHABLE_FROM}>
-        <input
-          data-orb
-          type="search"
-          aria-label={`Find a ${props.label.toLowerCase()}`}
-          placeholder="Find…"
-          class="mb-orb-2 w-full rounded-orb-sm border border-orb-line-2 bg-orb-surface px-orb-2 py-orb-1"
-          value={find()}
-          onInput={(event) => setFind(event.currentTarget.value)}
-        />
+        <div class="mb-orb-2">
+          <Input
+            type="search"
+            aria-label={`Find a ${props.label.toLowerCase()}`}
+            placeholder="Find…"
+            value={find()}
+            onInput={setFind}
+          />
+        </div>
       </Show>
       <div class="flex max-h-64 flex-col items-start overflow-y-auto">
         <For each={shown()} fallback={<p class="text-orb-text-3">Nothing to pick</p>}>

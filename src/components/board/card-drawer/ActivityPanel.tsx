@@ -5,6 +5,7 @@ import { For, Show, createMemo } from 'solid-js';
 import { useOffline } from '../../../lib/use-offline';
 import { createWindowList } from '../../../lib/create-window-list';
 import type { CardEventRow } from '../../../lib/boards';
+import { Button } from '../../ui/Button';
 import { TimelineRow } from './timeline-text';
 import { trailLines } from './trail';
 
@@ -25,7 +26,6 @@ export function ActivityPanel(props: {
   activityNeedsConnection: boolean;
   meId: string | null;
   onBodyClick: (event: MouseEvent) => void;
-  onBodyHover: (event: MouseEvent) => void;
 }) {
   // Older trail pages are server reads — hidden offline, like the
   // chat's "Load earlier" (nothing that can't be done stays silent).
@@ -52,26 +52,25 @@ export function ActivityPanel(props: {
       ref={(el) => (scrollerEl = el)}
       onScroll={trail.onScroll}
       data-scroll-area="card-activity"
-      class="min-h-0 flex-1 overflow-y-auto px-5 py-3"
+      class="min-h-0 flex-1 overflow-y-auto p-orb-4"
     >
       {/* ── activity timeline: every change, by whom ───────────────── */}
-      <div class="flex flex-col gap-1.5">
+      <div class="flex flex-col gap-orb-2">
         <Show
           when={props.events.length > 0}
           fallback={
             <Show
               when={props.activityNeedsConnection}
               fallback={
-                <p class="text-xs text-orb-text-3">
-                  Everything that happens to this card — moves, renames, tags, assignments — lands
-                  here.
+                <p class="text-orb-md text-orb-text-2">
+                  Moves, new names, tags and people show here.
                 </p>
               }
             >
               {/* #260: never loaded on this device + offline ≠ "nothing
                   has happened" — the history may exist; the device just
                   can't reach it. */}
-              <p class="text-xs text-orb-text-3">
+              <p class="text-orb-md text-orb-text-2">
                 Activity needs a connection — it isn’t saved on this device yet.
               </p>
             </Show>
@@ -83,7 +82,6 @@ export function ActivityPanel(props: {
             }}
             class="orb-timeline flex flex-col [&>li:first-child>h3]:pt-0"
             onClick={props.onBodyClick}
-            onMouseOver={props.onBodyHover}
           >
             {/* Windowed rendering (card #139): long trails render a
                 window around the scroll position; the spacers stand in
@@ -111,16 +109,12 @@ export function ActivityPanel(props: {
               ran out. */}
           <div class="flex items-center gap-2 pt-orb-2">
             <Show when={!props.loadingEarlier && !props.noMoreEarlier && !offline()}>
-              <button
-                type="button"
-                class="text-orb-xs font-medium text-orb-accent-text hover:underline"
-                onClick={() => void props.loadEarlier()}
-              >
+              <Button variant="ghost" size="sm" onClick={() => void props.loadEarlier()}>
                 Load earlier
-              </button>
+              </Button>
             </Show>
             <Show when={props.loadingEarlier}>
-              <span class="orb-wait text-orb-xs text-orb-text-3">Loading…</span>
+              <span class="orb-wait text-orb-sm text-orb-text-2">Loading…</span>
             </Show>
           </div>
         </Show>

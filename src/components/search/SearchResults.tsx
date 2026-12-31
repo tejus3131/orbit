@@ -5,6 +5,7 @@ import type { SearchHit } from '../../lib/boards';
 import { boardPath } from '../../lib/nav/addresses';
 import type { WorkspaceDetail } from '../../lib/workspaces';
 import { AssigneeAvatar } from '../board/AssigneeAvatar';
+import { TagChip } from '../TagChip';
 import { EntityChip, type Priority } from '../ui/EntityChip';
 
 export function SearchResults(props: {
@@ -15,7 +16,7 @@ export function SearchResults(props: {
   return (
     <ul
       aria-label="Results"
-      class="flex flex-col divide-y divide-orb-line rounded-orb-md border border-orb-line bg-orb-surface empty:hidden"
+      class="flex flex-col divide-y divide-orb-line rounded-orb-md border border-orb-line bg-orb-surface shadow-orb-1 empty:hidden"
       onKeyDown={(event) => {
         const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
         if (!step) return;
@@ -35,18 +36,21 @@ export function SearchResults(props: {
           >
             <a
               href={`${boardPath(hit.board_id, props.workspaceId)}?card=${hit.id}`}
-              class="flex flex-col gap-orb-1 px-orb-3 py-orb-3 hover:bg-orb-bg-2 focus-visible:bg-orb-sel"
+              class="flex flex-col gap-orb-1 px-orb-4 py-orb-3 hover:bg-orb-bg-2 focus-visible:bg-orb-sel"
             >
               <span class="flex items-baseline gap-orb-2">
                 <span class="shrink-0 font-orb-mono text-orb-sm text-orb-text-3">
                   {hit.number !== null ? `#${hit.number}` : '—'}
                 </span>
-                <span class="min-w-0 text-orb-md font-medium break-words text-orb-text">
+                <span
+                  class="min-w-0 text-orb-md font-medium break-words text-orb-text"
+                  data-card-id={hit.id}
+                >
                   {hit.title}
                 </span>
               </span>
               <span class="flex flex-wrap items-center gap-orb-2 text-orb-sm text-orb-text-3">
-                <span>{hit.board_name}</span>
+                <span data-board-id={hit.board_id}>{hit.board_name}</span>
                 <Show when={hit.resolved_at}>
                   <span class="rounded-orb-full bg-orb-bg-2 px-orb-2">Finished</span>
                 </Show>
@@ -54,7 +58,7 @@ export function SearchResults(props: {
                   <EntityChip entity={{ kind: 'priority', level: hit.priority as Priority }} />
                 </Show>
                 <For each={hit.tags}>
-                  {(tag) => <span class="rounded-orb-xs bg-orb-bg-2 px-1.5">#{tag.name}</span>}
+                  {(tag) => <TagChip tagId={tag.id} fallbackName={tag.name} />}
                 </For>
                 <For each={hit.assignees}>
                   {(teamId) => (

@@ -9,7 +9,7 @@ import {
   markNotificationSeen,
   type NotificationRow,
 } from '../lib/notifications';
-import { isChatRow, hrefToPath, notificationHref } from '../lib/notification-text';
+import { isChatRow, isTalkRow, hrefToPath, notificationHref } from '../lib/notification-place';
 import { isRowSeen, markSeenOptimistic, markUnseenOptimistic } from '../lib/inbox-seen';
 import { stampBoardChatSeen } from '../lib/board-chat-seen';
 import { markSeen } from '../lib/seen';
@@ -217,7 +217,7 @@ export function NotificationBell() {
   /** Reading a chat/mention row clears its on-screen indicator too:
    *  the board chat's dot and the card's unseen-comments badge. */
   const clearIndicators = (row: NotificationRow) => {
-    if (row.kind !== 'chat' && row.kind !== 'mention' && row.kind !== 'comment') return;
+    if (!isTalkRow(row)) return;
     if (row.card_id) markSeen(row.card_id, Number.MAX_SAFE_INTEGER);
     // The board stamp advances to the notification's instant (server
     // clock) — never the client's wall clock, which could run fast and

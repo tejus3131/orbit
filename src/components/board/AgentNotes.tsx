@@ -4,6 +4,8 @@ import { Show, createSignal } from 'solid-js';
 
 import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
+import { Textarea } from '../ui/Input';
+import { SectionTitle } from '../ui/SectionTitle';
 import { FOCUS } from '../ui/styles';
 import { loadNotes, saveNotes } from '../../lib/board-outbox/direct-sends';
 import { errorCodeOf } from '../../lib/errors/catalogue';
@@ -63,16 +65,28 @@ export function AgentNotes(props: { subject: NotesSubject; canEdit: boolean }) {
   };
 
   return (
-    <section class="flex flex-col gap-orb-2 text-orb-sm" data-agent-notes>
-      <button
-        type="button"
-        aria-expanded={open() ? 'true' : 'false'}
-        class={`flex min-h-6 items-center gap-orb-1 self-start rounded-orb-xs text-orb-text-3 hover:text-orb-text pointer-coarse:min-h-11 ${FOCUS}`}
-        onClick={toggle}
+    <section class="flex flex-col gap-orb-2 text-orb-md" data-agent-notes>
+      <SectionTitle
+        actions={
+          <Show when={open() && notes() && draft() === null && props.canEdit && !offline()}>
+            <Button variant="ghost" size="sm" onClick={() => setDraft(notes()?.text ?? '')}>
+              Edit
+            </Button>
+          </Show>
+        }
       >
-        <Icon name={open() ? 'caret-down' : 'caret-right'} />
-        Agent notes
-      </button>
+        <button
+          type="button"
+          aria-expanded={open() ? 'true' : 'false'}
+          class={`inline-flex min-h-6 items-center gap-orb-1 rounded-orb-xs pointer-coarse:min-h-11 ${FOCUS}`}
+          onClick={toggle}
+        >
+          Agent notes
+          <span class="text-orb-text-3">
+            <Icon name={open() ? 'caret-down' : 'caret-right'} />
+          </span>
+        </button>
+      </SectionTitle>
       <Show when={open()}>
         <Show when={problem()}>
           <p role="alert" class="text-orb-danger">
@@ -94,33 +108,27 @@ export function AgentNotes(props: { subject: NotesSubject; canEdit: boolean }) {
                 <Show
                   when={notes()?.text}
                   fallback={
-                    <p class="text-orb-text-3">
+                    <p class="text-orb-text-2">
                       Nothing yet. Agents keep what their next run needs here.
                     </p>
                   }
                 >
-                  <pre class="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-orb-sm bg-orb-bg-2 p-orb-3 font-mono text-orb-xs text-orb-text-2">
+                  <pre class="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-orb-sm bg-orb-bg-1 p-orb-3 font-orb-mono text-orb-sm text-orb-text">
                     {notes()?.text}
                   </pre>
                 </Show>
-                <div class="flex items-center gap-orb-2 text-orb-xs text-orb-text-3">
-                  <span class="min-w-0 flex-1 truncate">{written()}</span>
-                  <Show when={props.canEdit && !offline()}>
-                    <Button variant="ghost" size="sm" onClick={() => setDraft(notes()?.text ?? '')}>
-                      Edit
-                    </Button>
-                  </Show>
-                </div>
+                <Show when={written()}>
+                  <p class="truncate text-orb-sm text-orb-text-3">{written()}</p>
+                </Show>
               </>
             }
           >
-            <textarea
+            <Textarea
               aria-label="Agent notes"
               rows={10}
               maxlength={20000}
-              class="w-full p-orb-3 font-mono text-orb-xs"
               value={draft() ?? ''}
-              onInput={(event) => setDraft(event.currentTarget.value)}
+              onInput={setDraft}
             />
             <div class="flex justify-end gap-orb-2">
               <Button

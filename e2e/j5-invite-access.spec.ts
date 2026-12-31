@@ -137,9 +137,7 @@ test('a blocked mention becomes an access request the admin grants from the bell
     await test.step('Mia mentions Vic — who cannot see the board', async () => {
       await gotoHydrated(mia, `/b/${BOARDS.private}`);
       await liveBoard(mia).getByTitle('Board chat').click();
-      const composer = mia.locator(
-        '[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]',
-      );
+      const composer = mia.locator('[data-placeholder^="Message "]');
       await composer.click();
       await composer.type(`${body} @`);
       await mia.getByRole('button', { name: /Vic Viewer/ }).click();
@@ -225,10 +223,7 @@ test('a blocked mention becomes an access request the admin grants from the bell
       const row = page.locator('li').filter({ hasText: 'Vic Viewer' });
       await expect(row).toBeVisible();
       await takeAccess(page, row);
-      await expect(row.getByRole('button', { name: 'None', exact: true })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      );
+      await expect(row.getByRole('combobox')).toHaveValue('');
       // Durability: the highlighted class above can be the optimistic
       // write (the UI reverts silently when the server rejects — see
       // the #154 bug reports). A fresh load re-reads the access from
@@ -236,10 +231,7 @@ test('a blocked mention becomes an access request the admin grants from the bell
       await gotoHydrated(page, `/b/${BOARDS.private}`);
       await liveBoard(page).getByTitle('Board settings — name, description, member access').click();
       await expect(row).toBeVisible();
-      await expect(row.getByRole('button', { name: 'None', exact: true })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      );
+      await expect(row.getByRole('combobox')).toHaveValue('');
     } catch (restoreError) {
       if (!failed) throw restoreError;
       console.error(

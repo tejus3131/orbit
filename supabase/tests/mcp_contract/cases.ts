@@ -454,7 +454,11 @@ export const CASES: Record<string, ToolCases> = {
   },
   add_comment: {
     happy: {
-      args: () => ({ card_id: world.card, body: 'contract happy comment' }),
+      args: () => ({
+        card_id: world.card,
+        body: 'contract happy comment',
+        reply_to: world.comment,
+      }),
       check: (d) => {
         uuid(d, 'comment_id');
       },
@@ -810,7 +814,11 @@ export const CASES: Record<string, ToolCases> = {
   },
   post_board_message: {
     happy: {
-      args: () => ({ board_id: world.board, body: 'contract happy message' }),
+      args: () => ({
+        board_id: world.board,
+        body: 'contract happy message',
+        reply_to: world.message,
+      }),
       check: (d) => {
         uuid(d, 'message_id');
       },

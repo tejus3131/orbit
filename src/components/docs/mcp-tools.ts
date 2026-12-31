@@ -212,7 +212,12 @@ export const TOOLS: { title: string; text: string; tools: Tool[] }[] = [
           "{ items, next_cursor } — the card's comments with author names, author_id = person_id",
         note: 'order: oldest (default) | newest',
       },
-      { name: 'add_comment', args: 'card_id, body, client_op?', returns: 'comment_id' },
+      {
+        name: 'add_comment',
+        args: 'card_id, body, reply_to?, client_op?',
+        returns: 'comment_id',
+        note: 'reply_to: the comment it answers',
+      },
       { name: 'edit_comment', args: 'comment_id, body', returns: '—', note: 'own comments only' },
       {
         name: 'delete_comment',
@@ -228,9 +233,9 @@ export const TOOLS: { title: string; text: string; tools: Tool[] }[] = [
       },
       {
         name: 'post_board_message',
-        args: 'board_id, body, client_op?',
+        args: 'board_id, body, reply_to?, client_op?',
         returns: 'message_id',
-        note: 'posts to the board chat',
+        note: 'reply_to: the message it answers',
       },
       {
         name: 'edit_board_message',

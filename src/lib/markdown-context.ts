@@ -35,7 +35,10 @@ export function createMarkdownContext(props: {
       cardRefs: new Map(numbered),
       accessibleCardIds: new Set([...props.cards, ...props.crossCards].map((c) => c.id)),
       crossCards: new Map(
-        props.crossCards.map((c) => [c.id, { title: title(c), board: c.board_name }]),
+        [
+          ...props.cards.map((c) => ({ ...c, board_name: props.boardName ?? 'Board' })),
+          ...props.crossCards,
+        ].map((c) => [c.id, { title: title(c), board: c.board_name }]),
       ),
     };
   };

@@ -76,9 +76,7 @@ test('board chat: mention a member, edit, delete', async ({ page }) => {
   await liveBoard(page).getByTitle('Board chat').click();
 
   await test.step('send a message mentioning Vic', async () => {
-    const composer = page.locator(
-      '[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]',
-    );
+    const composer = page.locator('[data-placeholder^="Message "]');
     await composer.click();
     await composer.type(`${body} @`);
     // The mention menu's option: the display name, the email as the hint.
@@ -96,7 +94,7 @@ test('board chat: mention a member, edit, delete', async ({ page }) => {
   await test.step('the author edits her just-posted message (no reload)', async () => {
     const row = page.locator('[data-msg-id]').filter({ hasText: body });
     await row.getByTitle('Edit message').click();
-    const editor = page.locator('[data-placeholder="Edit message…"]');
+    const editor = page.locator('[data-placeholder="Edit message"]');
     await editor.click();
     // Replace the whole draft: the contenteditable holds text + chip.
     await editor.press('ControlOrMeta+a');
@@ -135,9 +133,7 @@ test('card comments: cite a card, edit, delete', async ({ page }) => {
   await drawer.getByRole('tab', { name: /Comments/ }).click();
 
   await test.step('comment citing the next card', async () => {
-    const composer = drawer.locator(
-      '[data-placeholder="Write a comment… markdown, @ to mention, # to cite a card"]',
-    );
+    const composer = drawer.locator('[data-placeholder="Write a comment"]');
     await composer.click();
     await composer.type(`${body} about #`);
     // The citation menu: the card's number with its title as the hint.
@@ -153,7 +149,7 @@ test('card comments: cite a card, edit, delete', async ({ page }) => {
   await test.step('the author edits her just-posted comment (no reload)', async () => {
     const row = drawer.locator('[data-comment-id]').filter({ hasText: body });
     await row.getByTitle('Edit comment').click();
-    const editor = drawer.locator('[data-placeholder="Edit comment…"]');
+    const editor = drawer.locator('[data-placeholder="Edit comment"]');
     await editor.click();
     await editor.press('ControlOrMeta+a');
     await editor.type(edited);
@@ -195,9 +191,7 @@ test('board chat: an editor opened mid-window survives the id swap (unguarded)',
 
   await test.step('open the editor on the provisional row, then let the swap land', async () => {
     const hold = await holdPost(page, body);
-    const composer = page.locator(
-      '[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]',
-    );
+    const composer = page.locator('[data-placeholder^="Message "]');
     await composer.click();
     await composer.type(body);
     await page.getByRole('button', { name: 'Send', exact: true }).click();
@@ -208,7 +202,7 @@ test('board chat: an editor opened mid-window survives the id swap (unguarded)',
     expect(provisionalId).toBeTruthy(); // the client temp id, pre-swap
 
     await row.getByTitle('Edit message').click();
-    const editor = page.locator('[data-placeholder="Edit message…"]');
+    const editor = page.locator('[data-placeholder="Edit message"]');
     await editor.click();
     await editor.press('ControlOrMeta+a');
     await editor.type(typed);
@@ -222,7 +216,7 @@ test('board chat: an editor opened mid-window survives the id swap (unguarded)',
   });
 
   await test.step('the editor kept its draft and focus; Save edits the durable row', async () => {
-    const editor = page.locator('[data-placeholder="Edit message…"]');
+    const editor = page.locator('[data-placeholder="Edit message"]');
     await expect(editor).toBeVisible();
     await expect(editor).toBeFocused();
     await expect(editor).toHaveText(typed, { useInnerText: true });
@@ -246,9 +240,7 @@ test('board chat: an editor reopened mid-edit survives the guarded swap', async 
 
   await test.step('save an edit inside the window, then reopen the editor', async () => {
     const hold = await holdPost(page, body);
-    const composer = page.locator(
-      '[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]',
-    );
+    const composer = page.locator('[data-placeholder^="Message "]');
     await composer.click();
     await composer.type(body);
     await page.getByRole('button', { name: 'Send', exact: true }).click();
@@ -262,7 +254,7 @@ test('board chat: an editor reopened mid-edit survives the guarded swap', async 
     // the still-unacked create, so the row is GUARDED by it — the
     // merge's in-place path when the swap arrives.
     await row.getByTitle('Edit message').click();
-    const editor = page.locator('[data-placeholder="Edit message…"]');
+    const editor = page.locator('[data-placeholder="Edit message"]');
     await editor.click();
     await editor.press('ControlOrMeta+a');
     await editor.type(firstEdit);
@@ -282,7 +274,7 @@ test('board chat: an editor reopened mid-edit survives the guarded swap', async 
   });
 
   await test.step('the editor survived the in-place swap; Save persists', async () => {
-    const editor = page.locator('[data-placeholder="Edit message…"]');
+    const editor = page.locator('[data-placeholder="Edit message"]');
     await expect(editor).toBeVisible();
     await expect(editor).toBeFocused();
     await editingRow(page, 'data-msg-id')
@@ -307,9 +299,7 @@ test('card comments: an editor and an armed delete survive the id swap', async (
 
   await test.step('a comment editor opened mid-window survives the swap', async () => {
     const hold = await holdPost(page, body);
-    const composer = drawer.locator(
-      '[data-placeholder="Write a comment… markdown, @ to mention, # to cite a card"]',
-    );
+    const composer = drawer.locator('[data-placeholder="Write a comment"]');
     await composer.click();
     await composer.type(body);
     await page.getByRole('button', { name: 'Send', exact: true }).click();
@@ -320,7 +310,7 @@ test('card comments: an editor and an armed delete survive the id swap', async (
     expect(provisionalId).toBeTruthy();
 
     await row.getByTitle('Edit comment').click();
-    const editor = drawer.locator('[data-placeholder="Edit comment…"]');
+    const editor = drawer.locator('[data-placeholder="Edit comment"]');
     await editor.click();
     await editor.press('ControlOrMeta+a');
     await editor.type(typed);
@@ -341,9 +331,7 @@ test('card comments: an editor and an armed delete survive the id swap', async (
 
   await test.step('a delete armed on the provisional row still fires after the swap', async () => {
     const hold = await holdPost(page, second);
-    const composer = drawer.locator(
-      '[data-placeholder="Write a comment… markdown, @ to mention, # to cite a card"]',
-    );
+    const composer = drawer.locator('[data-placeholder="Write a comment"]');
     await composer.click();
     await composer.type(second);
     await page.getByRole('button', { name: 'Send', exact: true }).click();

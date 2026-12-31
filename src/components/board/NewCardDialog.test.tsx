@@ -47,6 +47,22 @@ const type = (label: string, value: string) => {
   fireEvent.input(screen.getByLabelText(label), { target: { value } });
   flush();
 };
+/** The links' picker, opened as the browser does it, with an address typed. */
+const typeLink = (value: string) => {
+  const button = screen.getByRole('button', { name: 'Add a link' });
+  const popup = document.getElementById(button.getAttribute('popovertarget')!)!;
+  const toggle = (newState: string) => {
+    for (const event of ['beforetoggle', 'toggle']) {
+      fireEvent(popup, Object.assign(new Event(event), { newState }));
+      flush();
+    }
+  };
+  toggle('open');
+  fireEvent.input(popup.querySelector('input')!, { target: { value } });
+  flush();
+  // Leaving the field, as the press on "Add card" does.
+  return () => toggle('closed');
+};
 const submit = () => {
   fireEvent.click(screen.getByText('Add card'));
   flush();
@@ -61,7 +77,7 @@ describe('NewCardDialog', () => {
     type('Title', '  Ship it ');
     fireEvent.change(screen.getByLabelText('List'), { target: { value: 'l2' } });
     fireEvent.change(screen.getByLabelText('Priority'), { target: { value: 'high' } });
-    type('Link address', 'https://example.com/spec');
+    typeLink('https://example.com/spec')();
     submit();
     expect(onAdd).toHaveBeenCalledExactlyOnceWith('l2', 'Ship it', {
       description: '',
@@ -83,13 +99,13 @@ describe('NewCardDialog', () => {
     expect(onAdd.mock.calls[0]?.[0]).toBe('l1');
   });
 
-  it('refuses a link another open card has, and says which', () => {
+  it('refuses a link another open card has, and says which', async () => {
     const { onAdd } = open();
     type('Title', 'Twice');
-    type('Link address', 'https://github.com/a/b/pull/1');
+    typeLink('https://github.com/a/b/pull/1')();
     submit();
     expect(onAdd).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert').textContent).toContain('#7');
+    expect((await screen.findByRole('alert')).textContent).toContain('#7');
   });
 
   it('keeps what was typed when it is closed', () => {

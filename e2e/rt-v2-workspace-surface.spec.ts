@@ -280,10 +280,9 @@ test('teams: a create and a membership ride the topic with zero workspace-detail
 
   await test.step('add Mia to the team', async () => {
     await gotoHydrated(olivia, teamHref!);
-    await olivia
-      .getByLabel('Add a member')
-      .selectOption({ label: 'Mia Member' }, { timeout: 10_000 });
-    await olivia.getByRole('button', { name: 'Add', exact: true }).click({ timeout: 10_000 });
+    await olivia.getByRole('button', { name: 'Add people' }).click({ timeout: 10_000 });
+    await olivia.getByRole('combobox', { name: 'Find someone to add' }).fill('Mia');
+    await olivia.getByRole('option', { name: /Mia Member/ }).click({ timeout: 10_000 });
     // The observer's team members list gains Mia from the folded
     // team_member row — no full detail read on her side.
     await expect(page.locator('li').filter({ hasText: 'Mia Member' }).first()).toBeVisible({

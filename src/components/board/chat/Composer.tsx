@@ -6,8 +6,9 @@ import { Show } from 'solid-js';
 
 import { useOffline } from '../../../lib/use-offline';
 import { SmartTextarea } from '../SmartTextarea';
-import { Button } from '../../ui/Button';
-import type { CardView, CrossCard } from '../../../lib/boards';
+import { ReplyTo } from '../message-reply';
+import type { BoardMessageRow, CardView, CrossCard } from '../../../lib/boards';
+import { SendButton } from '../../editor/SendButton';
 import type { Member, TeamView } from '../../../lib/workspaces';
 
 export function Composer(props: {
@@ -26,6 +27,11 @@ export function Composer(props: {
   draft: string;
   setDraft: (draft: string) => void;
   post: () => void;
+  /** The message being answered, and the loaded ones. */
+  answering: BoardMessageRow | null;
+  messages: BoardMessageRow[];
+  dropReply: () => void;
+  myId: string | null;
 }) {
   const offline = useOffline();
   return (
@@ -35,7 +41,7 @@ export function Composer(props: {
         <Show
           when={offline()}
           fallback={
-            <p class="text-center text-xs text-orb-text-3">
+            <p class="text-center text-orb-sm text-orb-text-2">
               View only — ask an admin for write access to chat.
             </p>
           }
@@ -45,12 +51,20 @@ export function Composer(props: {
       }
     >
       <form
-        class="flex flex-col gap-2"
         onSubmit={(event) => {
           event.preventDefault();
           props.post();
         }}
       >
+        <ReplyTo
+          row={props.answering}
+          what="message"
+          rows={props.messages}
+          myId={props.myId}
+          members={props.members}
+          teams={props.teams}
+          onDrop={props.dropReply}
+        />
         <SmartTextarea
           value={props.draft}
           onInput={props.setDraft}
@@ -63,20 +77,12 @@ export function Composer(props: {
           workspaceBoards={props.workspaceBoards}
           boardName={props.boardName}
           board={{ id: props.boardId, name: props.boardName }}
-          rows={2}
+          rows={1}
           sendOnEnter
           onSend={() => props.post()}
-          placeholder="Message the board… @ to mention, # to cite a card or tag"
+          placeholder={`Message ${props.boardName}`}
+          actions={<SendButton label="Send" disabled={!props.draft.trim()} />}
         />
-        <div class="flex items-center justify-between">
-          <span class="text-orb-xs text-orb-text-3">
-            <kbd class="rounded border border-orb-line-2 px-1">Enter</kbd> to send ·
-            <span class="font-semibold">#</span> cite
-          </span>
-          <Button type="submit" size="sm" disabled={!props.draft.trim()}>
-            Send
-          </Button>
-        </div>
       </form>
     </Show>
   );

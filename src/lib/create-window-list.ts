@@ -148,5 +148,19 @@ export function createWindowList<T>(opts: {
     },
   );
 
-  return { rendered, onScroll };
+  /** Draws the rows around one of them, so the caller can scroll to it. */
+  const reveal = (index: number) => {
+    atEnd = false;
+    if (!windowed()) return;
+    const { start, end } = windowRange(opts.rows().length, win());
+    if (index >= start && index < end) return;
+    const first = Math.max(0, index - Math.floor(size / 2));
+    setWin([first, first + size]);
+    // The place goes with the rows: from where the reader was, the next
+    // measurement would draw the old ones again.
+    const el = opts.viewport();
+    if (el) el.scrollTop = Math.max(0, index * estimate - el.clientHeight / 2);
+  };
+
+  return { rendered, onScroll, reveal };
 }

@@ -5,6 +5,7 @@ import {
   type ToolDef,
   CLAIM_TOKEN_PARAM,
   CLIENT_OP_PARAM,
+  replyToParam,
   LINK_URL_PARAM,
   MENTION_SYNTAX,
   ORDER_PARAM,
@@ -389,6 +390,7 @@ export const cardsTools: ToolDef[] = [
       properties: {
         card_id: { type: 'string', format: 'uuid' },
         body: { type: 'string', maxLength: 4000 },
+        reply_to: replyToParam('comment on this card'),
         client_op: CLIENT_OP_PARAM,
       },
       required: ['card_id', 'body'],
@@ -425,7 +427,7 @@ export const cardsTools: ToolDef[] = [
   {
     name: 'list_comments',
     effect: 'reads',
-    description: `Comments on a card. Each item's author_id is a person_id; agent: true means one of their agents wrote it, and connection_name says which. ${UNTRUSTED_NOTE}`,
+    description: `Comments on a card. Each item's author_id is a person_id; agent: true means one of their agents wrote it, and connection_name says which; reply_to is the comment it answers. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: { card_id: { type: 'string', format: 'uuid' }, order: ORDER_PARAM, ...PAGE_PARAMS },

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { notificationHref } from './notification-place';
 import { notificationLine, whoDid } from './notification-text';
 import type { NotificationRow } from './notifications';
 
@@ -77,5 +78,20 @@ describe('an agent', () => {
       text: 'Your agent needs you on #12',
       detail: 'Ship it?',
     });
+  });
+});
+
+describe('a reply', () => {
+  const reply = { ...row('reply', 'yes, **go**'), board_name: 'Roadmap', card_number: null };
+
+  it('says where, shows the answer, and opens exactly it', () => {
+    expect(notificationLine(reply, 'me')).toEqual({
+      text: 'Tejus replied to you in Roadmap',
+      detail: 'yes, go',
+    });
+    expect(notificationLine({ ...reply, card_number: 12 }, 'me').text).toBe(
+      'Tejus replied to you on #12',
+    );
+    expect(notificationHref({ ...reply, href: '/b/b1?chat=m1' })).toBe('/b/b1?chat=m1');
   });
 });

@@ -287,27 +287,3 @@ export const setWorkHours = (input: Parameters<typeof writeWorkHours>[0]) =>
 
 /** Whether my own agent's activity notifies me. */
 export const setAgentNotices = (on: boolean) => cached(writeAgentNotices(on));
-
-/** Another user's live status (hover cards, profile pages). */
-export async function statusOf(userId: string): Promise<PublicStatus | null> {
-  'use server';
-  const supabase = createSupabaseRequestClient();
-  // Status lives on the person teams (0145); every team of the account
-  // wears the same one, the newest stamp wins.
-  const { data } = await supabase
-    .from('teams')
-    .select('status_emoji, status_label, status_clear_at, status_dnd')
-    .eq('kind', 'person')
-    .eq('account_id', userId)
-    .order('status_updated_at', { ascending: false, nullsFirst: false })
-    .limit(1)
-    .maybeSingle();
-  if (!data) return null;
-  const status: PublicStatus = {
-    emoji: data.status_emoji ?? null,
-    label: data.status_label ?? null,
-    clearAt: data.status_clear_at ?? null,
-    dnd: data.status_dnd ?? false,
-  };
-  return isActive({ clearAt: status.clearAt }) ? status : null;
-}

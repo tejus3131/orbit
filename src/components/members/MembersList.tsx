@@ -129,11 +129,12 @@ export function MembersList(props: {
             {(member) => {
               const teams = () => teamsOf(member.user_id);
               return (
-                <li class="flex flex-wrap items-center gap-x-orb-3 gap-y-orb-2 px-orb-4 py-orb-3">
+                <li class="flex flex-wrap items-center gap-x-orb-3 sm:flex-nowrap gap-y-orb-2 px-orb-4 py-orb-3">
                   <Avatar src={member.avatar_url ?? undefined} name={nameOf(member)} size={32} />
-                  <div class="min-w-0 flex-1">
+                  <div class="min-w-0 flex-1 sm:min-w-44">
                     <p class="flex items-center gap-orb-2">
                       <a
+                        data-user-id={member.user_id}
                         href={
                           member.person_id
                             ? personPath(member.person_id, props.workspaceId)
@@ -150,13 +151,13 @@ export function MembersList(props: {
                     <p class="truncate text-orb-sm text-orb-text-2">{member.email}</p>
                   </div>
                   {/* A second line under the name on a phone; columns from `sm` up. */}
-                  <div class="order-1 flex w-full flex-wrap items-center gap-orb-2 pl-11 sm:order-none sm:w-auto sm:pl-0">
+                  <div class="order-1 flex w-full flex-wrap items-center gap-orb-2 pl-11 sm:order-none sm:w-auto sm:min-w-0 sm:flex-nowrap sm:pl-0">
                     <Show when={teams().length > 0}>
-                      <div class="flex flex-wrap gap-orb-1">
+                      <div class="flex min-w-0 flex-wrap gap-orb-1 sm:justify-end">
                         <For each={teams().slice(0, TEAMS_SHOWN)}>
                           {(team) => (
                             <EntityChip
-                              entity={{ kind: 'team', label: team.name }}
+                              entity={{ kind: 'team', label: team.name, id: team.id }}
                               href={teamPath(team.id, props.workspaceId)}
                             />
                           )}
@@ -168,16 +169,17 @@ export function MembersList(props: {
                         </Show>
                       </div>
                     </Show>
-                    <div class="order-first flex sm:order-none sm:w-28 sm:justify-end">
+                    <div class="order-first flex sm:order-none sm:w-28 sm:shrink-0 sm:justify-end">
                       <Show
                         when={canChangeRole(member)}
                         fallback={
-                          <span class="text-orb-sm text-orb-text-2 sm:px-orb-3">
+                          <span class="text-orb-md text-orb-text-2 sm:px-orb-3">
                             {ROLE_LABEL[member.role]}
                           </span>
                         }
                       >
                         <Select
+                          quiet
                           value={member.role}
                           disabled={offline()}
                           aria-label={`Role for ${nameOf(member)}`}

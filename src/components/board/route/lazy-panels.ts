@@ -18,13 +18,6 @@ export const BoardSettings = lazy(() =>
 export const NewCardDialog = lazy(() =>
   import('../NewCardDialog').then((m) => ({ default: m.NewCardDialog })),
 );
-// The detail hover card (mentions/#citations): a hover-only display
-// panel — never in the first paint, so it rides the same chunk
-// discipline (card #289's route-chunk budget) with the same idle
-// prefetch keeping hovers flash-free.
-export const DetailHoverCard = lazy(() =>
-  import('../DetailHoverCard').then((m) => ({ default: m.DetailHoverCard })),
-);
 // The side panel shell itself (backdrop, tabs, resize handle): it
 // renders nothing until a panel opens, so its wrapper rides a lazy
 // chunk too — the route chunk carries the wiring, not the panel chrome.
@@ -47,7 +40,6 @@ export function prefetchBoardPanels(): void {
     void import('../BoardChat');
     void import('../BoardSettings');
     void import('../NewCardDialog');
-    void import('../DetailHoverCard');
     void import('./SidePanel');
     void import('../ChatPrefMenu');
     void import('../FailureToasts');

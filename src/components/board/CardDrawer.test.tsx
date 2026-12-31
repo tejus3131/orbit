@@ -218,7 +218,6 @@ describe('CardDrawer re-arm discipline (#244)', () => {
           onCommentFail={() => {}}
           onCommentArrived={() => () => {}}
           onOpenCardRef={() => {}}
-          onHover={() => {}}
           onOpenCrossCard={() => {}}
           lists={[]}
           onMark={() => {}}
@@ -347,7 +346,6 @@ describe('CardDrawer re-arm discipline (#244)', () => {
           onCommentFail={() => {}}
           onCommentArrived={() => () => {}}
           onOpenCardRef={() => {}}
-          onHover={() => {}}
           onOpenCrossCard={() => {}}
           lists={[]}
           onMark={() => {}}
@@ -410,7 +408,6 @@ describe('CardDrawer re-arm discipline (#244)', () => {
             onCommentFail={() => {}}
             onCommentArrived={() => () => {}}
             onOpenCardRef={() => {}}
-            onHover={() => {}}
             onOpenCrossCard={() => {}}
             lists={[]}
             onMark={() => {}}
@@ -487,7 +484,6 @@ describe('CardDrawer re-arm discipline (#244)', () => {
           onCommentFail={() => {}}
           onCommentArrived={() => () => {}}
           onOpenCardRef={() => {}}
-          onHover={() => {}}
           onOpenCrossCard={() => {}}
           lists={[]}
           onMark={() => {}}
@@ -574,7 +570,6 @@ describe('CardDrawer re-arm discipline (#244)', () => {
           onCommentFail={() => {}}
           onCommentArrived={() => () => {}}
           onOpenCardRef={() => {}}
-          onHover={() => {}}
           onOpenCrossCard={() => {}}
           lists={[]}
           onMark={() => {}}
@@ -679,7 +674,6 @@ describe('CardDrawer store-first card resolution (#134)', () => {
           onCommentFail={() => {}}
           onCommentArrived={() => () => {}}
           onOpenCardRef={() => {}}
-          onHover={() => {}}
           onOpenCrossCard={() => {}}
           lists={[]}
           onMark={() => {}}
@@ -764,7 +758,6 @@ describe('CardDrawer comment draft', () => {
           onCommentFail={() => {}}
           onCommentArrived={() => () => {}}
           onOpenCardRef={() => {}}
-          onHover={() => {}}
           onOpenCrossCard={() => {}}
           onOpenTag={() => {}}
           lists={[]}
@@ -817,7 +810,6 @@ describe('CardDrawer editing', () => {
           onCommentFail={() => {}}
           onCommentArrived={() => () => {}}
           onOpenCardRef={() => {}}
-          onHover={() => {}}
           onOpenCrossCard={() => {}}
           lists={[]}
           onMark={() => {}}

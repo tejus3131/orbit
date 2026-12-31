@@ -32,6 +32,7 @@ import { createFrameCommands } from './create-frame-commands';
 import { LeftPane } from './LeftPane';
 import { TopBar } from './TopBar';
 
+const HoverHost = lazy(() => import('../hover/HoverHost'));
 const BoardsHost = lazy(() => import('./BoardsHost'));
 const CommandPalette = lazy(() => import('./CommandPalette'));
 const ShortcutsSheet = lazy(() => import('./ShortcutsSheet'));
@@ -224,6 +225,9 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
       <Show when={mounted() && props.me()}>
         <LazyPanel name="boards" route="app">
           <BoardsHost onReady={setBoards} />
+        </LazyPanel>
+        <LazyPanel name="hover-card" route="app">
+          <HoverHost workspaceId={shownWorkspace} />
         </LazyPanel>
       </Show>
       <Show when={palette()}>

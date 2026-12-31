@@ -13,14 +13,14 @@ import { loadDraft, saveDraft } from '../../../lib/draft-store';
 import {
   addComment,
   boardSeed,
-  chatSeq,
   deleteComment,
   editComment,
   getCardComments,
   type CardView,
   type CommentRow,
 } from '../../../lib/boards';
-import { chatRowKey, mergeChatRows } from '../../../lib/chat-rows';
+import { addPendingRow, chatRowKey, mergeChatRows } from '../../../lib/chat-rows';
+import { quoteOf } from '../../../lib/quote';
 import { commentsSlice as commentsSliceOver } from '../../../lib/board-slices';
 import { cachedStream, cancellable, cancelSignal, type CancelSignal } from '../../../lib/cache';
 import { boardTopicArm } from '../../../lib/rt/topic-arm';
@@ -192,25 +192,15 @@ export function createCardComments(
       guards: [payload.tempId],
       tempIds: [payload.tempId],
       describe: () => 'post your comment',
-      apply: (draft) => {
-        if (!draft.list.some((row) => row.id === payload.tempId)) {
-          draft.list.push({
-            id: payload.tempId,
-            body: payload.body,
-            author: payload.author,
-            author_id: payload.authorId,
-            avatar_url: payload.avatarUrl,
-            created_at: payload.createdAt,
-            edited_at: null,
-            client_op: payload.clientOp,
-          });
-          draft.list = [...draft.list].sort(
-            (a, b) => chatSeq(a) - chatSeq(b) || +new Date(a.created_at) - +new Date(b.created_at),
-          );
-        }
-      },
+      apply: (draft) => addPendingRow(draft, payload),
       send: () =>
-        addComment(payload.cardId, payload.body, payload.clientOp, payload.cardClientOp ?? null),
+        addComment(
+          payload.cardId,
+          payload.body,
+          payload.clientOp,
+          payload.cardClientOp ?? null,
+          payload.quote?.id ?? null,
+        ),
       resolveIds: (durable) => {
         const row = durable.list.find((entry) => entry.client_op === payload.clientOp);
         return row ? { [payload.tempId]: row.id } : {};
@@ -260,24 +250,7 @@ export function createCardComments(
           kind: payload.kind,
           guards: [payload.tempId],
           tempIds: [payload.tempId],
-          apply: (draft) => {
-            if (!draft.list.some((row) => row.id === payload.tempId)) {
-              draft.list.push({
-                id: payload.tempId,
-                body: payload.body,
-                author: payload.author,
-                author_id: payload.authorId,
-                avatar_url: payload.avatarUrl,
-                created_at: payload.createdAt,
-                edited_at: null,
-                client_op: payload.clientOp,
-              });
-              draft.list = [...draft.list].sort(
-                (a, b) =>
-                  chatSeq(a) - chatSeq(b) || +new Date(a.created_at) - +new Date(b.created_at),
-              );
-            }
-          },
+          apply: (draft) => addPendingRow(draft, payload),
           // The author mints the id; this viewer's follow-ups parked on
           // the temp row still need the mapping when the echo retires
           // it here (#230).
@@ -323,10 +296,22 @@ export function createCardComments(
     },
   );
 
+  /** The comment being answered. It goes with the card it is on: a new card
+   *  that just got its lasting id is still the same one. */
+  const [answering, setAnswering] = createSignal<CommentRow | null>(null);
+  createEffect(
+    () => props.clientOp ?? props.cardId,
+    () => {
+      setAnswering(null);
+    },
+    { defer: true },
+  );
   const post = () => {
     const body = commentDraft().trim();
     if (!body || refusedOffline()) return;
+    const answered = answering();
     setCommentDraft('');
+    setAnswering(null);
     // ONE relay op id everywhere: the drawer's engine owns the WRITE (the
     // only insert), the board page applies the stats bump under the same
     // id, and a failure reverts both — author and peers — via onCommentFail.
@@ -343,6 +328,7 @@ export function createCardComments(
       createdAt: new Date().toISOString(),
       clientOp: crypto.randomUUID(),
       countBefore: card()?.comment_count ?? 0,
+      ...(answered ? { quote: quoteOf(answered) } : {}),
     };
     // #256 — the durable record: the same write, queued before the
     // dispatch so a transport failure parks (never loses the comment).
@@ -367,7 +353,13 @@ export function createCardComments(
       })(),
     };
     const tracked = queue.author(record, () =>
-      addComment(cardIdNow(), body, payload.clientOp, props.clientOp ?? null).then((ack) => {
+      addComment(
+        cardIdNow(),
+        body,
+        payload.clientOp,
+        props.clientOp ?? null,
+        answered?.id ?? null,
+      ).then((ack) => {
         // The op reports mentions it could not deliver (0104) — the
         // server truth behind the composer's pre-flight guess.
         const withheld = ack.withheld;
@@ -396,21 +388,7 @@ export function createCardComments(
             ? `comment on card ${c.number != null ? `#${c.number} ` : ''}“${c.title}”`
             : 'post your comment';
         },
-        apply: (draft) => {
-          draft.list.push({
-            id: payload.tempId,
-            body: payload.body,
-            author: payload.author,
-            author_id: payload.authorId,
-            avatar_url: payload.avatarUrl,
-            created_at: payload.createdAt,
-            edited_at: null,
-            client_op: payload.clientOp,
-          });
-          draft.list = [...draft.list].sort(
-            (a, b) => chatSeq(a) - chatSeq(b) || +new Date(a.created_at) - +new Date(b.created_at),
-          );
-        },
+        apply: (draft) => addPendingRow(draft, payload),
         // The queue-tracked send: an ACK deletes the record, a transport
         // failure parks (the row stays pending), a refusal fails the op
         // with the record keeping the plain reason.
@@ -641,6 +619,8 @@ export function createCardComments(
     commentsEngine,
     commentDraft,
     setCommentDraft,
+    answering,
+    setAnswering,
     post,
     canEditComment,
     canDeleteComment,

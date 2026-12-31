@@ -4,7 +4,7 @@
 // no engine, no Solid.
 import { describe, expect, it } from 'vitest';
 
-import { chatRowKey, mergeChatRows, type ChatRow } from './chat-rows';
+import { addPendingRow, chatRowKey, mergeChatRows, type ChatRow } from './chat-rows';
 
 const row = (id: string, over: Partial<ChatRow> = {}): ChatRow => ({
   id,
@@ -244,5 +244,44 @@ describe('mergeChatRows', () => {
     mergeChatRows(draft, [serverRow({ body: 'remote edit' })], new Set());
     expect(draft.list[0]?.body).toBe('remote edit');
     expect(draft.list[0]).not.toBe(existing); // changed content, new object
+  });
+});
+
+describe('an answer', () => {
+  const quote = { id: 'm0', author: 'Mia', author_id: 'u2', body: 'hi' };
+
+  it('keeps its row while the quote says the same, and gets a new one when it changes', () => {
+    const shown = row('m1', { seq: 2, quote });
+    const draft = { list: [shown] };
+    mergeChatRows(draft, [row('m1', { seq: 2, quote: { ...quote } })], new Set());
+    expect(draft.list[0]).toBe(shown);
+    const gone = { ...quote, body: '', deleted: true };
+    mergeChatRows(draft, [row('m1', { seq: 2, quote: gone })], new Set());
+    expect(draft.list[0]?.quote).toEqual(gone);
+  });
+
+  it('a saved copy from before quotes reads as a row without one', () => {
+    const saved = row('m1', { seq: 2 });
+    const draft = { list: [saved] };
+    mergeChatRows(draft, [row('m1', { seq: 2, quote: null })], new Set());
+    expect(draft.list[0]).toBe(saved);
+  });
+
+  it('shows its quote before the database has answered', () => {
+    const draft = { list: [row('m0', { seq: 1 })] };
+    const payload = {
+      tempId: 't1',
+      body: 'yes',
+      author: 'Me',
+      authorId: 'u1',
+      avatarUrl: null,
+      createdAt: '2026-12-02T00:00:00Z',
+      clientOp: 'op1',
+      quote,
+    };
+    addPendingRow(draft, payload);
+    addPendingRow(draft, payload);
+    expect(draft.list.map((entry) => entry.id)).toEqual(['m0', 't1']);
+    expect(draft.list[1]?.quote).toEqual(quote);
   });
 });

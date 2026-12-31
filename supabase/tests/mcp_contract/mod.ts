@@ -532,6 +532,38 @@ async function toolCases(): Promise<void> {
       await link(tool, args, 'items');
   });
 
+  await run(group, 'an answer names what it answers, and stays in its conversation', async () => {
+    const read = async (tool: string, args: Record<string, unknown>) =>
+      ((await callTool(tokens.all!, tool, { ...args, order: 'newest', limit: 5 })).data?.items ??
+        []) as { body: string; reply_to?: string }[];
+    await callTool(tokens.all!, 'add_comment', {
+      card_id: world.card,
+      body: 'answered comment',
+      reply_to: world.comment,
+    });
+    await callTool(tokens.all!, 'post_board_message', {
+      board_id: world.board,
+      body: 'answered message',
+      reply_to: world.message,
+    });
+    const comments = await read('list_comments', { card_id: world.card });
+    assert(
+      comments.find((row) => row.body === 'answered comment')?.reply_to === world.comment,
+      'list_comments gives reply_to back',
+    );
+    const messages = await read('list_board_messages', { board_id: world.board });
+    assert(
+      messages.find((row) => row.body === 'answered message')?.reply_to === world.message,
+      'list_board_messages gives reply_to back',
+    );
+    const elsewhere = await callTool(tokens.all!, 'add_comment', {
+      card_id: world.card,
+      body: 'x',
+      reply_to: world.message,
+    });
+    assert(elsewhere.isError, 'a comment cannot answer a chat message');
+  });
+
   // Coverage acceptance (card #156 #1): every registry tool has happy +
   // scope cases; the table has no stale entries.
   await run(group, 'coverage: every registry tool has happy + invalid + scope cases', () => {

@@ -97,13 +97,19 @@ export async function sendDirect(record: import('./outbox-store').OutboxRecord):
     boardId?: string;
     body?: string;
     clientOp?: string;
+    quote?: { id: string } | null;
     teamTarget?: string | null;
   };
   // The board chat's posts: postBoardMessage under the board id. Checked
   // by RECORD kind before the registry rebuild — a chat op's payload
   // calls itself 'comment-created', which would send it as a card comment.
   if (record.kind === CHAT_QUEUE_KIND) {
-    return postBoardMessage(record.boardId, payload.body ?? '', payload.clientOp ?? '');
+    return postBoardMessage(
+      record.boardId,
+      payload.body ?? '',
+      payload.clientOp ?? '',
+      payload.quote?.id ?? null,
+    );
   }
   // The board registry's kinds: the same rebuild the open board's drain
   // uses (board-outbox.sendFor), over the real server calls.

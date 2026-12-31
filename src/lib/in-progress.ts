@@ -18,7 +18,7 @@ export const DONE_MS = 1_200;
 export const FAILED_MS = 2_500;
 
 /** Reading, or noting what was seen: over without a word. */
-const QUIET = /^(get|read|fetch|preview|recap|mark|push|touch|statusOf|mcpAuth)/;
+const QUIET = /^(get|read|fetch|preview|recap|mark|push|touch|mcpAuth)/;
 
 export function changesSomething(address: string): boolean {
   return !QUIET.test(functionName(address));

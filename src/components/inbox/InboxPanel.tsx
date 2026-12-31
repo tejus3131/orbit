@@ -4,11 +4,12 @@ import { For, Show, onSettled } from 'solid-js';
 
 import { INBOX_FILTERS, groupRows, matchesFilter, type InboxFilter } from '../../lib/inbox-groups';
 import { isRowSeen } from '../../lib/inbox-seen';
-import { isChatRow } from '../../lib/notification-text';
+import { isChatRow } from '../../lib/notification-place';
 import type { NotificationRow } from '../../lib/notifications';
 import { Button, IconButton } from '../ui/Button';
 import { Skeleton, Spinner } from '../ui/Feedback';
 import { Icon } from '../ui/Icon';
+import { Select } from '../ui/Select';
 import { EmptyState, ErrorState } from '../ui/States';
 import { FOCUS } from '../ui/styles';
 import { INBOX_FRAME } from './frame';
@@ -127,23 +128,15 @@ export default function InboxPanel(props: {
         <div class="flex items-center gap-orb-1">
           {tab(false, 'Unread')}
           {tab(true, 'All')}
-          <label class="ml-auto">
-            <span class="sr-only">Kind</span>
-            <select
-              class={[
-                'h-(--orb-control-sm) rounded-orb-sm border border-orb-line bg-orb-surface px-orb-2 text-orb-sm text-orb-text-2 pointer-coarse:min-h-11 pointer-coarse:text-base',
-                FOCUS,
-              ]}
+          <div class="ml-auto">
+            <Select
+              quiet
+              aria-label="Kind"
               value={props.view.filter}
-              onChange={(event) =>
-                props.onView({ filter: event.currentTarget.value as InboxFilter, open: null })
-              }
-            >
-              <For each={INBOX_FILTERS}>
-                {(entry) => <option value={entry.id}>{entry.label}</option>}
-              </For>
-            </select>
-          </label>
+              options={INBOX_FILTERS.map((entry) => ({ value: entry.id, label: entry.label }))}
+              onChange={(value) => props.onView({ filter: value as InboxFilter, open: null })}
+            />
+          </div>
         </div>
       </header>
 

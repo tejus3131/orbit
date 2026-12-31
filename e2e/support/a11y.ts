@@ -14,28 +14,8 @@ import { expect, type Page } from '@playwright/test';
  *  `e2e/j11-a11y-axe.spec.ts`). */
 export type A11yAllowEntry = { rule: string; page: string; reason: string };
 
-/** The one systemic color-contrast debt (#163's sweep found it on nearly
- *  every page): secondary text at neutral-400 and small badge/eyebrow
- *  pairs sit at ≈2.4–4.4:1, under WCAG AA's 4.5:1. It is a design-token
- *  pass (docs/standards/design-system.md), not a per-page patch — each
- *  entry here dies with that pass. The rule also false-positives on
- *  Tailwind 4 oklch pairs (white-on-indigo buttons read as dark-on-
- *  indigo), which no code change fixes. */
-const CONTRAST_DEBT =
-  'systemic low-contrast secondary text (≈2.4:1, neutral-400) + oklch button pairs axe misreads — dies with the design-token contrast pass';
-
-export const A11Y_ALLOWLIST: readonly A11yAllowEntry[] = [
-  {
-    rule: 'color-contrast',
-    page: '/b/:boardId',
-    reason: CONTRAST_DEBT,
-  },
-  {
-    rule: 'color-contrast',
-    page: '/mcp/authorize',
-    reason: CONTRAST_DEBT,
-  },
-];
+/** Empty: every swept page passes. */
+export const A11Y_ALLOWLIST: readonly A11yAllowEntry[] = [];
 
 /** The impact levels that fail the gate. axe's moderate/minor findings
  *  are real but triaged in review; serious and critical are the ones

@@ -6,6 +6,9 @@ import { Show, createSignal, createUniqueId } from 'solid-js';
 export function Tooltip(props: {
   text: string;
   keys?: string;
+  /** Starts at the control's own edge, for the first ones in a panel that
+   *  would cut it off. */
+  align?: 'start';
   children: (describedBy: string) => JSX.Element;
 }) {
   const id = createUniqueId();
@@ -25,7 +28,8 @@ export function Tooltip(props: {
         id={id}
         role="tooltip"
         class={[
-          'pointer-events-none invisible absolute bottom-full left-1/2 z-(--orb-z-tooltip) mb-1 -translate-x-1/2',
+          'pointer-events-none invisible absolute bottom-full z-(--orb-z-tooltip) mb-1',
+          props.align === 'start' ? 'left-0' : 'left-1/2 -translate-x-1/2',
           'whitespace-nowrap rounded-orb-sm bg-orb-text px-orb-2 py-orb-1 text-orb-xs font-medium text-orb-bg opacity-0',
           'transition-[opacity,visibility] duration-orb-1',
           dismissed()

@@ -10,12 +10,7 @@ import { For, Show, createMemo, createSignal, onCleanup, onSettled } from 'solid
 import { useNavigate } from '@solidjs/router';
 
 import { markNotificationSeen, type NotificationRow } from '../lib/notifications';
-import {
-  isChatRow,
-  hrefToPath,
-  notificationHref,
-  notificationLine,
-} from '../lib/notification-text';
+import { isChatRow, isTalkRow, hrefToPath, notificationHref } from '../lib/notification-place';
 import { isScopeOpen } from '../lib/open-scopes';
 import { resolveAccessRequest } from '../lib/access';
 import { getMe } from '../lib/auth';
@@ -26,6 +21,7 @@ import { dndActive, insideWorkHours, refreshMyStatus } from '../lib/status';
 import { appName, art } from '../lib/brand';
 import { cancellable, type CancellableStream } from '../lib/cache';
 import { PanelBoundary } from './PanelBoundary';
+import { Button } from './ui/Button';
 
 /** A short Slack-style chime via WebAudio (no assets, no network). */
 function chime(): void {
@@ -49,6 +45,24 @@ function chime(): void {
   } catch {
     // sound is a nice-to-have; silence is fine
   }
+}
+
+/** What each toast says. The words are fetched with the first notification, so
+ *  that a page does not carry them; without them the row's own text stands in. */
+async function wordsFor(
+  rows: NotificationRow[],
+  meId: string | null,
+): Promise<{ text: string; detail: string }[]> {
+  const words = await import('../lib/notification-text').catch(() => null);
+  return rows.map((row) => {
+    const line = words?.notificationLine(row, meId);
+    const place = [row.card_title, row.board_name].filter(Boolean).join(' · ');
+    return {
+      text: line?.text ?? row.body ?? 'Something new for you',
+      // What it asks or answers, so you can tell if it can wait.
+      detail: ['waiting', 'reply'].includes(row.kind) && line ? line.detail : place,
+    };
+  });
 }
 
 /** Hidden tab: raise a service-worker notification (OS level, with the
@@ -84,7 +98,7 @@ async function systemNotification(row: NotificationRow, text: string): Promise<v
   }
 }
 
-type Toast = NotificationRow & { key: string; text: string; busy?: boolean };
+type Toast = NotificationRow & { key: string; text: string; detail: string; busy?: boolean };
 
 /** The toast stack — mounted once at the app level. */
 export function NotificationFeed() {
@@ -198,15 +212,9 @@ export function NotificationFeed() {
           for (const row of fresh) warmNotificationTarget(row);
           // Looking at that chat already? No toast, no sound — the row
           // is quietly read (Slack's "you're already there").
-          const visible = fresh.filter(
-            (row) =>
-              !(
-                (row.kind === 'mention' || row.kind === 'chat' || row.kind === 'comment') &&
-                isScopeOpen(row)
-              ),
-          );
+          const visible = fresh.filter((row) => !(isTalkRow(row) && isScopeOpen(row)));
           for (const row of fresh) {
-            if (row.kind === 'mention' || row.kind === 'chat' || row.kind === 'comment') {
+            if (isTalkRow(row)) {
               if (isScopeOpen(row)) void markNotificationSeen(row.id).catch(() => {});
             }
           }
@@ -217,12 +225,16 @@ export function NotificationFeed() {
           // still in the bell either way — nothing is lost, just quiet.
           if (dndActive()) continue;
           if (!insideWorkHours()) {
-            const mentionsOnly = fresh.filter((row) => row.kind === 'mention');
+            const mentionsOnly = fresh.filter(
+              (row) => row.kind === 'mention' || row.kind === 'reply',
+            );
             if (mentionsOnly.length === 0) continue;
             fresh.splice(0, fresh.length, ...mentionsOnly);
           }
           const meId = me()?.id ?? null;
-          const texts = fresh.map((row) => notificationLine(row, meId).text);
+          const lines = await wordsFor(fresh, meId);
+          if (disposed) return;
+          const texts = lines.map((line) => line.text);
           chime();
           // Visible tab: toasts. Hidden tab: OS-level notifications.
           if (document.visibilityState !== 'visible') {
@@ -236,6 +248,7 @@ export function NotificationFeed() {
                 ...row,
                 key: `${row.id}:${Date.now()}:${index}`,
                 text: texts[index],
+                detail: lines[index].detail,
               })),
               ...current,
             ].slice(0, 4),
@@ -264,47 +277,35 @@ export function NotificationFeed() {
     // toast corner, so its failure face does too — one broken
     // notification row must never take the page behind it down.
     <PanelBoundary name="notifications" route="app">
-      <div class="pointer-events-none fixed bottom-4 right-4 z-[70] flex w-80 flex-col gap-2">
+      <div class="pointer-events-none fixed right-orb-4 bottom-orb-4 z-[70] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-orb-2">
         <For each={toasts()}>
           {(toast) => (
-            <div class="pointer-events-auto flex flex-col gap-0.5 rounded-xl border border-neutral-200 bg-white p-3 text-left shadow-2xl transition hover:border-orb-line-2 dark:border-neutral-700 dark:bg-neutral-900">
-              <button type="button" class="text-left" onClick={() => open(toast)}>
-                <span class="text-sm font-semibold">{toast.text}</span>
-                <Show
-                  when={
-                    notificationLine(toast, me()?.id ?? null).detail ||
-                    (toast.card_title ?? toast.board_name)
-                  }
-                >
-                  <span class="mt-0.5 block truncate text-xs text-neutral-400">
-                    {toast.kind === 'waiting'
-                      ? // What it asks, so you can tell if it can wait.
-                        notificationLine(toast, null).detail
-                      : [toast.card_title, toast.board_name].filter(Boolean).join(' · ')}
-                  </span>
+            <div class="pointer-events-auto flex flex-col gap-orb-2 rounded-orb-md border border-orb-line bg-orb-surface-2 p-orb-3 text-left text-orb-md text-orb-text shadow-orb-2 hover:border-orb-line-2">
+              <button
+                type="button"
+                class="rounded-orb-xs text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orb-accent-strong"
+                onClick={() => open(toast)}
+              >
+                <span class="font-medium">{toast.text}</span>
+                <Show when={toast.detail}>
+                  <span class="block truncate text-orb-sm text-orb-text-2">{toast.detail}</span>
                 </Show>
               </button>
               {/* Access requests are actionable right here — grant or deny
                 without leaving the screen you're on. */}
               <Show when={toast.kind === 'access_request'}>
-                <div class="mt-1.5 flex gap-2">
-                  <button
-                    type="button"
-                    disabled={toast.busy}
-                    aria-busy={toast.busy ? 'true' : undefined}
-                    class="rounded-md bg-orb-accent px-2 py-1 text-[11px] font-semibold text-orb-on-accent hover:bg-orb-accent-hover disabled:opacity-50"
-                    onClick={() => void resolve(toast, true)}
-                  >
+                <div class="flex gap-orb-2">
+                  <Button size="sm" busy={toast.busy} onClick={() => void resolve(toast, true)}>
                     Grant access
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     disabled={toast.busy}
-                    class="rounded-md border border-neutral-200 px-2 py-1 text-[11px] font-medium text-neutral-500 hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800 dark:text-neutral-300"
                     onClick={() => void resolve(toast, false)}
                   >
                     Deny
-                  </button>
+                  </Button>
                 </div>
               </Show>
             </div>

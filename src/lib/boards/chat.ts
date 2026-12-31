@@ -7,6 +7,7 @@ import { pushNotifications, type WithheldMentions } from '../../server/notify';
 import { CHAT_PAGE } from '../earlier';
 import { orbitFromPostgrest } from '../errors/catalogue';
 import { NotFoundError } from '../not-found';
+import type { Quote } from '../quote';
 import { assertId, cleanBody, requireUser, warnSlow } from './helpers';
 import {
   MESSAGE_SELECT,
@@ -39,6 +40,8 @@ export type BoardMessageRow = {
   deleted_by?: string | null;
   deleted_as?: 'author' | 'owner' | 'admin' | 'team_admin' | null;
   deleted_as_team_id?: string | null;
+  /** The message this one answers (ADR-0051). Missing on an older saved copy. */
+  quote?: Quote | null;
 };
 
 /**
@@ -104,6 +107,8 @@ export async function postBoardMessage(
   boardId: string,
   body: string,
   clientOp?: string,
+  /** The message of the same chat this one answers. */
+  replyTo?: string | null,
 ): Promise<{
   id: string;
   createdAt: string;
@@ -127,6 +132,7 @@ export async function postBoardMessage(
       // The provisional-create identity stamp (0012): the sync
       // engine's echo retires the op by it.
       ...(clientOp ? { client_op: clientOp } : {}),
+      ...(replyTo ? { reply_to: assertId(replyTo, 'message id') } : {}),
     } as never,
   });
   if (error) throw orbitFromPostgrest(error) ?? new Error('Could not post the message');

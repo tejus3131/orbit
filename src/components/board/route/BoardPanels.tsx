@@ -1,5 +1,5 @@
-// A board's right-panel surfaces: the card, the chat and settings, and the
-// hover card. The board page mounts them beside its columns; the frame mounts
+// A board's right-panel surfaces: the card, the chat and settings.
+// The board page mounts them beside its columns; the frame mounts
 // the same ones for a panel that belongs to another board (ADR-0036).
 import { useLocation } from '@solidjs/router';
 import { Show, createEffect, createSignal } from 'solid-js';
@@ -13,7 +13,7 @@ import type { BoardActions } from './create-board-actions';
 import type { BoardOps } from './create-board-ops';
 import type { BoardSync } from './create-board-sync';
 import type { BoardUi } from './create-board-ui';
-import { DetailHoverCard, NewCardDialog, SidePanel } from './lazy-panels';
+import { NewCardDialog, SidePanel } from './lazy-panels';
 import { createWaiting } from './waiting-cards';
 import { showListEnd } from './reveal-column';
 
@@ -84,7 +84,6 @@ export function BoardPanels(props: {
         relayMentionGrant={actions.relayMentionGrant}
         relayTeamMentionGrant={actions.relayTeamMentionGrant}
         me={sync.me}
-        setHover={ui.setHover}
         toggleResolve={ops.toggleResolve}
         markCard={ops.markCard}
         moveCard={ops.moveCard}
@@ -126,23 +125,6 @@ export function BoardPanels(props: {
         </LazyPanel>
       </Show>
 
-      <LazyPanel name="hover-card" route="board">
-        <DetailHoverCard
-          hover={ui.hover()}
-          cardRef={ui.hoverCardRef}
-          boardId={props.boardId}
-          workspaceId={sync.view().board.workspace_id}
-          members={actions.detail().members}
-          cards={sync.view().cards}
-          lists={sync.view().lists}
-          crossCards={ui.crossCards()}
-          workspaceTags={actions.detail().tags}
-          teams={actions.detail().teams}
-          onOpenCard={ui.openCard}
-          onClose={() => ui.setHover(null)}
-        />
-      </LazyPanel>
-
       <Show when={ui.panel()}>
         <LazyPanel
           name="side-panel"
@@ -175,7 +157,6 @@ export function BoardPanels(props: {
             myTeamAdmin={actions.myTeamAdminOnBoard}
             relayMentionGrant={actions.relayMentionGrant}
             relayTeamMentionGrant={actions.relayTeamMentionGrant}
-            setHover={ui.setHover}
             openCard={ui.openCard}
             navigate={sync.navigate}
             toggleDelegation={ops.toggleDelegation}

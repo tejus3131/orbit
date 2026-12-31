@@ -11,7 +11,8 @@ import { askFirst } from '../../../lib/confirm';
 import { loadDraft, saveDraft } from '../../../lib/draft-store';
 import { createEngine, type OpSpec } from '../../../lib/sync';
 import { stampBoardChatSeen } from '../../../lib/board-chat-seen';
-import { chatRowKey, mergeChatRows } from '../../../lib/chat-rows';
+import { addPendingRow, chatRowKey, mergeChatRows } from '../../../lib/chat-rows';
+import { quoteOf } from '../../../lib/quote';
 import { chatSlice } from '../../../lib/board-slices';
 import { cachedStream, cancellable, cancelSignal } from '../../../lib/cache';
 import { CHAT_PAGE, mayHaveEarlier } from '../../../lib/earlier';
@@ -29,7 +30,6 @@ import { createQueueSurface, CHAT_QUEUE_KIND } from '../../../lib/outbox-authors
 import type { OutboxRecord } from '../../../lib/outbox-store';
 import {
   boardSeed,
-  chatSeq,
   deleteBoardMessage,
   editBoardMessage,
   getBoardChatPage,
@@ -229,24 +229,9 @@ export function createBoardChatMessages(
       guards: [payload.tempId],
       tempIds: [payload.tempId],
       describe: () => 'send your message',
-      apply: (current) => {
-        if (!current.list.some((row) => row.id === payload.tempId)) {
-          current.list.push({
-            id: payload.tempId,
-            body: payload.body,
-            author: payload.author,
-            author_id: payload.authorId,
-            avatar_url: payload.avatarUrl,
-            created_at: payload.createdAt,
-            edited_at: null,
-            client_op: payload.clientOp,
-          });
-          current.list = [...current.list].sort(
-            (a, b) => chatSeq(a) - chatSeq(b) || +new Date(a.created_at) - +new Date(b.created_at),
-          );
-        }
-      },
-      send: () => postBoardMessage(record.boardId, payload.body, payload.clientOp),
+      apply: (current) => addPendingRow(current, payload),
+      send: () =>
+        postBoardMessage(record.boardId, payload.body, payload.clientOp, payload.quote?.id ?? null),
       resolveIds: (durable) => {
         const row = durable.list.find((entry) => entry.client_op === payload.clientOp);
         return row ? { [payload.tempId]: row.id } : {};
@@ -275,10 +260,21 @@ export function createBoardChatMessages(
       if (boardId) saveDraft(`chat:${boardId}`, text);
     },
   );
+  /** The message being answered. It goes with the board it is on. */
+  const [answering, setAnswering] = createSignal<BoardMessageRow | null>(null);
+  createEffect(
+    () => props.boardId,
+    () => {
+      setAnswering(null);
+    },
+    { defer: true },
+  );
   const post = () => {
     const body = draft().trim();
     if (!body || refusedOffline()) return;
+    const answered = answering();
     setDraft('');
+    setAnswering(null);
     const clientOp = crypto.randomUUID();
     const payload = {
       kind: 'comment-created' as const,
@@ -291,6 +287,7 @@ export function createBoardChatMessages(
       createdAt: new Date().toISOString(),
       clientOp,
       countBefore: 0,
+      ...(answered ? { quote: quoteOf(answered) } : {}),
     };
     // #256 — the durable record, enqueued before the dispatch: a
     // transport failure parks (the message is never lost), a refusal
@@ -307,7 +304,7 @@ export function createBoardChatMessages(
       summary: `Send “${body.length > 40 ? `${body.slice(0, 40)}…` : body}” to the board chat`,
     };
     const tracked = queue.author(record, () =>
-      postBoardMessage(props.boardId, body, clientOp).then((ack) => {
+      postBoardMessage(props.boardId, body, clientOp, answered?.id ?? null).then((ack) => {
         // The op reports mentions it could not deliver (0104) — the
         // server truth behind the composer's pre-flight guess.
         const withheld = ack.withheld;
@@ -329,21 +326,7 @@ export function createBoardChatMessages(
         // #121 — the chat engines' kinds aren't registry kinds; literal
         // copy keeps the toast specific without a describer record.
         describe: () => 'send your message',
-        apply: (current) => {
-          current.list.push({
-            id: payload.tempId,
-            body,
-            author: payload.author,
-            author_id: payload.authorId,
-            avatar_url: payload.avatarUrl,
-            created_at: payload.createdAt,
-            edited_at: null,
-            client_op: payload.clientOp,
-          });
-          current.list = [...current.list].sort(
-            (a, b) => chatSeq(a) - chatSeq(b) || +new Date(a.created_at) - +new Date(b.created_at),
-          );
-        },
+        apply: (current) => addPendingRow(current, payload),
         // The queue-tracked send: an ACK deletes the record, a transport
         // failure parks (the row stays pending), a refusal fails the op.
         send: () => tracked.send(),
@@ -558,6 +541,8 @@ export function createBoardChatMessages(
     loadEarlier,
     draft,
     setDraft,
+    answering,
+    setAnswering,
     post,
     canEditMsg,
     canDeleteMsg,

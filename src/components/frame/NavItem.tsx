@@ -33,7 +33,7 @@ export function NavItem(props: {
         <Show when={props.icon}>{(icon) => <Icon name={icon()} />}</Show>
         <span class="min-w-0 flex-1 truncate">{props.label}</span>
         <Show when={props.count}>
-          <span class="rounded-full bg-orb-accent px-1.5 text-orb-xs font-medium text-orb-on-accent tabular-nums">
+          <span class="rounded-orb-full bg-orb-accent px-1.5 text-orb-xs font-medium text-orb-on-accent tabular-nums">
             {props.count}
             <span class="sr-only"> unread</span>
           </span>

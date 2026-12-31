@@ -107,3 +107,59 @@ describe('wide tables', () => {
     expect(chip(html, '.orb-table > table').textContent).toContain('1');
   });
 });
+
+describe('a message or comment as a mention', () => {
+  it.each([
+    ['message', 'data-message-id'],
+    ['comment', 'data-comment-id'],
+  ])('%s:<id> is a chip with an address of its own', (kind, attribute) => {
+    const el = chip(renderMarkdown(`see [Mia in Roadmap](${kind}:${MESSAGE_ID})`), 'a');
+    expect(el.className).toBe('orb-message-ref');
+    expect(el.getAttribute(attribute)).toBe(MESSAGE_ID);
+    expect(el.getAttribute('href')).toBe(`/m/${MESSAGE_ID}`);
+    expect(el.textContent).toBe('Mia in Roadmap');
+  });
+
+  it('is text without a real id, and never leads elsewhere', () => {
+    expect(renderMarkdown('[x](message:../../evil)')).not.toContain('<a');
+    const html = renderMarkdown(
+      `<a data-message-id="${MESSAGE_ID}" href="https://evil.test">x</a> <a data-message-id="no" href="/ok">y</a>`,
+    );
+    expect(html).not.toContain('evil.test');
+    expect(html).not.toContain('data-message-id="no"');
+  });
+});
+
+describe('a bare Orbit address', () => {
+  const at = (path: string) => `${window.location.origin}${path}`;
+  const context = {
+    boards: [{ id: BOARD_ID, name: 'Design' }],
+    accessibleCardIds: new Set([CARD_ID]),
+    crossCards: new Map([[CARD_ID, { title: 'Fix the chips', board: 'Design' }]]),
+    teams: [{ id: TEAM_ID, name: 'Platform' }],
+    members: [],
+    tags: [],
+  };
+
+  it.each([
+    [`/b/${BOARD_ID}`, '.orb-board-ref', 'Design'],
+    [`/b/${BOARD_ID}?card=${CARD_ID}`, '.orb-card-ref', 'Design › Fix the chips'],
+    [`/t/${TEAM_ID}`, '.orb-team-ref', '@Platform'],
+    [`/b/${BOARD_ID}?chat=${MESSAGE_ID}`, '.orb-message-ref', 'Message in Design'],
+    [
+      `/b/${BOARD_ID}?card=${CARD_ID}&comment=${COMMENT_ID}`,
+      '.orb-message-ref',
+      'Comment on Fix the chips',
+    ],
+  ])('%s reads as what it opens', (path, selector, text) => {
+    expect(chip(renderMarkdown(`look: ${at(path)}`, context), selector).textContent).toBe(text);
+  });
+
+  it('stays an address when the reader does not know the thing, or it has its own words', () => {
+    const unknown = renderMarkdown(at(`/b/${CARD_ID}`), context);
+    expect(chip(unknown, 'a').textContent).toBe(at(`/b/${CARD_ID}`));
+    expect(unknown).not.toContain('private');
+    const worded = renderMarkdown(`[our board](${at(`/b/${BOARD_ID}`)})`, context);
+    expect(chip(worded, 'a').textContent).toBe('our board');
+  });
+});

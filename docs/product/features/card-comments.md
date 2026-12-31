@@ -26,6 +26,7 @@ visible trace."
   author, workspace owner/admin, or team admin
   (`delete_comment` RPC, `0057`). The body is blanked on read, and
   `deleted_by` / `deleted_as` stay.
+- **Answer and link:** as in board chat, within the comments of one card.
 - **Counts:** `card_counters.comment_count` / `last_comment_at`,
   maintained by trigger and counting only live (non-tombstoned)
   comments (`0074_card_counters.sql`). They drive the unread badge on
@@ -43,7 +44,7 @@ visible trace."
 The card's channel (`channels`, kind `card`) holds `messages` (`author`
 is a person team; `body`, `seq`, `client_op`, `edited_at`, `deleted_*`,
 `agent`, `connection_name`). `channel_state` keeps each person's level. `card_counters` holds
-the counts. Notification kinds `comment`, `mention`, `chat`.
+the counts. Notification kinds `comment`, `mention`, `reply`, `chat`.
 
 ## Web surface
 
@@ -56,7 +57,7 @@ was when the comment was written (`connection_name`, `0154`).
 ## MCP surface
 
 `add_comment`, `edit_comment`, `delete_comment`, `list_comments`
-(paginated by `seq`, `order` from either end, with author names). Permission group `chat` (the same group as board
+(paginated by `seq`, `order` from either end, with author names and `reply_to`). Permission group `chat` (the same group as board
 chat).
 
 ## Network & failure behaviour

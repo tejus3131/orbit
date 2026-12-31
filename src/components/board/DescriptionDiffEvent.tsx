@@ -17,7 +17,7 @@ export function DescriptionDiffEvent(props: { from: string; to: string }) {
         {open() ? 'hide changes' : 'show changes'}
       </button>
       <Show when={open()}>
-        <div class="orb-diff mt-1 overflow-x-auto rounded-md border border-neutral-200 text-xs dark:border-neutral-700">
+        <div class="orb-diff mt-1 overflow-x-auto rounded-orb-sm bg-orb-bg-1 text-orb-sm">
           <For each={rows()}>
             {(row) =>
               row.type === 'fold' ? (

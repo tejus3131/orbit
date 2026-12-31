@@ -4,6 +4,7 @@ import { For, Show, createEffect, createMemo, createSignal } from 'solid-js';
 
 import { CardFace } from './CardFace';
 import { Icon } from '../ui/Icon';
+import { Input } from '../ui/Input';
 import { Menu, type MenuItem } from '../ui/Popover';
 import { FOCUS } from '../ui/styles';
 import { PendingBadge } from '../PendingBadge';
@@ -25,10 +26,10 @@ import { type Member } from '../../lib/workspaces';
 const CARD = 'rounded-orb-md border bg-orb-surface p-orb-3 text-orb-md shadow-orb-1';
 const GHOST = `pointer-events-none shrink-0 border-orb-line opacity-70 ${CARD}`;
 const PEER = `pointer-events-none relative shrink-0 border-2 border-orb-warning ${CARD}`;
-const SLOT = 'shrink-0 rounded-orb-md border-2 border-dashed border-orb-accent-strong bg-orb-sel';
+const SLOT = 'shrink-0 rounded-orb-md border-2 border-orb-accent-strong bg-orb-sel';
 const PEER_SLOT =
-  'flex shrink-0 items-center justify-center rounded-orb-md border-2 border-dashed border-orb-warning bg-orb-warning-tint';
-const PEER_LABEL = 'truncate px-orb-2 text-orb-xs font-medium text-orb-text';
+  'flex shrink-0 items-center justify-center rounded-orb-md border-2 border-orb-warning bg-orb-warning-tint';
+const PEER_LABEL = 'truncate px-orb-2 text-orb-sm font-medium text-orb-text';
 const PEER_TAG =
   'absolute -top-2 left-2 rounded-orb-full bg-orb-warning-tint px-1.5 py-0.5 text-orb-xs font-medium text-orb-text';
 const FINISHES = 'Cards moved here are finished';
@@ -272,7 +273,7 @@ export function BoardColumn(props: {
         // A folded list shows no slot for the card held over it.
         { 'ring-2 ring-orb-accent-strong': props.collapsed && props.dropHint !== null },
         { 'opacity-50': !!props.moving },
-        { 'animate-pulse': props.isTemp, 'flash-revert': props.wasReverted(props.list.id) },
+        { 'orb-pulse': props.isTemp, 'flash-revert': props.wasReverted(props.list.id) },
       ]}
       onDragOver={(event) => {
         if (!props.dragging) return;
@@ -301,7 +302,7 @@ export function BoardColumn(props: {
           class={`flex min-h-0 flex-1 flex-col items-center gap-orb-2 rounded-orb-lg py-orb-2 text-orb-text-3 hover:bg-orb-bg-2 hover:text-orb-text ${FOCUS}`}
         >
           <Icon name="caret-right" />
-          <span class="text-orb-xs tabular-nums">{total()}</span>
+          <span class="text-orb-sm tabular-nums">{total()}</span>
           {finishesMark()}
           <span class="min-h-0 truncate text-orb-md font-semibold text-orb-text [writing-mode:vertical-rl]">
             {props.list.name}
@@ -330,11 +331,10 @@ export function BoardColumn(props: {
                   setRenaming(false);
                 }}
               >
-                <input
+                <Input
                   name="name"
                   aria-label="List name"
                   value={props.list.name}
-                  class="w-full px-2 py-0.5 text-sm font-semibold"
                   autofocus
                   onBlur={() => setRenaming(false)}
                   onKeyDown={(event) => {
@@ -362,7 +362,7 @@ export function BoardColumn(props: {
                   {props.list.name}
                 </button>
               </Show>
-              <span class="text-orb-xs tabular-nums text-orb-text-3">
+              <span class="text-orb-sm tabular-nums text-orb-text-2">
                 {props.cards.length === total() ? total() : `${props.cards.length} of ${total()}`}
               </span>
               {finishesMark()}
@@ -433,7 +433,7 @@ export function BoardColumn(props: {
           // windowed long column is a real scroll region — arrows and
           // PgUp/PgDn must move it without a pointer.
           tabindex="0"
-          class="flex flex-1 flex-col gap-2 overflow-y-auto p-orb-2"
+          class="flex flex-1 flex-col gap-orb-2 overflow-y-auto p-orb-2"
           onScroll={onCardsScroll}
         >
           {/* Windowed rendering (card #139): long columns render a window
@@ -486,7 +486,7 @@ export function BoardColumn(props: {
                 >
                   {/* A peer's card in flight: their live preview clone —
                     amber-ringed with the mover's name, so viewers watch
-                    the card itself move. Dashed fallback when this view
+                    the card itself move. Plain fallback when this view
                     can't see the card (e.g. a still-materializing temp).
                     Skipped when the local ghost already occupies the slot. */}
                   <Show

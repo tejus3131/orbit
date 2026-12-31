@@ -63,6 +63,7 @@ const APP_ROUTE_PREFIXES = [
   '/home',
   '/open',
   '/b/',
+  '/m/',
   '/w/',
   '/p/',
   '/t/',

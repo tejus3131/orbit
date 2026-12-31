@@ -7,11 +7,12 @@ import { EmptyState } from '../ui/States';
 import { Surface } from '../ui/Surface';
 import { askFirst } from '../../lib/confirm';
 import { inviteMember, revokeInvite, type Invite } from '../../lib/workspaces';
+import { copyLink } from '../../lib/copy-link';
 import { errorMessage } from '../../lib/error-message';
 import { useOffline } from '../../lib/use-offline';
 import { showToast } from '../../lib/toasts';
 import type { WorkspaceOpPayload } from '../../lib/workspace-ops';
-import { copyLink, type RelayInvite } from './InviteDialog';
+import type { RelayInvite } from './InviteDialog';
 
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
