@@ -77,6 +77,7 @@ decision as ADR-000N below.
 | [0048](./0048-no-side-strip.md)                            | Nothing stays at the side when the left pane is closed; the trail ends in names                              | Accepted                                            | done                                       |
 |                                                            |                                                                                                              |                                                     |                                            |     |     | e872fc3a |
 | [0049](./0049-a-front-page-where-orbit-is-closed.md)       | A visitor where Orbit is closed sees a front page and can say they want it                                   | Accepted                                            | done                                       |
+| [0051](./0051-answers-quote-and-links-name.md)             | An answer points at what it answers, and an Orbit address reads as the thing it opens                        | Accepted                                            | done                                       |
 
 ## Adding a decision
 

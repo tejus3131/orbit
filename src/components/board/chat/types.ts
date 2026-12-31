@@ -4,6 +4,7 @@
 // (L5 rule 1: selectors in, events out).
 import type { HoverTarget } from '../../../lib/hover-card';
 import type { BoardMessageRow, CardView, CrossCard } from '../../../lib/boards';
+import type { Quote } from '../../../lib/quote';
 import type { Member, TeamView } from '../../../lib/workspaces';
 
 export type BoardChatProps = {
@@ -61,4 +62,6 @@ export type ChatPostPayload = {
   createdAt: string;
   clientOp: string;
   countBefore: number;
+  /** The message it answers (ADR-0051). */
+  quote?: Quote | null;
 };

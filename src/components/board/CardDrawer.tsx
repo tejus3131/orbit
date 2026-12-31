@@ -15,6 +15,10 @@ import { createMarkdownContext } from '../../lib/markdown-context';
 import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
 import { Tabs } from '../ui/Tabs';
+import { chatRowKey } from '../../lib/chat-rows';
+import { copyMessageLink } from '../../lib/nav/share-link';
+import { createChatScroll } from './chat/scroll';
+import { openMessageChip } from './message-chip';
 import { createEditDrafts } from './card-drawer/edit-drafts';
 import { markCardNotificationsSeen } from '../../lib/notifications';
 import { CARD_TABS, type CardDrawerProps, type CardTab } from './card-drawer/types';
@@ -151,18 +155,26 @@ export function CardDrawer(props: CardDrawerProps) {
   const activityNeedsConnection = () => offline() && !timelineEngine.resolved();
 
   // ── backlink anchors ─────────────────────────────────────────────────
-  applyBacklinkAnchors({ tab, setTab, comments: chat.comments, events, card });
+  const anchors = applyBacklinkAnchors({ tab, setTab, events, card });
 
-  // The scroller: latest at the bottom; auto-follow new comments.
+  // The comments follow the latest, and land on a cited one. Coming to the tab
+  // draws them anew, so that counts as something new at the end.
   let commentsScroll: HTMLDivElement | undefined;
-  createEffect(
-    () => [chat.comments().length, tab()] as const,
-    () => {
-      queueMicrotask(() => {
-        if (commentsScroll) commentsScroll.scrollTop = commentsScroll.scrollHeight;
-      });
+  const { land } = createChatScroll({
+    scroller: () => commentsScroll,
+    rows: () => (tab() === 'comments' ? chat.comments() : []),
+    newestKey: () => {
+      const newest = chat.comments().at(-1);
+      return newest && tab() === 'comments' ? chatRowKey(newest) : null;
     },
-  );
+    anchorId: anchors.commentId,
+    rowSelector: (id) => `[data-comment-id="${id}"]`,
+    loadEarlier: chat.loadEarlier,
+    noMoreEarlier: chat.noMoreEarlier,
+    onLanded: () => {
+      if (anchors.commentId()) anchors.clearComment();
+    },
+  });
 
   // Mark seen: on open, as new activity lands, AND when the resolved id
   // swaps (a card opened mid-provisional changes id when its durable echo
@@ -208,6 +220,10 @@ export function CardDrawer(props: CardDrawerProps) {
    *  clears the hover card (it must never stick around after acting). */
   const onBodyClick = (event: MouseEvent) => {
     const target = event.target as HTMLElement | null;
+    if (openMessageChip(event, { cardId: cardIdNow(), land, navigate })) {
+      props.onHover(null);
+      return;
+    }
     const user = target?.closest?.('[data-user-id]');
     if (user) {
       event.preventDefault();
@@ -392,6 +408,13 @@ export function CardDrawer(props: CardDrawerProps) {
             commentDraft={chat.commentDraft()}
             setCommentDraft={chat.setCommentDraft}
             post={chat.post}
+            answering={chat.answering()}
+            dropReply={() => chat.setAnswering(null)}
+            startReply={chat.setAnswering}
+            copyLink={(id) =>
+              void copyMessageLink(id, { boardId: props.boardId, cardId: cardIdNow() })
+            }
+            onOpenQuote={land}
             canEditComment={chat.canEditComment}
             canDeleteComment={chat.canDeleteComment}
             startCommentEdit={chat.startCommentEdit}

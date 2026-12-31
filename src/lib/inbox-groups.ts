@@ -10,7 +10,7 @@ export const INBOX_FILTERS: { id: InboxFilter; label: string; kinds: Notificatio
   [
     { id: 'all', label: 'Everything', kinds: [] },
     { id: 'waiting', label: 'Waiting for you', kinds: ['waiting'] },
-    { id: 'mentions', label: 'Mentions', kinds: ['mention'] },
+    { id: 'mentions', label: 'Mentions', kinds: ['mention', 'reply'] },
     { id: 'assigned', label: 'Assigned', kinds: ['assignment'] },
     {
       id: 'requests',
@@ -27,6 +27,7 @@ export function matchesFilter(row: Pick<NotificationRow, 'kind'>, filter: InboxF
 
 const FOLDS = new Set<NotificationRow['kind']>([
   'mention',
+  'reply',
   'assignment',
   'comment',
   'chat',

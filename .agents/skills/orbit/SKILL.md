@@ -185,7 +185,16 @@ real reference:
 - `[Fix login](card:<uuid>)` — a card (renders "Board › Card" across boards)
 - `[Orbit changes](board:<uuid>)` — a board by itself (the chip routes to it)
 
-They work in board chat, card comments, and card descriptions.
+- `[Ada in Roadmap](message:<uuid>)`, `[Ada on #12](comment:<uuid>)` — one
+  chat message or one comment; the chip opens it
+
+They work in board chat, card comments, and card descriptions. A bare Orbit
+address becomes the same chip for people who can see the thing.
+
+- **Answering something?** Pass its id as `reply_to` to `add_comment` or
+  `post_board_message`: people see what you answer, and its author is told.
+  It has to be on the same card or in the same chat. Lists return `reply_to`
+  too.
 
 - A mention the target **cannot see** (no board access) is silently not
   delivered. Before mentioning new people/teams, call

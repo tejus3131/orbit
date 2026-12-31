@@ -6,6 +6,7 @@
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 
+import { orbitTarget } from './nav/orbit-url';
 import { LABEL } from './reference-label';
 
 marked.setOptions({ gfm: true, breaks: true });
@@ -136,6 +137,14 @@ const renderer = {
       const label = labelOf(tokens) || 'team';
       return `<a href="#team-${teamId}" data-team-id="${teamId}">${label}</a>`;
     }
+    // One message of a board chat, or one comment of a card. A plain address
+    // under the chip, so it also opens in a new tab.
+    const said = href.match(/^(message|comment):(.*)$/);
+    if (said) {
+      const label = labelOf(tokens) || said[1];
+      if (!UUID.test(said[2])) return label;
+      return `<a href="/m/${said[2]}" data-${said[1]}-id="${said[2]}">${label}</a>`;
+    }
     // @all travels as all:everyone — the broadcast chip.
     if (href.startsWith('all:')) {
       return `<a href="#all" data-all="1">All</a>`;
@@ -229,6 +238,7 @@ export function renderMarkdown(source: string, context?: MarkdownContext): strin
     const ok = host === 'player.vimeo.com' || Object.keys(VIDEO_HOSTS).includes(host ?? '');
     if (!ok) frame.remove();
   }
+  if (context) nameAddresses(doc, context);
   styleReferences(
     doc,
     context?.members,
@@ -248,6 +258,45 @@ export function renderMarkdown(source: string, context?: MarkdownContext): strin
     box.append(table);
   }
   return doc.body.innerHTML;
+}
+
+/** A bare address of this Orbit, from before a paste became a mention or from
+ *  an agent, reads as what it points to. Only for what this reader's screen
+ *  knows by name; anything else stays the address it is. */
+function nameAddresses(doc: Document, context: MarkdownContext): void {
+  for (const link of [...doc.querySelectorAll('a[href]')]) {
+    const href = link.getAttribute('href') ?? '';
+    if (link.textContent !== href) continue;
+    const target = orbitTarget(href);
+    if (!target) continue;
+    const boardOf = (id?: string) => context.boards?.find((board) => board.id === id)?.name;
+    const cardOf = (id?: string) => (id ? context.crossCards?.get(id) : undefined);
+    const point = (attribute: string, id: string, label: string) => {
+      link.setAttribute(attribute, id);
+      link.textContent = label;
+    };
+    if (target.kind === 'board') {
+      const name = boardOf(target.id);
+      if (name) point('data-board-id', target.id, name);
+    } else if (target.kind === 'card') {
+      if (cardOf(target.id)) point('data-card-id', target.id, 'card');
+    } else if (target.kind === 'tag') {
+      const tag = context.tags?.find((entry) => entry.id === target.id);
+      if (tag) point('data-tag-id', tag.id, tag.name);
+    } else if (target.kind === 'message') {
+      const board = boardOf(target.boardId);
+      if (board) point('data-message-id', target.id, `Message in ${board}`);
+    } else if (target.kind === 'comment') {
+      const card = cardOf(target.cardId);
+      if (card) point('data-comment-id', target.id, `Comment on ${card.title ?? card.board}`);
+    } else {
+      const person = context.members?.find((member) =>
+        target.kind === 'user' ? member.user_id === target.id : member.person_id === target.id,
+      );
+      const id = person?.person_id ?? target.id;
+      if (person || context.teams?.some((team) => team.id === id)) point('data-team-id', id, '');
+    }
+  }
 }
 
 /** Reference anchors become chips: mentions wear the member's CURRENT
@@ -333,6 +382,19 @@ function styleReferences(
     }
     chip.textContent = known?.name ?? anchor.textContent ?? 'board';
     anchor.replaceWith(chip);
+  }
+  // What is left with a message's id is a message's own chip. The address is
+  // written here, never taken from the text.
+  for (const anchor of doc.querySelectorAll('a[data-message-id], a[data-comment-id]')) {
+    const id = anchor.getAttribute('data-message-id') ?? anchor.getAttribute('data-comment-id');
+    if (!UUID.test(id ?? '')) {
+      anchor.removeAttribute('data-message-id');
+      anchor.removeAttribute('data-comment-id');
+      continue;
+    }
+    anchor.className = 'orb-message-ref';
+    anchor.setAttribute('href', `/m/${id}`);
+    anchor.removeAttribute('target');
   }
   // Tag chips: the tag's CURRENT name (renames update everywhere); the
   // label in the text is a snapshot for the fallback.

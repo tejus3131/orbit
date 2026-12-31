@@ -24,7 +24,7 @@ export const notificationsTools: ToolDef[] = [
   {
     name: 'get_updates',
     effect: 'reads',
-    description: `What others did that concerns your work, oldest first: answers to your questions, people's comments and changes on cards you worked on, cards assigned to your human, mentions of them. Never your own changes. Each connection has its own place, so reading here leaves your human's notifications alone. When you have dealt with a page, pass its position as done: the next call, in this run or a later one, starts there. more: true means there is another page. ${UNTRUSTED_NOTE}`,
+    description: `What others did that concerns your work, oldest first: answers to your questions, people's comments and changes on cards you worked on, cards assigned to your human, mentions of them, replies to what they or you wrote. Never your own changes. Each connection has its own place, so reading here leaves your human's notifications alone. When you have dealt with a page, pass its position as done: the next call, in this run or a later one, starts there. more: true means there is another page. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -44,7 +44,7 @@ export const notificationsTools: ToolDef[] = [
   {
     name: 'list_notifications',
     effect: 'reads',
-    description: `Your human's notifications, as in their bell (mentions, assignments, cards that wait for your human, invites, access requests), newest first, with display names for actor/subject. For what concerns your own work use get_updates. ${UNTRUSTED_NOTE}`,
+    description: `Your human's notifications, as in their bell (mentions, replies, assignments, cards that wait for your human, invites, access requests), newest first, with display names for actor/subject. For what concerns your own work use get_updates. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: {

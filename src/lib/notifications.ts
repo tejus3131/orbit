@@ -14,6 +14,7 @@ export type NotificationRow = {
   id: string;
   kind:
     | 'mention'
+    | 'reply'
     | 'assignment'
     | 'comment'
     | 'access_request'

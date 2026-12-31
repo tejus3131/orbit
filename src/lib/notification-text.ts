@@ -2,6 +2,7 @@
 // up — toasts, the bell panel. One place decides what each kind says and
 // where it clicks through to.
 import type { NotificationRow } from './notifications';
+import { excerptOf } from './quote';
 
 /** Split the mentions in markdown text (`[Name](team:<uuid>)` links) into
  *  people, as account ids, and group teams — the client-side twin of the
@@ -63,6 +64,11 @@ export function notificationLine(
       return {
         text: `${actor} mentioned you on ${where}`,
         detail: [row.card_title, board].filter(Boolean).join(' · '),
+      };
+    case 'reply':
+      return {
+        text: `${actor} replied to you ${row.card_number !== null ? 'on' : 'in'} ${where}`,
+        detail: excerptOf(row.body ?? '') || (row.card_title ?? ''),
       };
     case 'assignment':
       return {
@@ -191,7 +197,9 @@ export function notificationHref(row: NotificationRow): string {
     default:
       if (row.card_id) {
         // Comments and mentions open on the conversation.
-        const tab = ['comment', 'mention', 'chat'].includes(row.kind) ? '&tab=comments' : '';
+        const tab = ['comment', 'mention', 'reply', 'chat'].includes(row.kind)
+          ? '&tab=comments'
+          : '';
         return `/b/${row.board_id}?card=${row.card_id}${tab}`;
       }
       // Board-scope rows (chat + its mentions) land with the chat open.
@@ -204,4 +212,9 @@ export function notificationHref(row: NotificationRow): string {
  *  (no sound, no toast, not in the unread badge). */
 export function isChatRow(row: Pick<NotificationRow, 'kind'>): boolean {
   return row.kind === 'chat';
+}
+
+/** Rows about a conversation: seeing it is reading them. */
+export function isTalkRow(row: Pick<NotificationRow, 'kind'>): boolean {
+  return ['mention', 'reply', 'comment', 'chat'].includes(row.kind);
 }

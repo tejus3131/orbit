@@ -1,7 +1,7 @@
 // Board chat messages — a contiguous run of the TOOLS registry
 // (../tools.ts).
 
-import { type ToolDef, CLIENT_OP_PARAM, ORDER_PARAM, PAGE_PARAMS, MENTION_SYNTAX, UNTRUSTED_NOTE } from './shared.ts';
+import { type ToolDef, CLIENT_OP_PARAM, ORDER_PARAM, PAGE_PARAMS, MENTION_SYNTAX, UNTRUSTED_NOTE, replyToParam } from './shared.ts';
 
 export const chatTools: ToolDef[] = [
   {
@@ -13,6 +13,7 @@ export const chatTools: ToolDef[] = [
       properties: {
         board_id: { type: 'string', format: 'uuid' },
         body: { type: 'string', maxLength: 4000 },
+        reply_to: replyToParam('message in this chat'),
         client_op: CLIENT_OP_PARAM,
       },
       required: ['board_id', 'body'],
@@ -49,7 +50,7 @@ export const chatTools: ToolDef[] = [
   {
     name: 'list_board_messages',
     effect: 'reads',
-    description: `Board chat messages. Each item's author_id is a person_id. ${UNTRUSTED_NOTE}`,
+    description: `Board chat messages. Each item's author_id is a person_id; reply_to is the message it answers. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: { board_id: { type: 'string', format: 'uuid' }, order: ORDER_PARAM, ...PAGE_PARAMS },

@@ -45,7 +45,7 @@ describe('sendDirect', () => {
       enqueuedAt: Date.now(),
       attempts: 0,
     });
-    expect(postBoardMessage).toHaveBeenCalledWith('b1', 'hello', 'op-1');
+    expect(postBoardMessage).toHaveBeenCalledWith('b1', 'hello', 'op-1', undefined);
     expect(addComment).not.toHaveBeenCalled();
   });
 });

@@ -48,6 +48,11 @@ export const CLIENT_OP_PARAM = {
   description:
     'A new random UUID for each thing you write. Send the same one when you retry after a timeout: you get the first result, not a second copy.',
 };
+export const replyToParam = (thing: string) => ({
+  type: 'string',
+  format: 'uuid',
+  description: `The id of the ${thing} you answer. It shows above your text, and its author is told.`,
+});
 export const ORDER_PARAM = {
   type: 'string',
   enum: ['oldest', 'newest'],

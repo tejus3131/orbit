@@ -14,7 +14,7 @@ quiet, and each chat can be set to as loud or quiet as I like."
 ## Rules & limits
 
 - **Kinds** (the event's, `events_notice_kind`, `0143`):
-  `mention`, `assignment`, `comment`, `access_request`,
+  `mention`, `reply`, `assignment`, `comment`, `access_request`,
   `access_provided`, `access_denied`, `access_granted`,
   `access_revoked`, `role_changed`, `chat`, `team_added`,
   `team_removed`, `workspace_purged`, `invite`, `waiting` (`0161`),
@@ -23,6 +23,10 @@ quiet, and each chat can be set to as loud or quiet as I like."
   at the event that caused it. Team mentions fan out to one row per
   member, all on one event. Losing a board hides what was said about it;
   "your access was removed" and "your request was denied" stay readable.
+- **A reply** (`0177`) tells the author of the answered message, or the person
+  behind the agent that wrote it. One row: being named as well makes it the
+  `mention`. It is as loud as a mention and stops at the same settings, and it
+  opens the answer itself.
 - **Who gets mention rows:** only people who can see the board (see the
   mentions spec). Assignment rows aren't access-filtered (see the
   assignees spec).

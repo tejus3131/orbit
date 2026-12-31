@@ -6,9 +6,10 @@ import { useNavigate } from '@solidjs/router';
 
 import { hoverTarget } from '../../../lib/hover-card';
 import { createMarkdownContext } from '../../../lib/markdown-context';
+import { openMessageChip } from '../message-chip';
 import type { BoardChatProps } from './types';
 
-export function createChatChips(props: BoardChatProps) {
+export function createChatChips(props: BoardChatProps, land: (messageId: string) => void) {
   const markdownContext = createMarkdownContext(props);
   const navigate = useNavigate();
   /** Team chips in messages route to the team page; # citations open the
@@ -17,6 +18,7 @@ export function createChatChips(props: BoardChatProps) {
     const target = event.target as HTMLElement | null;
     // Acting on a name is done with its card.
     props.onHover(null);
+    if (openMessageChip(event, { boardId: props.boardId, land, navigate })) return;
     const user = target?.closest?.('[data-user-id]');
     if (user) {
       event.preventDefault();

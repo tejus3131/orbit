@@ -11,6 +11,7 @@ import {
 } from '../../server/notify';
 import { orbitFromPostgrest } from '../errors/catalogue';
 import { NotFoundError } from '../not-found';
+import { quoteOf, type Quote } from '../quote';
 import { assertId, cleanBody, requireUser } from './helpers';
 import { resolveCardId } from './cards';
 
@@ -39,13 +40,16 @@ export type CommentRow = {
   deleted_by?: string | null;
   deleted_as?: 'author' | 'owner' | 'admin' | 'team_admin' | null;
   deleted_as_team_id?: string | null;
+  /** The comment this one answers (ADR-0051). Missing on an older saved copy. */
+  quote?: Quote | null;
 };
 
 /** A stored message as the app reads it: card comments and board chat are
  *  rows of one table. The author and whoever deleted it are person teams;
  *  the screens speak in accounts. */
-export const MESSAGE_SELECT =
-  'id, body, created_at, edited_at, deleted_at, deleted_as, deleted_as_team_id, seq, client_op, agent, connection_name, writer:teams!messages_author_fkey(name, account_id, account:accounts!teams_account_id_fkey(display_name, avatar_url)), deleter:teams!messages_deleted_by_fkey(account_id)';
+const WRITER =
+  'writer:teams!messages_author_fkey(name, account_id, account:accounts!teams_account_id_fkey(display_name, avatar_url))';
+export const MESSAGE_SELECT = `id, body, created_at, edited_at, deleted_at, deleted_as, deleted_as_team_id, seq, client_op, agent, connection_name, ${WRITER}, deleter:teams!messages_deleted_by_fkey(account_id), quoted:reply_to(id, body, deleted_at, agent, ${WRITER})`;
 
 export type MessageRaw = {
   id: string;
@@ -59,13 +63,27 @@ export type MessageRaw = {
   client_op: string | null;
   agent: boolean | null;
   connection_name: string | null;
-  writer: {
-    name: string;
-    account_id: string | null;
-    account: { display_name: string | null; avatar_url: string | null } | null;
-  } | null;
+  writer: WriterRaw;
   deleter: { account_id: string | null } | null;
+  quoted?: {
+    id: string;
+    body: string;
+    deleted_at: string | null;
+    agent: boolean | null;
+    writer: WriterRaw;
+  } | null;
 };
+type WriterRaw = {
+  name: string;
+  account_id: string | null;
+  account: { display_name: string | null; avatar_url: string | null } | null;
+} | null;
+
+/** The person team keeps the name of someone whose account is gone. */
+const authorOf = (writer: WriterRaw) => ({
+  author_id: writer?.account_id ?? null,
+  author: writer?.account?.display_name ?? writer?.name ?? 'Someone',
+});
 
 export function messageRow(row: MessageRaw): CommentRow {
   return {
@@ -81,10 +99,17 @@ export function messageRow(row: MessageRaw): CommentRow {
     agent: row.agent ?? false,
     connection_name: row.connection_name,
     client_op: row.client_op,
-    author_id: row.writer?.account_id ?? null,
     avatar_url: row.writer?.account?.avatar_url ?? null,
-    // The person team keeps the name of someone whose account is gone.
-    author: row.writer?.account?.display_name ?? row.writer?.name ?? 'Someone',
+    ...authorOf(row.writer),
+    ...(row.quoted
+      ? {
+          quote: quoteOf({
+            ...row.quoted,
+            agent: Boolean(row.quoted.agent),
+            ...authorOf(row.quoted.writer),
+          }),
+        }
+      : {}),
   };
 }
 
@@ -137,6 +162,7 @@ export type ChatOpResult = {
     board_id: string | null;
     actor_id: string | null;
     body: string | null;
+    href?: string | null;
   }[];
 };
 
@@ -151,6 +177,7 @@ export function notificationRows(data: unknown): NewNotification[] {
     boardId: row.board_id,
     actorId: row.actor_id,
     body: row.body,
+    href: row.href ?? null,
   }));
 }
 
@@ -164,6 +191,8 @@ export async function addComment(
   body: string,
   clientOp?: string,
   cardClientOp?: string | null,
+  /** The comment of the same card this one answers. */
+  replyTo?: string | null,
 ): Promise<{
   id: string;
   createdAt: string;
@@ -190,6 +219,7 @@ export async function addComment(
       // stamp inside the call.
       ...(clientOp ? { client_op: clientOp } : {}),
       ...(cardClientOp ? { card_client_op: cardClientOp } : {}),
+      ...(replyTo ? { reply_to: assertId(replyTo, 'comment id') } : {}),
     } as never,
   });
   if (error) throw orbitFromPostgrest(error) ?? new Error('Could not post the comment');

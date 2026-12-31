@@ -1,5 +1,5 @@
 // A page whose address names a thing without its workspace (an entry address:
-// `/b/:id`, `/t/:id`, `/p/:id`): look it up, then render. Not found says so;
+// `/b/:id`, `/m/:id`, `/t/:id`, `/p/:id`): look it up, then render. Not found says so;
 // a lookup that fails offers Retry. The canonical page under `/w/:ws` is what
 // stays on screen: `ToCanonical` replaces the entry address with it.
 import { useLocation, useNavigate } from '@solidjs/router';
@@ -12,14 +12,16 @@ import { StatusPage } from '../StatusPage';
 import { PageLoading } from '../ui/Feedback';
 import { Page } from './Page';
 
-export function ByAddress(props: {
+type Props<T> = {
   id: string;
   missing: string;
-  lookup: (id: string) => Promise<Place | null>;
+  lookup: (id: string) => Promise<T | null>;
   /** What to show instead of "not found" or Retry, when it returns something. */
   unavailable?: () => JSX.Element | null;
-  children: (place: () => Place) => JSX.Element;
-}) {
+  children: (place: () => T) => JSX.Element;
+};
+
+export function ByAddress<T = Place>(props: Props<T>) {
   const found = createBlockRead(
     () => props.id,
     (id) => props.lookup(id),
@@ -67,7 +69,7 @@ export function ByAddress(props: {
   );
 }
 
-export const ByTeamAddress = (props: Omit<Parameters<typeof ByAddress>[0], 'lookup'>) => (
+export const ByTeamAddress = (props: Omit<Props<Place>, 'lookup'>) => (
   <ByAddress {...props} lookup={teamPlace} />
 );
 

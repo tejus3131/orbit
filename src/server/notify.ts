@@ -14,6 +14,7 @@ import 'server-only';
 import { createSupabaseRequestClient, createSupabaseServiceClient } from './supabase';
 import { keysReady, pushToUsers, type PushPayload } from './push';
 import { whoDid } from '../lib/notification-text';
+import { excerptOf } from '../lib/quote';
 import { logError } from '../lib/logger';
 
 /** Mention targets an op could not notify (they cannot see the board) —
@@ -53,6 +54,7 @@ export async function filterInaccessible(
 
 export type NotifyKind =
   | 'mention'
+  | 'reply'
   | 'assignment'
   | 'comment'
   | 'access_request'
@@ -108,7 +110,7 @@ async function contextFor(supabase: Client, row: NewNotification): Promise<Ctx> 
     : boardId
       ? cardId
         ? `/b/${boardId}?card=${cardId}${
-            ['comment', 'mention', 'chat'].includes(row.kind) ? '&tab=comments' : ''
+            ['comment', 'mention', 'reply', 'chat'].includes(row.kind) ? '&tab=comments' : ''
           }`
         : `/b/${boardId}?chat=1`
       : '/home';
@@ -159,6 +161,13 @@ function payloadFor(row: NewNotification, ctx: Ctx, recipient: string): PushPayl
       return {
         title: `${ctx.actorName} mentioned you on ${where}`,
         body: fallbackBody,
+        url: ctx.url,
+        tag: row.cardId ?? row.boardId ?? row.kind,
+      };
+    case 'reply':
+      return {
+        title: `${ctx.actorName} replied to you ${row.cardId ? 'on' : 'in'} ${where}`,
+        body: excerptOf(fallbackBody),
         url: ctx.url,
         tag: row.cardId ?? row.boardId ?? row.kind,
       };

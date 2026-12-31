@@ -42,6 +42,7 @@ import type { CommentRow } from '../boards/comments';
 import { getBoardChatSnapshot } from '../boards';
 import { getCardComments } from '../boards/comments';
 import { chatSeq } from '../boards/chat';
+import type { Quote } from '../quote';
 import type { RtClientLike, RtRowEvent } from './connection';
 import { browserClient } from '../supabase-client';
 
@@ -96,6 +97,14 @@ type TopicChatRow = {
   created_at?: string | null;
   agent?: boolean | null;
   connection_name?: string | null;
+  /** public.message_quote: the answered message, on an answer only. */
+  quote?: {
+    id: string;
+    user_id: string | null;
+    agent: boolean;
+    body: string;
+    deleted: boolean;
+  } | null;
 };
 
 /** Unknown authors resolve once per user through the ONE targeted,
@@ -263,6 +272,21 @@ export function createRtV2BoardTopic(boardId: string, deps: RtV2TopicDeps = {}):
     return { author: f.display_name ?? 'Someone', avatar_url: f.avatar_url ?? null };
   };
 
+  const withFace = <T extends CommentRow>(
+    row: T,
+    userId: string,
+    face: { author: string; avatar_url: string | null },
+  ): T => {
+    const theirs = row.author_id === userId && !row.deleted_at;
+    const quoted = row.quote?.author_id === userId;
+    if (!theirs && !quoted) return row;
+    return {
+      ...row,
+      ...(theirs ? face : {}),
+      ...(quoted ? { quote: { ...row.quote!, author: face.author } } : {}),
+    };
+  };
+
   /** Patch every held row of one user with the now-known face. True
    *  when something changed (the caller wakes the composite). */
   const repaintAuthor = (userId: string): boolean => {
@@ -272,9 +296,9 @@ export function createRtV2BoardTopic(boardId: string, deps: RtV2TopicDeps = {}):
     if (chatPage) {
       let chatTouched = false;
       const next = chatPage.map((row) => {
-        if (row.author_id !== userId || row.deleted_at) return row;
-        chatTouched = true;
-        return { ...row, ...face };
+        const named = withFace(row, userId, face);
+        if (named !== row) chatTouched = true;
+        return named;
       });
       if (chatTouched) {
         chatPage = next;
@@ -285,9 +309,9 @@ export function createRtV2BoardTopic(boardId: string, deps: RtV2TopicDeps = {}):
     for (const [cardId, page] of commentPages) {
       let pageTouched = false;
       const next = page.map((row) => {
-        if (row.author_id !== userId || row.deleted_at) return row;
-        pageTouched = true;
-        return { ...row, ...face };
+        const named = withFace(row, userId, face);
+        if (named !== row) pageTouched = true;
+        return named;
       });
       if (pageTouched) {
         commentPages.set(cardId, next);
@@ -298,7 +322,8 @@ export function createRtV2BoardTopic(boardId: string, deps: RtV2TopicDeps = {}):
     return touched;
   };
 
-  const mapChatRow = (row: TopicChatRow): BoardMessageRow => ({
+  /** Board messages and card comments are rows of one shape. */
+  const mapRow = (row: TopicChatRow): BoardMessageRow & CommentRow => ({
     id: String(row.id),
     body: String(row.body ?? ''),
     author_id: row.user_id ?? null,
@@ -313,23 +338,18 @@ export function createRtV2BoardTopic(boardId: string, deps: RtV2TopicDeps = {}):
     deleted_by: null,
     deleted_as: null,
     deleted_as_team_id: null,
-  });
-
-  const mapCommentRow = (row: TopicChatRow): CommentRow => ({
-    id: String(row.id),
-    body: String(row.body ?? ''),
-    author_id: row.user_id ?? null,
-    ...faceOf(row.user_id),
-    created_at: String(row.created_at ?? ''),
-    seq: row.seq ?? null,
-    client_op: row.client_op ?? null,
-    agent: Boolean(row.agent),
-    connection_name: row.connection_name ?? null,
-    edited_at: row.edited_at ?? null,
-    deleted_at: null,
-    deleted_by: null,
-    deleted_as: null,
-    deleted_as_team_id: null,
+    ...(row.quote
+      ? {
+          quote: {
+            id: row.quote.id,
+            author: faceOf(row.quote.user_id).author,
+            author_id: row.quote.user_id,
+            agent: row.quote.agent,
+            body: row.quote.body,
+            deleted: row.quote.deleted,
+          },
+        }
+      : {}),
   });
 
   // ── chat page maintenance ──────────────────────────────────────────
@@ -401,11 +421,40 @@ export function createRtV2BoardTopic(boardId: string, deps: RtV2TopicDeps = {}):
     }
   };
 
+  /** A message was edited or deleted: the answers to it show that. True when
+   *  one of them is on this device. */
+  const patchQuotes = (id: string, change: Pick<Quote, 'body' | 'deleted'>): boolean => {
+    let touched = false;
+    const patch = <T extends CommentRow>(page: T[]): T[] =>
+      page.some((row) => row.quote?.id === id)
+        ? ((touched = true),
+          page.map((row) =>
+            row.quote?.id === id ? { ...row, quote: { ...row.quote, ...change } } : row,
+          ))
+        : page;
+    if (chatPage) chatPage = patch(chatPage);
+    for (const [cardId, page] of commentPages) commentPages.set(cardId, patch(page));
+    if (touched) {
+      chatVersion += 1;
+      commentVersion += 1;
+    }
+    return touched;
+  };
+
   // ── the dispatch (the source's onRows) ─────────────────────────────
   const onRows = (rows: RtRowEvent[]): void => {
     let changed = false;
     for (const event of rows) {
       const row = event.row as TopicChatRow | null;
+      if (event.entity === 'board_message' || event.entity === 'card_comment') {
+        const gone = event.op === 'delete';
+        if (gone || row?.edited_at)
+          changed =
+            patchQuotes(String(event.id), {
+              body: gone ? '' : String(row?.body ?? '').slice(0, 400),
+              deleted: gone,
+            }) || changed;
+      }
       if (event.entity === 'board_message') {
         if (event.op === 'delete') {
           const existing = chatPage?.find((entry) => entry.id === event.id);
@@ -424,7 +473,7 @@ export function createRtV2BoardTopic(boardId: string, deps: RtV2TopicDeps = {}):
             });
           }
         } else if (row?.id != null) {
-          upsertChat(mapChatRow(row));
+          upsertChat(mapRow(row));
           changed = true;
         }
       } else if (event.entity === 'card_comment') {
@@ -472,14 +521,14 @@ export function createRtV2BoardTopic(boardId: string, deps: RtV2TopicDeps = {}):
               if (q) {
                 for (const entry of q) {
                   if (!entry.row) continue;
-                  upsertComment(cardId, mapCommentRow(entry.row));
+                  upsertComment(cardId, mapRow(entry.row));
                 }
                 changed = true;
               }
               wake();
             });
           } else {
-            upsertComment(cardId, mapCommentRow(row));
+            upsertComment(cardId, mapRow(row));
             changed = true;
           }
         }
