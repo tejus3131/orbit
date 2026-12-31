@@ -4,7 +4,7 @@
 -- members. Bea belongs elsewhere.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(74);
+select plan(75);
 
 create temp table who (k text primary key, account uuid, person uuid) on commit drop;
 insert into who
@@ -14,6 +14,12 @@ from (values ('olivia', '5eed0000-0000-4000-8000-000000000001'::uuid),
              ('mia',    '5eed0000-0000-4000-8000-000000000003'),
              ('vic',    '5eed0000-0000-4000-8000-000000000004'),
              ('bea',    '5eed0000-0000-4000-8000-000000000006')) x(k, a);
+-- Bea as a person of her own workspace.
+update who set person = (select t.id from public.teams t
+  join public.team_members m on m.team_id = t.id and m.user_id = t.account_id
+  where t.kind = 'person' and t.account_id = who.account
+    and t.workspace_id <> '5eed0000-0000-4000-8001-00000000000a' limit 1)
+where k = 'bea';
 create temp table made (k text primary key, id uuid) on commit drop;
 grant all on who, made to authenticated;
 
@@ -55,6 +61,7 @@ select isnt(pg_temp.id('three'), pg_temp.id('two'), 'one more person is another 
 select is(pg_temp.heard('three'), 0, 'which starts empty');
 select alike(pg_temp.why($$ select public.open_dm('5eed0000-0000-4000-8001-00000000000a', '{}') $$), '%VALIDATION%2 to 9%', 'nobody writes to themself alone');
 select alike(pg_temp.why($$ select pg_temp.dm('bea') $$), '%NOT_FOUND%', 'nor to somebody outside the workspace');
+select isnt(pg_temp.p('bea'), null, 'who does exist elsewhere');
 select is((select dm_key from public.channels where id = pg_temp.id('two')),
   (select string_agg(x::text, ',' order by x) from unnest(array[pg_temp.p('mia'), pg_temp.p('vic')]) x), 'its key is its people');
 
