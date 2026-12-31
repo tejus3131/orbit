@@ -3,8 +3,9 @@
 // own module so the route stays a wiring file (L5 rule 6); the JSX is
 // the route's, verbatim — every read still happens through the same
 // accessors, and the callbacks still run the route's state.
-import { Show } from 'solid-js';
+import { Loading, Show } from 'solid-js';
 
+import { PanelWaiting } from '../../LazyPanel';
 import { PanelBoundary } from '../../PanelBoundary';
 import { CardDrawer } from './lazy-panels';
 import type { BoardActions } from './create-board-actions';
@@ -63,67 +64,69 @@ export function CardDrawerLayer(props: {
         <Show when={props.openCardId() ? (props.openCardOp() ?? props.openCardId()) : null} keyed>
           {(_key) => (
             <PanelBoundary name="card-drawer" route="board">
-              <CardDrawer
-                boardId={props.view().board.id}
-                cardId={props.openCardId()!}
-                clientOp={props.openCardOp()}
-                cards={props.view().cards}
-                members={props.detail().members}
-                workspaceId={props.view().board.workspace_id ?? ''}
-                workspaceTags={props.detail().tags}
-                crossCards={props.crossCards()}
-                workspaceBoards={props.workspaceBoards()}
-                canEdit={props.canEdit()}
-                boardName={props.view().board.name}
-                accessDelegation={props.view().board.access_delegation}
-                isWsAdmin={props.isWsAdmin()}
-                myWsRole={props.myWsRole()}
-                myTeamAdmin={props.myTeamAdmin()}
-                onAccessGranted={props.relayMentionGrant}
-                onTeamAccessGranted={props.relayTeamMentionGrant}
-                myId={props.me()?.id ?? null}
-                myAvatar={props.me()?.avatar_url ?? null}
-                teams={props.detail().teams}
-                myName={props.me()?.display_name ?? props.me()?.email?.split('@')[0] ?? 'You'}
-                onClose={() => {
-                  props.setOpenCardId(null);
-                  props.setHover(null);
-                }}
-                onResolve={(cardIdNow, resolved) => props.toggleResolve(cardIdNow, resolved)}
-                onMark={props.markCard}
-                lists={props.view().lists}
-                onMove={(cardIdNow, listId) => {
-                  // Out of the card, a move lands at the end of the list (W6).
-                  const end = props.view().cards.filter((c) => c.list_id === listId).length;
-                  props.moveCard(cardIdNow, listId, end);
-                }}
-                onUpdate={(cardId, patch, clientOp) => props.updateCard(cardId, patch, clientOp)}
-                onPostComment={props.postComment}
-                onCommentFail={props.commentFailed}
-                onCommentArrived={props.commentBus.on}
-                onOpenCardRef={(num) => {
-                  const target = props.view().cards.find((c) => c.number === num);
-                  if (target) props.openCard(target.id, target.client_op);
-                }}
-                onHover={props.setHover}
-                onOpenCrossCard={(cardId, anchor) => {
-                  const target = props.crossCards().find((c) => c.id === cardId);
-                  props.setHover(null);
-                  // Land on the citing comment / description event when the
-                  // chip carried its anchor (board backlinks).
-                  const extra = anchor?.commentId
-                    ? `&comment=${anchor.commentId}`
-                    : anchor?.event
-                      ? `&event=${anchor.event}`
-                      : '';
-                  if (target) props.navigate(`/b/${target.board_id}?card=${target.id}${extra}`);
-                }}
-                onOpenTag={(tagId) => {
-                  props.setHover(null);
-                  const wsId = props.view().board.workspace_id;
-                  if (wsId) props.navigate(`/w/${wsId}/tags/${tagId}`);
-                }}
-              />
+              <Loading fallback={<PanelWaiting />}>
+                <CardDrawer
+                  boardId={props.view().board.id}
+                  cardId={props.openCardId()!}
+                  clientOp={props.openCardOp()}
+                  cards={props.view().cards}
+                  members={props.detail().members}
+                  workspaceId={props.view().board.workspace_id ?? ''}
+                  workspaceTags={props.detail().tags}
+                  crossCards={props.crossCards()}
+                  workspaceBoards={props.workspaceBoards()}
+                  canEdit={props.canEdit()}
+                  boardName={props.view().board.name}
+                  accessDelegation={props.view().board.access_delegation}
+                  isWsAdmin={props.isWsAdmin()}
+                  myWsRole={props.myWsRole()}
+                  myTeamAdmin={props.myTeamAdmin()}
+                  onAccessGranted={props.relayMentionGrant}
+                  onTeamAccessGranted={props.relayTeamMentionGrant}
+                  myId={props.me()?.id ?? null}
+                  myAvatar={props.me()?.avatar_url ?? null}
+                  teams={props.detail().teams}
+                  myName={props.me()?.display_name ?? props.me()?.email?.split('@')[0] ?? 'You'}
+                  onClose={() => {
+                    props.setOpenCardId(null);
+                    props.setHover(null);
+                  }}
+                  onResolve={(cardIdNow, resolved) => props.toggleResolve(cardIdNow, resolved)}
+                  onMark={props.markCard}
+                  lists={props.view().lists}
+                  onMove={(cardIdNow, listId) => {
+                    // Out of the card, a move lands at the end of the list (W6).
+                    const end = props.view().cards.filter((c) => c.list_id === listId).length;
+                    props.moveCard(cardIdNow, listId, end);
+                  }}
+                  onUpdate={(cardId, patch, clientOp) => props.updateCard(cardId, patch, clientOp)}
+                  onPostComment={props.postComment}
+                  onCommentFail={props.commentFailed}
+                  onCommentArrived={props.commentBus.on}
+                  onOpenCardRef={(num) => {
+                    const target = props.view().cards.find((c) => c.number === num);
+                    if (target) props.openCard(target.id, target.client_op);
+                  }}
+                  onHover={props.setHover}
+                  onOpenCrossCard={(cardId, anchor) => {
+                    const target = props.crossCards().find((c) => c.id === cardId);
+                    props.setHover(null);
+                    // Land on the citing comment / description event when the
+                    // chip carried its anchor (board backlinks).
+                    const extra = anchor?.commentId
+                      ? `&comment=${anchor.commentId}`
+                      : anchor?.event
+                        ? `&event=${anchor.event}`
+                        : '';
+                    if (target) props.navigate(`/b/${target.board_id}?card=${target.id}${extra}`);
+                  }}
+                  onOpenTag={(tagId) => {
+                    props.setHover(null);
+                    const wsId = props.view().board.workspace_id;
+                    if (wsId) props.navigate(`/w/${wsId}/tags/${tagId}`);
+                  }}
+                />
+              </Loading>
             </PanelBoundary>
           )}
         </Show>

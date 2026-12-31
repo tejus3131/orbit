@@ -11,6 +11,7 @@ import { Skeleton, Spinner } from '../ui/Feedback';
 import { Icon } from '../ui/Icon';
 import { EmptyState, ErrorState } from '../ui/States';
 import { FOCUS } from '../ui/styles';
+import { INBOX_FRAME } from './frame';
 import { InboxItem, type InboxActions } from './InboxItem';
 
 /** What the panel keeps between openings, so it comes back as you left it. */
@@ -110,7 +111,7 @@ export default function InboxPanel(props: {
       ref={panel}
       tabindex={-1}
       aria-label="Notifications"
-      class="fixed top-12 right-0 bottom-0 z-[60] flex w-full flex-col border-l border-orb-line bg-orb-surface text-left shadow-orb-2 outline-none min-[440px]:w-[440px]"
+      class={INBOX_FRAME}
       onKeyDown={step}
     >
       <header class="flex flex-col gap-orb-2 border-b border-orb-line px-orb-3 py-orb-2">
