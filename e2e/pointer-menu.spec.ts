@@ -28,26 +28,40 @@ test('right-click acts on a card and a message, a link asks first', async ({ pag
   await gotoHydrated(page, `/b/${board_id}`);
   const face = page.locator(`article[data-card-id="${card_id}"]`);
   const menu = page.locator('[data-pointer-menu]');
-  const item = (name: string) => menu.getByText(name, { exact: true });
+  const group = page.locator('[data-pointer-submenu]');
+  const item = (name: string) => menu.or(group).getByText(name, { exact: true });
 
   await test.step('a card: people, priority and its list, without opening it', async () => {
     await face.click({ button: 'right' });
     await expect(item('Open in a new tab')).toBeVisible();
-    await item('Assign').click();
+    // Resting on it is enough.
+    await item('Assign').hover();
     await item('Mia Member').click();
     await expect(face.getByTitle('Assigned to Mia Member')).toBeVisible();
-    // Open still, for a second person; Escape goes back, then away.
+    // Open still, for a second person; the next group takes its place.
     await expect(item('Mia Member')).toBeVisible();
-    await page.keyboard.press('Escape');
-    await item('Priority').click();
+    await item('Priority').hover();
+    await expect(item('Mia Member')).toBeHidden();
     await item('High').click();
     await expect(face).toContainText(/high/i);
     await expect(menu).toBeHidden();
     await face.click({ button: 'right' });
-    await item('Move to').click();
+    await item('Move to').hover();
     await item('Shipped').click();
     await expect(column(page, 'Shipped').locator(`[data-card-id="${card_id}"]`)).toBeVisible();
     await expect(page).not.toHaveURL(/card=/);
+  });
+
+  await test.step('the keyboard steps into a group and out again', async () => {
+    await face.click({ button: 'right' });
+    await menu.getByRole('menuitem', { name: 'Priority' }).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(group.getByRole('menuitemcheckbox', { name: 'None' })).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(group).toBeHidden();
+    await expect(menu.getByRole('menuitem', { name: 'Priority' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
   });
 
   await test.step('a click beside it closes it, and does nothing else', async () => {
@@ -55,6 +69,28 @@ test('right-click acts on a card and a message, a link asks first', async ({ pag
     await expect(menu).toBeVisible();
     await page.mouse.click(700, 700);
     await expect(menu).toBeHidden();
+  });
+
+  await test.step('a list, a board in the side panel, and the page have theirs', async () => {
+    await column(page, 'Queue').getByRole('button', { name: 'Options for Queue' }).waitFor();
+    await column(page, 'Queue').click({ button: 'right', position: { x: 100, y: 130 } });
+    await item('New card').click();
+    await expect(page.getByRole('dialog', { name: 'New card' })).toContainText('Queue');
+    await page.keyboard.press('Escape');
+    await page
+      .getByRole('navigation', { name: 'Main' })
+      .getByRole('link', { name: `E2E menu ${run}` })
+      .click({ button: 'right' });
+    await expect(item('Copy link')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page
+      .getByRole('navigation', { name: 'Main' })
+      .getByText('Boards', { exact: true })
+      .click({ button: 'right' });
+    await expect(item('Reload')).toBeVisible();
+    await item('Search or jump').click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Escape');
   });
 
   await page.goto(`/b/${board_id}?chat=1`);

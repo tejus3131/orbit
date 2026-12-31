@@ -11,6 +11,8 @@ export type Command = {
   keys?: string;
   /** Why it cannot run now. Listed, disabled, with this. */
   disabled?: string;
+  /** Acts on the page in view: a right-click on it offers this too. */
+  onPage?: true;
   run: () => void;
 };
 

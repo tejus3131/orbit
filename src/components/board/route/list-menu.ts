@@ -9,12 +9,13 @@ export function listMenu(options: {
   list: ListRow;
   move: (place: ListPlace) => void;
   finishCards: (on: boolean) => void;
+  newCard: () => void;
 }): MenuItem[] {
   const { columns, list } = options;
   const at = columns.findIndex((column) => column.lists.some((l) => l.id === list.id));
   const own = columns[at]?.lists ?? [];
   const row = own.findIndex((l) => l.id === list.id);
-  const items: MenuItem[] = [];
+  const items: MenuItem[] = [{ label: 'New card', onSelect: options.newCard }];
   const offer = (
     label: string,
     beside: ListRow | undefined,

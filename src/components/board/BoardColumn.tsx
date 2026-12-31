@@ -269,6 +269,7 @@ export function BoardColumn(props: {
         section = el;
       }}
       data-column={props.list.id}
+      data-menu-row
       class={[
         'group/list relative flex flex-col rounded-orb-lg bg-orb-bg-1',
         strip() ? 'min-h-24 w-10 flex-1 basis-0' : 'w-[85vw] max-w-72',

@@ -81,7 +81,7 @@ const STEP: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
 /** One line of a menu. */
 export const MENU_ROW = [
   'flex min-h-(--orb-control-md) w-full items-center gap-orb-2 rounded-orb-sm px-orb-2 text-left text-orb-md outline-none',
-  'hover:bg-orb-bg-2 focus-visible:bg-orb-sel disabled:opacity-50 pointer-coarse:min-h-11',
+  'hover:bg-orb-sel focus-visible:bg-orb-sel disabled:opacity-50 pointer-coarse:min-h-11',
 ].join(' ');
 
 export function moveFocus(menu: HTMLElement, key: string): boolean {
@@ -96,6 +96,10 @@ export function moveFocus(menu: HTMLElement, key: string): boolean {
   items[next]!.focus();
   return true;
 }
+
+/** What each menu button offers, so that a right-click on its row can offer the
+ *  same (under-pointer.ts). */
+export const menusOfButtons = new WeakMap<Element, () => readonly MenuItem[]>();
 
 export function Menu(
   props: TriggerProps & {
@@ -116,7 +120,10 @@ export function Menu(
   return (
     <>
       <button
-        ref={button}
+        ref={(el) => {
+          button = el;
+          menusOfButtons.set(el, () => props.items);
+        }}
         type="button"
         popovertarget={id}
         aria-haspopup="menu"

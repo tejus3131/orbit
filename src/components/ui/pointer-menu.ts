@@ -1,16 +1,19 @@
-// The menu that opens where the pointer is: a right-click on a card or a
-// message, a click on a web link. Whoever has actions asks here; the frame
-// draws one menu for all of them (PointerMenuHost).
+// The menu that opens where the pointer is: a right-click anywhere in the app, a
+// click on a web link. Whoever has actions of its own asks here; under-pointer.ts
+// answers for the rest. The frame draws one menu for all of them (PointerMenuHost).
 import { createSignal } from 'solid-js';
 
 import type { MenuItem } from './Popover';
+import { inTextField, itemsUnder, selectedText } from './under-pointer';
 
-/** An action, or a group that opens in place of the list it is in. */
+/** An action, or a group that opens beside it (in its place on a phone). */
 export type PointerItem = Pick<MenuItem, 'label' | 'checked' | 'danger' | 'disabled'> & {
   onSelect?: () => void;
   items?: () => readonly PointerItem[];
   /** Choosing it leaves the menu open, to choose more. */
   keepOpen?: boolean;
+  /** A line above it: another kind of action starts here. */
+  apart?: boolean;
 };
 
 export type PointerMenu = {
@@ -33,31 +36,43 @@ export { pointerMenu };
 
 export const closePointerMenu = () => setPointerMenu(null);
 
-/** Where the browser's own menu is the useful one. */
-const NATIVE =
-  'a[href], img, video, audio, iframe, input, textarea, select, [contenteditable="true"]';
+/** The menus of several things at one place, with a line between them. */
+export function together(...parts: (readonly PointerItem[])[]): PointerItem[] {
+  return parts
+    .filter((part) => part.length > 0)
+    .flatMap((part, at) =>
+      part.map((item, first) => (at > 0 && first === 0 ? { ...item, apart: true } : item)),
+    );
+}
 
-const selected = () => !!window.getSelection()?.toString();
 /** On a Mac a right-click selects the word under it before we hear of it, so
  *  what counts is what was selected when the button went down. */
-let selectedBefore = false;
+let selectedBefore = '';
 export const notePress = () => {
-  selectedBefore = selected();
+  selectedBefore = selectedText();
 };
 
-/** On `contextmenu`. Leaves the event alone where the browser knows better:
- *  on links, pictures, text boxes and selected text, with Shift, and for a
- *  finger, which has `openOnHold`. */
+/** On `contextmenu`. What is under the pointer comes first (a link, a file), then
+ *  what `menu` offers. The browser's own menu stays in text boxes, where it
+ *  spells and pastes, with Shift, and for a finger, which has `openOnHold`. */
 export function openOnRightClick(event: MouseEvent, menu: Ask): void {
   const target = event.target as HTMLElement;
   if (event.defaultPrevented || (event.shiftKey && event.button === 2)) return;
-  if ((event as PointerEvent).pointerType === 'touch' || target.closest(NATIVE)) return;
+  if ((event as PointerEvent).pointerType === 'touch' || inTextField(target)) return;
   const byPointer = event.button === 2 || event.ctrlKey;
-  if (byPointer ? selectedBefore : selected()) return;
-  if (menu.items().length === 0) return;
+  const text = byPointer ? selectedBefore : selectedText();
+  const under: PointerItem[] = text
+    ? [{ label: 'Copy', onSelect: () => void copyText(text, 'Copied.') }]
+    : itemsUnder(target);
+  const items = () => together(under, menu.items());
+  if (items().length === 0) return;
   event.preventDefault();
-  if (byPointer) window.getSelection()?.removeAllRanges();
-  setPointerMenu({ ...menu, x: event.clientX, y: event.clientY });
+  if (byPointer && !text) window.getSelection()?.removeAllRanges();
+  // The menu key has no pointer: below what has the focus then.
+  const box = byPointer ? null : target.getBoundingClientRect();
+  const x = box && !event.clientX ? box.left : event.clientX;
+  const y = box && !event.clientY ? box.bottom + 4 : event.clientY;
+  setPointerMenu({ ...menu, items, x, y });
 }
 
 /** From a button: under it, and back to it afterwards. */
@@ -66,6 +81,9 @@ export function openBelow(button: HTMLElement, menu: Ask): void {
   setPointerMenu({ ...menu, from: button, x: box.left, y: box.bottom + 4 });
 }
 
+/** What a phone holds in its own way. */
+const NATIVE_HOLD =
+  'a[href], img, video, audio, iframe, input, textarea, select, [contenteditable="true"]';
 const HOLD_MS = 450;
 const HOLD_SLIP = 10;
 
@@ -79,7 +97,7 @@ export function openOnHold(row: HTMLElement, menu: () => Ask): () => void {
     opened = false;
     const finger = event.touches[0];
     if (event.touches.length !== 1 || !finger) return;
-    if ((event.target as HTMLElement).closest(NATIVE)) return;
+    if ((event.target as HTMLElement).closest(NATIVE_HOLD)) return;
     start = { x: finger.clientX, y: finger.clientY };
     timer = setTimeout(() => {
       const ask = menu();

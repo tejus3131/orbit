@@ -56,27 +56,31 @@ export function createBoardCommands(
           id: 'board.chat',
           group: 'Do',
           title: 'Open board chat',
+          onPage: true,
           run: () => ui.switchPanel('chat'),
         },
         {
           id: 'board.settings',
           group: 'Do',
           title: 'Board settings and sharing',
+          onPage: true,
           run: () => ui.switchPanel('settings'),
         },
         {
           id: 'board.needs-you',
           group: 'Do',
           title: 'What needs you on this board',
+          onPage: true,
           run: () => ui.switchPanel('needs'),
         },
         { id: 'link.copy', group: 'Do', title: 'Copy link', run: copyLink },
       ];
       if (sync.view().lists.length > 0 && ops.canEdit()) {
-        commands.push({
+        commands.unshift({
           id: 'card.new',
           group: 'Create',
           title: 'New card',
+          onPage: true,
           keys: 'c',
           // Starts on the list the pointer or focus is in.
           run: () => {
@@ -94,6 +98,7 @@ export function createBoardCommands(
           id: 'card.finish',
           group: 'Do',
           title: `${done ? 'Reopen' : 'Finish'} #${card.number ?? ''}`,
+          onPage: true,
           run: () => ops.toggleResolve(card.id, !done),
         });
       }

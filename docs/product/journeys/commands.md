@@ -71,6 +71,24 @@ Back and forward are the browser's own keys; Orbit does not take them over.
 - Orbit never takes a browser or system shortcut; `⌘Z` undoes a toast only
   outside text fields.
 
+## Right-click
+
+**Today:** a right-click anywhere in the app opens Orbit's own menu
+(`src/components/ui/pointer-menu.ts`, `src/components/frame/page-menu.ts`).
+
+| On                      | It offers                                                             |
+| ----------------------- | --------------------------------------------------------------------- |
+| a card, a message       | what you can do to it; on touch, hold a message                       |
+| a link, a file          | open, copy or download it, then the actions of what it is in          |
+| selected text           | copy, then the actions of what it is in                               |
+| a row with a `…` button | the same as that button: a list, a member, a team, a tag              |
+| anywhere else           | commands marked `onPage`, search, a link to the page, back and reload |
+
+A group such as **Move to** opens beside its line when the pointer rests on it;
+`→` steps in and `←` out. On a phone it opens in place. Text boxes keep the
+browser's menu, for spelling and paste, and Shift with a right-click always
+shows it.
+
 ## How people find them
 
 | Where            | What they see                                                   |
