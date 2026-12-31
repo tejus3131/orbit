@@ -1673,6 +1673,9 @@ isOneToOne: false
 "mcp_write_error":
 { Args: { "p_board": string,"p_what": string }; Returns: string
                            },
+"md_label":
+{ Args: { "p_name": string }; Returns: string
+                           },
 "my_board_ids":
 { Args: Record<PropertyKey, never>; Returns: string[]
                            },
