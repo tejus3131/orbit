@@ -165,6 +165,8 @@ before writing a new one.
 | ------------------------- | ------------------------------------------------- |
 | act                       | `Button`, `IconButton`                            |
 | enter                     | `Input`, `Textarea`, `Field`, `Select`            |
+| a fact and its control    | `PropertyList`, `Property`, `Select quiet`        |
+| head a part of a page     | `SectionTitle`                                    |
 | choose                    | `Checkbox`, `Radio`, `Switch`                     |
 | choose a day or a time    | `DatePicker`, `TimePicker`                        |
 | show who or what          | `EntityChip`, `Avatar`, `Badge`, `Icon`           |
@@ -184,6 +186,27 @@ least 44px on touch screens.
 Native elements do the work (`popover`, `<dialog>`, `<select>`). Form
 controls carry `data-orb`, which keeps the old global styles in `app.css`
 off them.
+
+## One look
+
+What makes a screen look like Orbit, whoever builds it:
+
+- **Few boxes.** A page is headings, rows and space. A box (`Surface`) holds a list
+  or a form, never another box, and never a single line.
+- **Facts line up.** Label left in `text-2`, value right, every control as high as the
+  next (`Property`). A control you mostly read is quiet until the pointer is on it.
+- **One size per role.** Page title `text-orb-xl`, part title `SectionTitle`, text
+  `text-orb-base`, rows and controls `text-orb-md`, details `text-orb-sm`. Sentence
+  case, never capitals.
+- **Nothing there yet** is one short line or one button ("Add a description"), never a
+  dashed frame with instructions.
+- **One main button** in a view. The others are `secondary` or `ghost`; what you rarely
+  need goes into a `Menu`.
+- **Actions of a row** appear when the pointer or the focus is on it, and always on
+  touch screens. They never move what is beside them.
+- **People, teams, tags, cards and boards** look the same in every list, sentence and
+  menu, and open the same hover card.
+- **Only tokens.** No `neutral-*`, no `text-xs`, no `rounded-lg`, no hex.
 
 ## The contract
 

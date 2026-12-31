@@ -42,7 +42,7 @@ fixes bumps the patch.
 - Orbit asks the same way, in one dialog, before anything is deleted, removed, revoked,
   retired or discarded, and now also before you sign out, revoke an invite, take away
   someone's access or remove a picture. If it is refused, the dialog says why
-||||||| e872fc3a
+  ||||||| e872fc3a
 - The website says things more simply, and a visitor on a page that does not exist gets a
   way to the front page instead of a sign-in
 - The title bar of the installed app is dark or light like the page, not yellow

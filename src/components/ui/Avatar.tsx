@@ -6,6 +6,7 @@ const SIZE = {
   20: 'size-5 text-[9px]',
   24: 'size-6 text-[10px]',
   32: 'size-8 text-orb-sm',
+  64: 'size-16 text-orb-xl',
 } as const;
 
 function initials(name: string): string {
