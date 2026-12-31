@@ -21,6 +21,13 @@ export type Trail = {
   knownTool: boolean;
   op: string | null;
   userId: string | null;
+  /** They said yes to being recorded: only then is a call linked to them, and
+   *  to the board and card it was about (ADR-0044). */
+  recorded: boolean;
+  boardId: string | null;
+  cardId: string | null;
+  /** The names of the options the agent used, never their values. */
+  options: string[];
   connectionId: string | null;
   workspaceIds: string[];
   /** The one this call named, once it is known to be the connection's. */
@@ -60,6 +67,10 @@ export function newTrail(requestId: string, request: Request): Trail {
     knownTool: false,
     op: null,
     userId: null,
+    recorded: false,
+    boardId: null,
+    cardId: null,
+    options: [],
     connectionId: null,
     workspaceIds: [],
     workspaceId: null,
@@ -110,6 +121,21 @@ export function noteWorkspace(trail: Trail, value: unknown): void {
   if (typeof value !== 'string' || !UUID.test(value)) return;
   if (trail.workspaceIds.length > 0 && !trail.workspaceIds.includes(value)) return;
   trail.workspaceId ??= value;
+}
+
+/** The account's answer, as the token lookup reads it. Anything unclear is a no. */
+export function recordedOf(account: unknown): boolean {
+  const first = (value: unknown) => (Array.isArray(value) ? value[0] : value) as Record<string, unknown> | null | undefined;
+  return first(first(account)?.account_consents)?.tracking === true;
+}
+
+/** Note what a call was about: ids and names of options, never what they say. */
+export function noteCall(trail: Trail, schema: Record<string, unknown>, args: Record<string, unknown>): void {
+  noteWorkspace(trail, args.workspace_id);
+  const id = (value: unknown) => (typeof value === 'string' && UUID.test(value) ? value : null);
+  trail.boardId = id(args.board_id);
+  trail.cardId = id(args.card_id);
+  trail.options = Object.keys(args).filter((name) => Object.hasOwn((schema.properties ?? {}) as object, name)).sort();
 }
 
 /** Steps of connecting an agent: before them there is no account to name. */
@@ -216,6 +242,7 @@ export function eventsOf(trail: Trail, request: Request, now: number, status = 2
       answer_chars: trail.answerChars,
       lookup_ms: trail.lookupMs,
       work_ms: trail.workMs,
+      ...(trail.recorded ? { board_id: trail.boardId, card_id: trail.cardId, options: trail.options } : {}),
     }),
     // Orbit's own event, which the saved dashboards read. It counts the calls
     // that reached the database, as it always has.
@@ -300,12 +327,13 @@ export async function sendTrail(trail: Trail, request: Request, status: number, 
           api_key: POSTHOG_KEY,
           batch: events.map(({ event, properties }) => ({
             event,
-            distinct_id: trail.userId ?? 'orbit-server',
+            // Without their yes a call belongs to a connection, not to a person.
+            distinct_id: (trail.recorded ? trail.userId : trail.connectionId) ?? 'orbit-server',
             timestamp,
             properties: {
               ...properties,
               app_environment: APP_ENV,
-              ...(trail.userId ? {} : { $process_person_profile: false }),
+              ...(trail.recorded ? {} : { $process_person_profile: false }),
             },
           })),
         }),
