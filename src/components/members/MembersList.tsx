@@ -172,12 +172,13 @@ export function MembersList(props: {
                       <Show
                         when={canChangeRole(member)}
                         fallback={
-                          <span class="text-orb-sm text-orb-text-2 sm:px-orb-3">
+                          <span class="text-orb-md text-orb-text-2 sm:px-orb-3">
                             {ROLE_LABEL[member.role]}
                           </span>
                         }
                       >
                         <Select
+                          quiet
                           value={member.role}
                           disabled={offline()}
                           aria-label={`Role for ${nameOf(member)}`}

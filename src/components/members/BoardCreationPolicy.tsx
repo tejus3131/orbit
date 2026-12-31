@@ -7,7 +7,8 @@ import { errorMessage } from '../../lib/error-message';
 import { showToast } from '../../lib/toasts';
 import { useOffline } from '../../lib/use-offline';
 import type { WorkspaceOpPayload } from '../../lib/workspace-ops';
-import { SettingsSection } from './SettingsSection';
+import { Section } from '../profile/Section';
+import { Radio } from '../ui/Choice';
 
 const POLICIES = [
   { value: 'admins', label: 'Owners and admins' },
@@ -42,7 +43,7 @@ export function BoardCreationPolicy(props: {
   };
 
   return (
-    <SettingsSection
+    <Section
       title="Who can create boards"
       hint={props.isOwner ? undefined : 'Only owners can change this.'}
     >
@@ -57,22 +58,17 @@ export function BoardCreationPolicy(props: {
         <div class="flex flex-col gap-orb-2" role="radiogroup" aria-label="Who can create boards">
           <For each={POLICIES}>
             {(policy) => (
-              <label class="flex min-h-6 items-center gap-orb-2 text-orb-md">
-                <input
-                  type="radio"
-                  class="accent-(--orb-accent-strong)"
-                  data-orb=""
-                  name="board-creation"
-                  checked={(pending() ?? props.boardCreation) === policy.value}
-                  disabled={offline()}
-                  onChange={() => void change(policy.value)}
-                />
-                {policy.label}
-              </label>
+              <Radio
+                name="board-creation"
+                label={policy.label}
+                checked={(pending() ?? props.boardCreation) === policy.value}
+                disabled={offline()}
+                onChange={() => void change(policy.value)}
+              />
             )}
           </For>
         </div>
       </Show>
-    </SettingsSection>
+    </Section>
   );
 }

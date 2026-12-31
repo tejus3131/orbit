@@ -1,12 +1,16 @@
-// The frame every account panel renders inside: one quiet card, a title
-// in sentence case. Kept beside the panels it frames.
-import type { JSX } from '@solidjs/web';
+// One part of an account or settings page: a title, what it means, its
+// controls. A line parts it from the one before; no box.
+import type { ParentProps } from 'solid-js';
+import { Show } from 'solid-js';
 
-export function Section(props: { title: string; children: JSX.Element }) {
+export function Section(props: ParentProps<{ title: string; hint?: string }>) {
   return (
-    <section class="rounded-orb-lg border border-orb-line bg-orb-surface p-orb-5 text-orb-md text-orb-text">
-      <h2 class="text-orb-lg font-semibold">{props.title}</h2>
-      <div class="mt-orb-3">{props.children}</div>
+    <section class="border-t border-orb-line py-orb-5 text-orb-md text-orb-text first-of-type:border-t-0">
+      <h2 class="text-orb-base font-semibold">{props.title}</h2>
+      <Show when={props.hint}>
+        <p class="text-orb-text-2">{props.hint}</p>
+      </Show>
+      <div class="mt-orb-2">{props.children}</div>
     </section>
   );
 }
