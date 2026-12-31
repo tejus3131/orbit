@@ -79,7 +79,7 @@ test('lists are reordered, stacked, taken apart, folded, and finish cards', asyn
     await waitForQuiet(page);
     await options.focus();
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('menuitem', { name: 'Move up' })).toBeFocused();
+    await expect(page.getByRole('menuitem', { name: 'New card' })).toBeFocused();
     await page.keyboard.press('End');
     await page.keyboard.press('ArrowUp');
     await expect(page.getByRole('menuitem', { name: 'Give it its own column' })).toBeFocused();

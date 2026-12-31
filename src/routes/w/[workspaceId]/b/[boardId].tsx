@@ -182,6 +182,7 @@ function BoardPage(props: RouteProps<'/w/:workspaceId/b/:boardId'> & { onSeeded:
             renameList={ops.renameList}
             moveList={ops.moveList}
             finishCardsIn={ops.finishCardsIn}
+            onNewCard={(listId) => ui.setNewCard({ boardId: props.params.boardId, listId })}
             toggleResolve={ops.toggleResolve}
             updateCard={ops.updateCard}
             openCard={ui.openCard}
