@@ -298,6 +298,13 @@ textarea:where(:not([data-orb])) {
   :is(a[data-card-ref], .orb-mention, .orb-all-ref, .orb-board-ref, .orb-card-ref, .orb-tag-ref) {
   @apply inline-flex max-w-full items-center text-[0.9em];
 }
+/* The ones that go somewhere (markdown.ts). */
+.prose-card [role='link'] {
+  @apply cursor-pointer;
+}
+.prose-card [role='link']:focus-visible {
+  @apply outline-2 outline-offset-2 outline-orb-accent-strong;
+}
 /* In the timeline a line is mostly names: plain words, not a row of boxes. */
 .orb-timeline :is(.orb-mention, .orb-tag-ref, .orb-backlink) {
   @apply cursor-pointer font-medium text-orb-text no-underline hover:underline;
@@ -343,12 +350,6 @@ textarea:where(:not([data-orb])) {
 }
 .orb-diff-text {
   @apply min-w-0 flex-1;
-} /* Rendered mention chips invite a hover (the detail card). */
-.prose-card .orb-mention {
-  @apply cursor-help;
-}
-.prose-card a[data-card-ref] {
-  @apply cursor-help;
 }
 /* A reference the viewer can't reach — board name and number stay hidden. */
 .prose-card .orb-locked-ref {

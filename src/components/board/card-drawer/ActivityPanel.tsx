@@ -26,7 +26,6 @@ export function ActivityPanel(props: {
   activityNeedsConnection: boolean;
   meId: string | null;
   onBodyClick: (event: MouseEvent) => void;
-  onBodyHover: (event: MouseEvent) => void;
 }) {
   // Older trail pages are server reads — hidden offline, like the
   // chat's "Load earlier" (nothing that can't be done stays silent).
@@ -83,7 +82,6 @@ export function ActivityPanel(props: {
             }}
             class="orb-timeline flex flex-col [&>li:first-child>h3]:pt-0"
             onClick={props.onBodyClick}
-            onMouseOver={props.onBodyHover}
           >
             {/* Windowed rendering (card #139): long trails render a
                 window around the scroll position; the spacers stand in

@@ -239,6 +239,14 @@ export function renderMarkdown(source: string, context?: MarkdownContext): strin
     context?.tags,
     context?.boards,
   );
+  // A chip in text acts as a link, for the keyboard too.
+  for (const chip of doc.querySelectorAll<HTMLElement>(
+    '.orb-mention, .orb-card-ref, .orb-board-ref, .orb-tag-ref',
+  )) {
+    if (!Object.keys(chip.dataset).length) continue;
+    chip.tabIndex = 0;
+    chip.setAttribute('role', 'link');
+  }
   // A wide table scrolls in a box of its own, reachable from the keyboard.
   for (const table of doc.querySelectorAll('table')) {
     const box = doc.createElement('div');

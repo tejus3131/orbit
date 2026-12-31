@@ -30,7 +30,6 @@ export function CardDrawerLayer(props: {
   relayMentionGrant: BoardActions['relayMentionGrant'];
   relayTeamMentionGrant: BoardActions['relayTeamMentionGrant'];
   me: BoardSync['me'];
-  setHover: BoardUi['setHover'];
   toggleResolve: BoardOps['toggleResolve'];
   markCard: BoardOps['markCard'];
   moveCard: BoardOps['moveCard'];
@@ -89,7 +88,6 @@ export function CardDrawerLayer(props: {
                   myName={props.me()?.display_name ?? props.me()?.email?.split('@')[0] ?? 'You'}
                   onClose={() => {
                     props.setOpenCardId(null);
-                    props.setHover(null);
                   }}
                   onResolve={(cardIdNow, resolved) => props.toggleResolve(cardIdNow, resolved)}
                   onMark={props.markCard}
@@ -107,10 +105,8 @@ export function CardDrawerLayer(props: {
                     const target = props.view().cards.find((c) => c.number === num);
                     if (target) props.openCard(target.id, target.client_op);
                   }}
-                  onHover={props.setHover}
                   onOpenCrossCard={(cardId, anchor) => {
                     const target = props.crossCards().find((c) => c.id === cardId);
-                    props.setHover(null);
                     // Land on the citing comment / description event when the
                     // chip carried its anchor (board backlinks).
                     const extra = anchor?.commentId
@@ -121,7 +117,6 @@ export function CardDrawerLayer(props: {
                     if (target) props.navigate(`/b/${target.board_id}?card=${target.id}${extra}`);
                   }}
                   onOpenTag={(tagId) => {
-                    props.setHover(null);
                     const wsId = props.view().board.workspace_id;
                     if (wsId) props.navigate(`/w/${wsId}/tags/${tagId}`);
                   }}

@@ -134,6 +134,7 @@ export function BoardAccess(props: {
               <AccessRow
                 lead={
                   <Avatar
+                    userId={member.user_id}
                     src={member.avatar_url}
                     name={member.display_name}
                     email={member.email}

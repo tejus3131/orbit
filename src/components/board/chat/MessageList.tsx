@@ -60,7 +60,6 @@ export function MessageList(props: {
   askDelete: (message: ChatSnapshot['list'][number]) => void;
   markdownContext: () => MarkdownContext;
   onBodyClick: (event: MouseEvent) => void;
-  onChipHover: (event: MouseEvent) => void;
 }) {
   // #260 — the offline honesty gate, same as the drawer's ChatPanel: an
   // empty list is only "no messages yet" when the engine ever saw an
@@ -159,12 +158,20 @@ export function MessageList(props: {
                   data-msg-id={message.id}
                   class={`group flex items-start gap-2 ${mine() ? 'flex-row-reverse' : ''}`}
                 >
-                  <Avatar src={message.avatar_url} name={message.author} size="sm" />
+                  <Avatar
+                    src={message.avatar_url}
+                    name={message.author}
+                    size="sm"
+                    userId={message.author_id}
+                  />
                   <div class={messageColumnClass(mine(), editing())}>
                     <p
                       class={`flex items-center gap-2 text-orb-xs text-orb-text-3 ${mine() ? 'flex-row-reverse' : ''}`}
                     >
-                      <span class="font-semibold text-orb-text-2">
+                      <span
+                        class="font-semibold text-orb-text-2"
+                        data-user-id={message.author_id ?? undefined}
+                      >
                         {whoDid(message.author, fromMe(), message.agent, message.connection_name)}
                       </span>
                       <Show when={message.agent}>
@@ -249,7 +256,6 @@ export function MessageList(props: {
                             props.markdownContext(),
                           )}
                           onClick={props.onBodyClick}
-                          onMouseOver={props.onChipHover}
                         />
                       }
                     >
@@ -308,7 +314,6 @@ export function MessageList(props: {
                           // oxlint-disable-next-line solid/no-innerhtml -- renderMarkdown() sanitizes (DOMPurify)
                           innerHTML={renderMarkdown(message.body, props.markdownContext())}
                           onClick={props.onBodyClick}
-                          onMouseOver={props.onChipHover}
                         />
                       </Show>
                     </Show>

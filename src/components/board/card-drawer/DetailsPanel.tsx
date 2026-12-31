@@ -46,7 +46,6 @@ export function DetailsPanel(props: {
   onMark: (change: CardMark) => void;
   markdownContext: () => MarkdownContext;
   onBodyClick: (event: MouseEvent) => void;
-  onBodyHover: (event: MouseEvent) => void;
 }) {
   const editDescription = () => (
     <Button variant="ghost" size="sm" data-start-edit="true" onClick={props.startEditing}>
@@ -59,7 +58,7 @@ export function DetailsPanel(props: {
       class="flex min-h-0 flex-1 flex-col gap-orb-5 overflow-y-auto p-orb-4"
     >
       {/* Names here open the same hover card as in text. */}
-      <div onClick={props.onBodyClick} onMouseOver={props.onBodyHover}>
+      <div onClick={props.onBodyClick}>
         <PropertyList>
           <Property label="List">
             <Show
@@ -149,7 +148,6 @@ export function DetailsPanel(props: {
                   // markdown-rendered card body; clicks on #citations open that card
                   class="prose-card text-orb-base"
                   onClick={props.onBodyClick}
-                  onMouseOver={props.onBodyHover}
                   // oxlint-disable-next-line solid/no-innerhtml -- renderMarkdown() sanitizes (DOMPurify) and re-whitelists iframe hosts
                   innerHTML={renderMarkdown(props.card?.description ?? '', props.markdownContext())}
                 />

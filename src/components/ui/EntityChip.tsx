@@ -11,9 +11,9 @@ import { FOCUS } from './styles';
 export type Priority = 'low' | 'medium' | 'high' | 'urgent';
 
 export type Entity =
-  | { kind: 'person'; label: string; src?: string }
-  | { kind: 'team' | 'card' | 'board' | 'list'; label: string }
-  | { kind: 'tag'; label: string; hue: TagHue }
+  | { kind: 'person'; label: string; src?: string; id?: string }
+  | { kind: 'team' | 'card' | 'board' | 'list'; label: string; id?: string }
+  | { kind: 'tag'; label: string; hue: TagHue; id?: string }
   | { kind: 'priority'; level: Priority };
 
 const ICON: Record<'team' | 'card' | 'board' | 'list', IconName> = {
@@ -85,20 +85,32 @@ function Content(props: { entity: Entity }) {
   );
 }
 
+/** With its `id` (an account's for a person) it opens the hover card. */
+function whose(entity: Entity) {
+  const id = 'id' in entity ? entity.id : undefined;
+  return {
+    'data-user-id': entity.kind === 'person' ? id : undefined,
+    'data-team-id': entity.kind === 'team' ? id : undefined,
+    'data-card-id': entity.kind === 'card' ? id : undefined,
+    'data-board-id': entity.kind === 'board' ? id : undefined,
+    'data-tag-id': entity.kind === 'tag' ? id : undefined,
+  };
+}
+
 /** With `href` it is a link; without, plain text. A child (`ChipRemove`) stands
  *  beside the link, in the same chip. */
 export function EntityChip(props: ParentProps<{ entity: Entity; href?: string }>) {
   return (
     <Switch
       fallback={
-        <span class={CHIP}>
+        <span {...whose(props.entity)} class={CHIP}>
           <Content entity={props.entity} />
           {props.children}
         </span>
       }
     >
       <Match when={'children' in props && props.href}>
-        <span class={[CHIP, 'hover:bg-orb-sel']}>
+        <span {...whose(props.entity)} class={[CHIP, 'hover:bg-orb-sel']}>
           <a
             href={props.href}
             class={`inline-flex min-w-0 items-center gap-orb-1 rounded-orb-xs ${FOCUS}`}
@@ -109,7 +121,7 @@ export function EntityChip(props: ParentProps<{ entity: Entity; href?: string }>
         </span>
       </Match>
       <Match when={props.href}>
-        <a href={props.href} class={[CHIP, 'hover:bg-orb-sel', FOCUS]}>
+        <a {...whose(props.entity)} href={props.href} class={[CHIP, 'hover:bg-orb-sel', FOCUS]}>
           <Content entity={props.entity} />
         </a>
       </Match>

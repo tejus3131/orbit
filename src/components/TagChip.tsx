@@ -11,6 +11,7 @@ import type { JSX } from '@solidjs/web';
 
 import { Show } from 'solid-js';
 
+import type { TagHue } from './ui/Badge';
 import { useEntities } from '../lib/entity-store';
 import { FOCUS } from './ui/styles';
 
@@ -20,10 +21,10 @@ const DRAWER =
   'inline-flex min-h-6 max-w-full items-center gap-orb-1 rounded-orb-xs bg-orb-bg-2 px-1.5 text-orb-sm font-medium text-orb-text';
 
 /** A tag keeps one of the eight hues for life, picked from its id. */
-export function tagHue(tagId: string): number {
+export function tagHue(tagId: string): TagHue {
   let sum = 0;
   for (const char of tagId) sum += char.charCodeAt(0);
-  return (sum % 8) + 1;
+  return ((sum % 8) + 1) as TagHue;
 }
 
 export function TagChip(props: {
@@ -39,7 +40,7 @@ export function TagChip(props: {
   const entities = useEntities();
   const name = () => entities.tagById(props.tagId)?.name ?? props.fallbackName ?? 'tag';
   return (
-    <span class={props.variant === 'drawer' ? DRAWER : FACE}>
+    <span data-tag-id={props.tagId} class={props.variant === 'drawer' ? DRAWER : FACE}>
       <span
         aria-hidden="true"
         class="size-1.5 shrink-0 rounded-orb-full"

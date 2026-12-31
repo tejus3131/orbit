@@ -35,8 +35,13 @@ export function AssignPicker(props: {
               <EntityChip
                 entity={
                   member()
-                    ? { kind: 'person', label: name(), src: member()?.avatar_url ?? undefined }
-                    : { kind: 'team', label: name() }
+                    ? {
+                        kind: 'person',
+                        label: name(),
+                        src: member()?.avatar_url ?? undefined,
+                        id: member()?.user_id,
+                      }
+                    : { kind: 'team', label: name(), id: assignee.team_id }
                 }
                 href={
                   props.links ? (member() ? `/u/${member()!.user_id}` : `/t/${teamId}`) : undefined

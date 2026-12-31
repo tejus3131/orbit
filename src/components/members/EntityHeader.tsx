@@ -3,7 +3,7 @@
 // it, so they read as one family.
 import type { JSX } from '@solidjs/web';
 
-import { nameColor } from '../ui/Avatar';
+import { nameColor } from '../ui/name-color';
 import { Skeleton } from '../ui/Feedback';
 
 const HEAD = 'mb-orb-6 flex flex-wrap items-center gap-x-orb-4 gap-y-orb-3';

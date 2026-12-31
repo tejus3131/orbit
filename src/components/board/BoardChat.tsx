@@ -75,7 +75,6 @@ export function BoardChat(props: BoardChatProps) {
         askDelete={messages.askDelete}
         markdownContext={chips.markdownContext}
         onBodyClick={chips.onBodyClick}
-        onChipHover={chips.onChipHover}
       />
 
       <div class="shrink-0 border-t border-orb-line px-4 py-3">

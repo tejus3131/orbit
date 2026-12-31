@@ -22,6 +22,8 @@ export function Avatar(props: {
   name?: string | null;
   email?: string | null;
   size?: keyof typeof SIZES;
+  /** Whose picture it is: pointing at it opens their hover card. */
+  userId?: string | null;
 }) {
   // OAuth images are third-party URLs that can fail (revoked, blocked,
   // rate-limited) — a failed load falls back to the initials instead of a
@@ -33,6 +35,7 @@ export function Avatar(props: {
       fallback={
         <span
           aria-hidden="true"
+          data-user-id={props.userId ?? undefined}
           style={{ 'background-color': nameColor(props.name?.trim() || props.email || '?') }}
           class={`flex shrink-0 select-none items-center justify-center rounded-orb-full font-semibold text-orb-text ${SIZES[props.size ?? 'md']}`}
         >
@@ -43,6 +46,7 @@ export function Avatar(props: {
       {(src) => (
         <img
           src={src()}
+          data-user-id={props.userId ?? undefined}
           alt={props.name ?? props.email ?? 'Avatar'}
           // Anonymous CORS puts the fetch in cors mode, so the service
           // worker's image cache can store it (opaque responses can't be
