@@ -7,7 +7,7 @@
 //  * app     — needs a session and lives in the frame. A thing in a workspace
 //              has ONE canonical address under it: `/w/:ws/b/:board`,
 //              `/w/:ws/p/:person`, `/w/:ws/t/:team`.
-//  * entry   — `/b/:id`, `/t/:id`, `/p/:id`, `/u/:id`, `/s/:code`, `/open`
+//  * entry   — `/b/:id`, `/m/:id`, `/t/:id`, `/p/:id`, `/u/:id`, `/s/:code`, `/open`
 //              name something without its workspace (an email, a push, a chip,
 //              a shared link). They look it up and replace themselves with
 //              the canonical address.

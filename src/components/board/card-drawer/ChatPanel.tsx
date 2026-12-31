@@ -13,7 +13,7 @@ import { AccessPanel } from '../chat/AccessPanel';
 import { whoDid } from '../../../lib/notification-text';
 import { AgentBadge, bubbleClass, messageColumnClass, showWhole } from '../message-parts';
 import { Button } from '../../ui/Button';
-import { Icon } from '../../ui/Icon';
+import { MessageActions, MessageQuote, ReplyTo } from '../message-reply';
 import { tombstoneLine } from '../lines';
 import { chatRowKey } from '../../../lib/chat-rows';
 import { renderMarkdown, type MarkdownContext } from '../../../lib/markdown';
@@ -48,10 +48,17 @@ export function ChatPanel(props: {
   commentDraft: string;
   setCommentDraft: (draft: string) => void;
   post: () => void;
+  answering: CommentRow | null;
+  dropReply: () => void;
   canEditComment: (comment: CommentRow) => boolean;
   canDeleteComment: (comment: CommentRow) => boolean;
   startCommentEdit: (comment: CommentRow) => void;
   saveCommentEdit: () => void;
+  /** Answer this comment in the text box. */
+  startReply: (comment: CommentRow) => void;
+  copyLink: (id: string) => void;
+  /** A quote leads to the comment it quotes. */
+  onOpenQuote: (id: string) => void;
   askDeleteComment: (comment: CommentRow) => void;
   commentEditKey: string | null;
   setEditingCommentId: (id: string | null) => void;
@@ -136,7 +143,7 @@ export function ChatPanel(props: {
                 return (
                   <li
                     data-comment-id={comment.id}
-                    class={`group flex items-start gap-2 ${mine() ? 'flex-row-reverse' : ''}`}
+                    class={`group relative flex items-start gap-2 ${mine() ? 'flex-row-reverse' : ''}`}
                   >
                     <Avatar
                       src={comment.avatar_url}
@@ -185,41 +192,20 @@ export function ChatPanel(props: {
                             op is still in flight — the engine's guard
                             already knows, the badge just shows it. */}
                         <PendingBadge when={props.commentsEngine.isSaving(comment.id)} />
-                        {/* Offline (#260) the row's edit/delete can never
-                            land (they don't queue like the composer), so
-                            the affordances wait for a connection — the
-                            OfflineNote in the header row carries why. */}
-                        <Show
-                          when={
-                            !editing() &&
-                            !offline() &&
-                            (props.canEditComment(comment) || props.canDeleteComment(comment))
-                          }
-                        >
-                          <span class="flex items-center gap-1 transition-opacity opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
-                            <Show when={props.canEditComment(comment)}>
-                              <button
-                                type="button"
-                                title="Edit comment"
-                                class="rounded-orb-xs p-0.5 hover:bg-orb-bg-2 hover:text-orb-text"
-                                onClick={() => props.startCommentEdit(comment)}
-                              >
-                                <Icon name="pencil-simple" />
-                              </button>
-                            </Show>
-                            <Show when={props.canDeleteComment(comment)}>
-                              <button
-                                type="button"
-                                title="Delete comment"
-                                class="rounded-orb-xs p-0.5 text-orb-xs font-medium hover:bg-orb-bg-2 hover:text-orb-text"
-                                onClick={() => props.askDeleteComment(comment)}
-                              >
-                                <Icon name="trash" />
-                              </button>
-                            </Show>
-                          </span>
-                        </Show>
                       </p>
+                      <Show when={!comment.deleted_at && comment.quote}>
+                        {(quote) => (
+                          <MessageQuote
+                            quote={quote()}
+                            what="comment"
+                            rows={props.comments}
+                            myId={props.myId}
+                            members={props.members}
+                            teams={props.teams}
+                            onOpen={props.onOpenQuote}
+                          />
+                        )}
+                      </Show>
                       <Show
                         when={!comment.deleted_at}
                         fallback={
@@ -309,6 +295,28 @@ export function ChatPanel(props: {
                         </Show>
                       </Show>
                     </div>
+                    {/* A message still on its way has no address yet, and offline
+                        (#260) nothing but its link would work. */}
+                    <Show when={!editing() && !comment.deleted_at && comment.seq != null}>
+                      <MessageActions
+                        what="comment"
+                        mine={mine()}
+                        onReply={
+                          props.canEdit && !offline() ? () => props.startReply(comment) : undefined
+                        }
+                        onCopyLink={() => props.copyLink(comment.id)}
+                        onEdit={
+                          !offline() && props.canEditComment(comment)
+                            ? () => props.startCommentEdit(comment)
+                            : undefined
+                        }
+                        onDelete={
+                          !offline() && props.canDeleteComment(comment)
+                            ? () => props.askDeleteComment(comment)
+                            : undefined
+                        }
+                      />
+                    </Show>
                   </li>
                 );
               }}
@@ -375,6 +383,15 @@ export function ChatPanel(props: {
               props.post();
             }}
           >
+            <ReplyTo
+              row={props.answering}
+              what="comment"
+              rows={props.comments}
+              myId={props.myId}
+              members={props.members}
+              teams={props.teams}
+              onDrop={props.dropReply}
+            />
             <SmartTextarea
               value={props.commentDraft}
               onInput={props.setCommentDraft}

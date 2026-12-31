@@ -48,6 +48,7 @@ export type CardSends = {
     body: string,
     clientOp: string,
     cardClientOp: string | null,
+    replyTo?: string | null,
   ) => Promise<unknown>;
 };
 
@@ -143,6 +144,7 @@ export function sendFor(
           payload.body,
           payload.clientOp,
           (payload as { cardClientOp?: string | null }).cardClientOp ?? null,
+          payload.quote?.id ?? null,
         );
     default:
       return undefined;

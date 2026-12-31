@@ -148,5 +148,15 @@ export function createWindowList<T>(opts: {
     },
   );
 
-  return { rendered, onScroll };
+  /** Draws the rows around one of them, so the caller can scroll to it. */
+  const reveal = (index: number) => {
+    atEnd = false;
+    if (!windowed()) return;
+    const { start, end } = windowRange(opts.rows().length, win());
+    if (index >= start && index < end) return;
+    const first = Math.max(0, index - Math.floor(size / 2));
+    setWin([first, first + size]);
+  };
+
+  return { rendered, onScroll, reveal };
 }

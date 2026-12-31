@@ -12,7 +12,7 @@ import { SmartTextarea } from '../SmartTextarea';
 import { whoDid } from '../../../lib/notification-text';
 import { AgentBadge, bubbleClass, messageColumnClass, showWhole } from '../message-parts';
 import { Button } from '../../ui/Button';
-import { Icon } from '../../ui/Icon';
+import { MessageActions, MessageQuote } from '../message-reply';
 import { tombstoneLine } from '../lines';
 import { chatRowKey } from '../../../lib/chat-rows';
 import { renderMarkdown, type MarkdownContext } from '../../../lib/markdown';
@@ -36,6 +36,9 @@ export function MessageList(props: {
   /** The scroll container's element — the panel owns the auto-follow
    *  and deep-link anchor effects (chat/scroll). */
   scrollerRef: (el: HTMLDivElement) => void;
+  /** Draws the message at an index, so the panel can scroll to it. */
+  revealRef: (reveal: (index: number) => void) => void;
+  canEdit: boolean;
   myId: string | null;
   members: Member[];
   teams: TeamView[];
@@ -57,6 +60,11 @@ export function MessageList(props: {
   setEditingKey: (key: string | null) => void;
   saveEdit: () => void;
   startEdit: (message: ChatSnapshot['list'][number]) => void;
+  /** Answer this message in the text box. */
+  startReply: (message: ChatSnapshot['list'][number]) => void;
+  copyLink: (id: string) => void;
+  /** A quote leads to the message it quotes. */
+  onOpenQuote: (id: string) => void;
   askDelete: (message: ChatSnapshot['list'][number]) => void;
   markdownContext: () => MarkdownContext;
   onBodyClick: (event: MouseEvent) => void;
@@ -85,6 +93,7 @@ export function MessageList(props: {
     gap: 12, // gap-3
     rowSelector: '[data-msg-id]',
   });
+  props.revealRef(windowed.reveal);
   return (
     <div
       ref={(el) => {
@@ -156,7 +165,7 @@ export function MessageList(props: {
               return (
                 <li
                   data-msg-id={message.id}
-                  class={`group flex items-start gap-2 ${mine() ? 'flex-row-reverse' : ''}`}
+                  class={`group relative flex items-start gap-2 ${mine() ? 'flex-row-reverse' : ''}`}
                 >
                   <Avatar
                     src={message.avatar_url}
@@ -203,40 +212,20 @@ export function MessageList(props: {
                           the engine already knows, the badge just shows
                           it. */}
                       <PendingBadge when={props.engine.isSaving(message.id)} />
-                      {/* Offline (#260) the row's edit/delete can never
-                          land (they don't queue like the composer), so
-                          the affordances wait for a connection. */}
-                      <Show
-                        when={
-                          !editing() &&
-                          !offline() &&
-                          (props.canEditMsg(message) || props.canDeleteMsg(message))
-                        }
-                      >
-                        <span class="flex items-center gap-1 transition-opacity opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
-                          <Show when={props.canEditMsg(message)}>
-                            <button
-                              type="button"
-                              title="Edit message"
-                              class="rounded-orb-xs p-0.5 hover:bg-orb-bg-2 hover:text-orb-text"
-                              onClick={() => props.startEdit(message)}
-                            >
-                              <Icon name="pencil-simple" />
-                            </button>
-                          </Show>
-                          <Show when={props.canDeleteMsg(message)}>
-                            <button
-                              type="button"
-                              title="Delete message"
-                              class="rounded-orb-xs p-0.5 text-orb-xs font-medium hover:bg-orb-bg-2 hover:text-orb-text"
-                              onClick={() => props.askDelete(message)}
-                            >
-                              <Icon name="trash" />
-                            </button>
-                          </Show>
-                        </span>
-                      </Show>
                     </p>
+                    <Show when={!message.deleted_at && message.quote}>
+                      {(quote) => (
+                        <MessageQuote
+                          quote={quote()}
+                          what="message"
+                          rows={props.messages}
+                          myId={props.myId}
+                          members={props.members}
+                          teams={props.teams}
+                          onOpen={props.onOpenQuote}
+                        />
+                      )}
+                    </Show>
                     <Show
                       when={!message.deleted_at}
                       fallback={
@@ -318,6 +307,28 @@ export function MessageList(props: {
                       </Show>
                     </Show>
                   </div>
+                  {/* A message still on its way has no address yet, and offline
+                      (#260) nothing but its link would work. */}
+                  <Show when={!editing() && !message.deleted_at && message.seq != null}>
+                    <MessageActions
+                      what="message"
+                      mine={mine()}
+                      onReply={
+                        props.canEdit && !offline() ? () => props.startReply(message) : undefined
+                      }
+                      onCopyLink={() => props.copyLink(message.id)}
+                      onEdit={
+                        !offline() && props.canEditMsg(message)
+                          ? () => props.startEdit(message)
+                          : undefined
+                      }
+                      onDelete={
+                        !offline() && props.canDeleteMsg(message)
+                          ? () => props.askDelete(message)
+                          : undefined
+                      }
+                    />
+                  </Show>
                 </li>
               );
             }}

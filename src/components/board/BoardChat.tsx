@@ -10,6 +10,7 @@ import { createBoardChatMessages } from './chat/messages';
 import { createChatScroll } from './chat/scroll';
 import { createChatChips } from './chat/chips';
 import { chatRowKey } from '../../lib/chat-rows';
+import { copyMessageLink } from '../../lib/nav/share-link';
 import { MessageList } from './chat/MessageList';
 import { AccessPanel } from './chat/AccessPanel';
 import { Composer } from './chat/Composer';
@@ -26,23 +27,24 @@ export function BoardChat(props: BoardChatProps) {
     checkBlocked: access.checkBlocked,
     showAccessNote: access.showAccessNote,
   });
-  const chips = createChatChips(props);
-
-  // Auto-follow and the ?chat= deep-link anchor: effects over the scroll
-  // container the list hands back (chat/scroll). The follow tracks the
-  // NEWEST row's key (#225): a load-earlier page prepends and must not
-  // yank the reader to the bottom.
+  // Auto-follow, and landing on one message (the ?chat= address, a quote).
   let scroller: HTMLDivElement | undefined;
-  createChatScroll({
+  let reveal: ((index: number) => void) | undefined;
+  const { land } = createChatScroll({
     scroller: () => scroller,
-    listLength: () => messages.messages().length,
+    rows: messages.messages,
     newestKey: () => {
       const list = messages.messages();
       const newest = list[list.length - 1];
       return newest ? chatRowKey(newest) : null;
     },
-    anchorMessageId: () => props.anchorMessageId(),
+    anchorId: () => props.anchorMessageId(),
+    rowSelector: (id) => `[data-msg-id="${id}"]`,
+    loadEarlier: messages.loadEarlier,
+    noMoreEarlier: messages.noMoreEarlier,
+    reveal: (index) => reveal?.(index),
   });
+  const chips = createChatChips(props, land);
 
   return (
     <div class="flex min-h-0 flex-1 flex-col">
@@ -53,6 +55,11 @@ export function BoardChat(props: BoardChatProps) {
         noMoreEarlier={messages.noMoreEarlier()}
         loadEarlier={messages.loadEarlier}
         scrollerRef={(el) => (scroller = el)}
+        revealRef={(fn) => (reveal = fn)}
+        canEdit={props.canEdit}
+        startReply={messages.setAnswering}
+        copyLink={(id) => void copyMessageLink(id, { boardId: props.boardId, cardId: null })}
+        onOpenQuote={land}
         myId={props.myId}
         members={props.members}
         teams={props.teams}
@@ -106,6 +113,10 @@ export function BoardChat(props: BoardChatProps) {
           draft={messages.draft()}
           setDraft={messages.setDraft}
           post={messages.post}
+          answering={messages.answering()}
+          messages={messages.messages()}
+          dropReply={() => messages.setAnswering(null)}
+          myId={props.myId}
         />
       </div>
     </div>

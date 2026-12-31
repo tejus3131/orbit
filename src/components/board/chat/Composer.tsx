@@ -6,8 +6,9 @@ import { Show } from 'solid-js';
 
 import { useOffline } from '../../../lib/use-offline';
 import { SmartTextarea } from '../SmartTextarea';
+import { ReplyTo } from '../message-reply';
 import { Button } from '../../ui/Button';
-import type { CardView, CrossCard } from '../../../lib/boards';
+import type { BoardMessageRow, CardView, CrossCard } from '../../../lib/boards';
 import type { Member, TeamView } from '../../../lib/workspaces';
 
 export function Composer(props: {
@@ -26,6 +27,11 @@ export function Composer(props: {
   draft: string;
   setDraft: (draft: string) => void;
   post: () => void;
+  /** The message being answered, and the loaded ones. */
+  answering: BoardMessageRow | null;
+  messages: BoardMessageRow[];
+  dropReply: () => void;
+  myId: string | null;
 }) {
   const offline = useOffline();
   return (
@@ -51,6 +57,15 @@ export function Composer(props: {
           props.post();
         }}
       >
+        <ReplyTo
+          row={props.answering}
+          what="message"
+          rows={props.messages}
+          myId={props.myId}
+          members={props.members}
+          teams={props.teams}
+          onDrop={props.dropReply}
+        />
         <SmartTextarea
           value={props.draft}
           onInput={props.setDraft}

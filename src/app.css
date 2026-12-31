@@ -287,7 +287,15 @@ textarea:where(:not([data-orb])) {
    The prefix (@, #, "Board ›") tells them apart, not colour. The border
    keeps a chip visible inside a tinted message bubble. */
 .prose-card
-  :is(a[data-card-ref], .orb-mention, .orb-all-ref, .orb-board-ref, .orb-card-ref, .orb-tag-ref),
+  :is(
+    a[data-card-ref],
+    .orb-mention,
+    .orb-all-ref,
+    .orb-board-ref,
+    .orb-card-ref,
+    .orb-tag-ref,
+    .orb-message-ref
+  ),
 .orb-chip-all,
 .orb-chip-user,
 .orb-chip-card,
@@ -295,7 +303,15 @@ textarea:where(:not([data-orb])) {
   @apply rounded-orb-xs border border-orb-line-2 bg-orb-bg-2 px-1 font-medium text-orb-text no-underline hover:bg-orb-sel;
 }
 .prose-card
-  :is(a[data-card-ref], .orb-mention, .orb-all-ref, .orb-board-ref, .orb-card-ref, .orb-tag-ref) {
+  :is(
+    a[data-card-ref],
+    .orb-mention,
+    .orb-all-ref,
+    .orb-board-ref,
+    .orb-card-ref,
+    .orb-tag-ref,
+    .orb-message-ref
+  ) {
   @apply inline-flex max-w-full items-center text-[0.9em];
 }
 /* The ones that go somewhere (markdown.ts). */

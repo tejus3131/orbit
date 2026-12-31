@@ -10,6 +10,11 @@ fixes bumps the patch.
 
 ### Added
 
+- **Reply** to a message in a board's chat or to a comment. Your answer shows what it
+  answers, a press on that goes there, and whoever wrote it is told
+- **Copy link** on every message and comment. The link opens the conversation right there
+- A link to a card, board, tag, team, person or message in Orbit shows as its name
+- Agents can reply to one message or comment, and see what a message answers
 - **Write** and **Preview** wherever you write Markdown: card descriptions, comments,
   chat and a board's description. Buttons add headings, bold text, lists and links
 - An email now and then with the new blog posts. The same switch in Notifications turns

@@ -29,6 +29,12 @@ board's chat is for me."
   delete is a **tombstone**, not a vanishing row: `deleted_at`,
   `deleted_by`, and `deleted_as` (`author` | `owner` | `admin` |
   `team_admin`) are kept, and the body is blanked on read.
+- **Answer:** `messages.reply_to` names the message it answers, in the same
+  chat only (`set_message_place`, `0177`). The answer shows its author and one
+  line of its text as they are now; a deleted one shows no text
+  (`src/lib/quote.ts`, [ADR-0051](../../decisions/0051-answers-quote-and-links-name.md)).
+  A press on it goes there, loading older pages when needed. Its author gets a
+  `reply` notification.
 - **Unread:** the read position is a message number per person and
   channel (`channel_state.last_read_seq`), which only moves forward.
   The screens still speak in times (`get_chat_seen` / `mark_chat_seen`);
@@ -55,7 +61,9 @@ do ([ADR-0032](../../decisions/0032-every-conversation-is-a-channel.md)).
 ## Web surface
 
 The **Chat** tab of the board's side panel (`BoardChat.tsx`). Deep link
-`?chat=1`. Notification level menu (`ChatPrefMenu.tsx`). The unread dot
+`?chat=1`; `?chat=<message>` lands on one message. **Reply**, **Copy link**, edit
+and delete are in one bar on the row (`message-reply.tsx`), a menu on touch
+screens. Notification level menu (`ChatPrefMenu.tsx`). The unread dot
 on the chat button. The panel reads the board topic's `chat` slice (the
 latest 100 messages, `boardChatSnapshot`). It doesn't open its own
 channel.
@@ -64,7 +72,7 @@ channel.
 
 `post_board_message`, `edit_board_message`, `delete_board_message`,
 `list_board_messages` (paginated by `seq`, `order` from either end, with
-author names), `set_chat_level` (what notifies you). Permission group `chat`
+author names and `reply_to`), `set_chat_level` (what notifies you). Permission group `chat`
 (post, edit own, delete own).
 
 ## Network & failure behaviour

@@ -12,6 +12,7 @@ import { useNavigate } from '@solidjs/router';
 import { markNotificationSeen, type NotificationRow } from '../lib/notifications';
 import {
   isChatRow,
+  isTalkRow,
   hrefToPath,
   notificationHref,
   notificationLine,
@@ -199,15 +200,9 @@ export function NotificationFeed() {
           for (const row of fresh) warmNotificationTarget(row);
           // Looking at that chat already? No toast, no sound — the row
           // is quietly read (Slack's "you're already there").
-          const visible = fresh.filter(
-            (row) =>
-              !(
-                (row.kind === 'mention' || row.kind === 'chat' || row.kind === 'comment') &&
-                isScopeOpen(row)
-              ),
-          );
+          const visible = fresh.filter((row) => !(isTalkRow(row) && isScopeOpen(row)));
           for (const row of fresh) {
-            if (row.kind === 'mention' || row.kind === 'chat' || row.kind === 'comment') {
+            if (isTalkRow(row)) {
               if (isScopeOpen(row)) void markNotificationSeen(row.id).catch(() => {});
             }
           }
@@ -218,7 +213,9 @@ export function NotificationFeed() {
           // still in the bell either way — nothing is lost, just quiet.
           if (dndActive()) continue;
           if (!insideWorkHours()) {
-            const mentionsOnly = fresh.filter((row) => row.kind === 'mention');
+            const mentionsOnly = fresh.filter(
+              (row) => row.kind === 'mention' || row.kind === 'reply',
+            );
             if (mentionsOnly.length === 0) continue;
             fresh.splice(0, fresh.length, ...mentionsOnly);
           }

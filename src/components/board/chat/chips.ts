@@ -4,15 +4,17 @@
 import { useNavigate } from '@solidjs/router';
 
 import { createMarkdownContext } from '../../../lib/markdown-context';
+import { openMessageChip } from '../message-chip';
 import type { BoardChatProps } from './types';
 
-export function createChatChips(props: BoardChatProps) {
+export function createChatChips(props: BoardChatProps, land: (messageId: string) => void) {
   const markdownContext = createMarkdownContext(props);
   const navigate = useNavigate();
   /** Team chips in messages route to the team page; # citations open the
    *  card (this board) or its board (cross-board). */
   const onBodyClick = (event: MouseEvent) => {
     const target = event.target as HTMLElement | null;
+    if (openMessageChip(event, { boardId: props.boardId, land, navigate })) return;
     const user = target?.closest?.('[data-user-id]');
     if (user) {
       event.preventDefault();

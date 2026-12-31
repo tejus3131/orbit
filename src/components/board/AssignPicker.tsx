@@ -39,9 +39,8 @@ export function AssignPicker(props: {
                         kind: 'person',
                         label: name(),
                         src: member()?.avatar_url ?? undefined,
-                        id: member()?.user_id,
                       }
-                    : { kind: 'team', label: name(), id: assignee.team_id }
+                    : { kind: 'team', label: name() }
                 }
                 href={
                   props.links ? (member() ? `/u/${member()!.user_id}` : `/t/${teamId}`) : undefined

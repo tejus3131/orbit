@@ -20,6 +20,8 @@ export function routeNameOf(pathname: string): string {
   if (pathname.startsWith('/w/') && pathname.endsWith('/settings')) return 'ws-settings';
   if (pathname.startsWith('/w/') && pathname.includes('/tags')) return 'tags';
   if (pathname.startsWith('/w/')) return 'dashboard';
+  // A message's address goes on to its board.
+  if (pathname.startsWith('/m/')) return 'board';
   if (pathname.startsWith('/t/')) return 'team';
   if (pathname.startsWith('/p/') || pathname.startsWith('/u/')) return 'profile-view';
   if (pathname.startsWith('/invite/')) return 'invite';

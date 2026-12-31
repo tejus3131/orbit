@@ -1676,6 +1676,9 @@ isOneToOne: false
 "md_label":
 { Args: { "p_name": string }; Returns: string
                            },
+"message_quote":
+{ Args: { "p_id": string }; Returns: Json
+                           },
 "my_board_ids":
 { Args: Record<PropertyKey, never>; Returns: string[]
                            },
@@ -1714,7 +1717,7 @@ isOneToOne: false
 { Args: { "p_card_id": string }; Returns: Json
                            },
 "notify_chat_mentions":
-{ Args: { "p_actor_id": string,"p_board_id": string,"p_body": string,"p_card_id": string,"p_followers"?: (string)[] }; Returns: Json
+{ Args: { "p_actor_id": string,"p_board_id": string,"p_body": string,"p_card_id": string,"p_followers"?: (string)[],"p_href"?: string,"p_quoted"?: string }; Returns: Json
                            },
 "notify_comment_mentions":
 { Args: { "p_comment_id": string }; Returns: Json
@@ -1746,7 +1749,7 @@ isOneToOne: false
 { Args: { "p_account_id": string,"p_workspace_id": string }; Returns: string
                            },
 "post_message":
-{ Args: { "p_body": string,"p_channel_id": string,"p_client_op"?: string }; Returns: Json
+{ Args: { "p_body": string,"p_channel_id": string,"p_client_op"?: string,"p_reply_to"?: string }; Returns: Json
                            },
 "purge_board":
 { Args: { "p_board_id": string }; Returns: Json
