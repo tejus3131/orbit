@@ -16,6 +16,7 @@ import { APP_VERSION } from '../lib/version';
 
 import { sendEvents, type ServerEvent } from './events';
 import { runDetached } from './exceptions';
+import { isRecorded } from './recorded';
 
 declare module '@solidjs/web' {
   interface RequestEventLocals {
@@ -103,6 +104,9 @@ export function requestRecordOf(answered: AnsweredRequest, now: number): Request
   };
 }
 
+const workspaceOf = (request: Request): string | null =>
+  /(?:^|;\s*)ob_ws=([0-9a-f-]{36})/.exec(request.headers.get('cookie') ?? '')?.[1] ?? null;
+
 const SLOW_MS = 1_000;
 /** One in this many ordinary calls is kept as an event. Counting them all would
  *  use up the month's free events as Orbit grows. */
@@ -122,9 +126,12 @@ export function serverCallOf(
   const ms = record.root.end - record.root.start;
   const exact = answered.status >= 400 || ms >= SLOW_MS;
   if (!exact && random() * KEEP_ONE_IN >= 1) return null;
+  const recorded = isRecorded(answered.request, answered.accountId);
   return {
     event: 'server_call',
+    accountId: recorded ? answered.accountId : null,
     properties: {
+      ...(recorded ? { workspace_id: workspaceOf(answered.request) } : {}),
       route,
       server_function: call,
       method: answered.request.method,

@@ -14,7 +14,7 @@ import { mcpErrorCodeOf, mcpLog } from './logger.ts';
 import { APP_ORIGIN, MCP_PUBLIC_URL, oauthDiscovery, oauthError, oauthRegister, oauthTokenExchange } from './oauth.ts';
 import { clientIp, dbTake, keyedClientKey, rateAllow } from './ratelimit.ts';
 import { connectionIntro } from './intro.ts';
-import { codeInText, newTrail, noteWorkspace, sendTrail, timed, type Trail } from './telemetry.ts';
+import { codeInText, newTrail, noteCall, noteWorkspace, recordedOf, sendTrail, timed, type Trail } from './telemetry.ts';
 import { annotationsOf, findTool, TOOLS } from './tools.ts';
 import { markUntrustedContent } from './untrusted.ts';
 import { APP_VERSION } from './version.ts';
@@ -246,7 +246,7 @@ async function dispatchMcp(request: Request, trail: Trail): Promise<Response> {
     'token lookup',
     service
       .from('api_tokens')
-      .select('id, user_id, workspace_scope, allowed_ops, workspace_ops, last_used_at, client_name, client_version')
+      .select('id, user_id, workspace_scope, allowed_ops, workspace_ops, last_used_at, client_name, client_version, accounts(account_consents(tracking))')
       .eq('token_hash', tokenHash)
       .maybeSingle(),
   );
@@ -265,6 +265,7 @@ async function dispatchMcp(request: Request, trail: Trail): Promise<Response> {
   }
   trail.userId = tokenRow.user_id;
   trail.connectionId = tokenRow.id;
+  trail.recorded = recordedOf(tokenRow.accounts);
   // An app says its name once, when it connects; later calls get it from here.
   trail.clientName = tokenRow.client_name;
   trail.clientVersion = tokenRow.client_version;
@@ -406,7 +407,7 @@ async function dispatchMcp(request: Request, trail: Trail): Promise<Response> {
         );
       }
       const args = readLists(tool.inputSchema, message.params?.arguments ?? {});
-      noteWorkspace(trail, args.workspace_id);
+      noteCall(trail, tool.inputSchema as Record<string, unknown>, args);
       // Validation before scope — the per-op functions' own order: a
       // malformed request is the caller's to fix even on a connection
       // that would be refused anyway.

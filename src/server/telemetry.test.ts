@@ -82,6 +82,21 @@ describe('a web request', () => {
     expect(JSON.stringify(keep(500, 1_050, 0.5))).not.toContain(BOARD);
   });
 
+  it('says whose only when that account said yes, not another one on the same browser', () => {
+    const callOf = (cookie: string) => {
+      const base = answered('/home', 500);
+      const request = new Request(base.request.url, { headers: { cookie } });
+      const own = { ...base, request, accountId: BOARD };
+      return serverCallOf(own, requestRecordOf(own, 1_050)!);
+    };
+    expect(callOf(`ob_rec=${BOARD}; ob_ws=${BOARD}`)).toMatchObject({
+      accountId: BOARD,
+      properties: { workspace_id: BOARD },
+    });
+    expect(callOf('ob_rec=5eed0000-0000-4000-8000-000000000002')!.accountId).toBeNull();
+    expect(callOf('')!.accountId).toBeNull();
+  });
+
   it.each(['/ingest/e/', '/api/health', '/_shell'])('%s is not recorded', (path) => {
     expect(requestRecordOf(answered(path), 1_050)).toBeNull();
   });
