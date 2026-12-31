@@ -14,6 +14,7 @@ import {
 } from './support/board';
 import { dropMidSend } from './support/network';
 import { BOARDS, authFile } from './support/seed';
+import { sayYes } from './support/confirm';
 
 const queuedCount = (page: Page) =>
   page.evaluate(
@@ -141,6 +142,7 @@ test('a change being sent when the connection drops is kept, and can be cancelle
   await banner.click();
   await expect(page.getByText(`Add card “${title}” to “In progress”`)).toBeVisible();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await sayYes(page, 'Discard');
 
   await expect.poll(() => queuedCount(page)).toBe(0);
   await expect(card(page, title)).toHaveCount(0);

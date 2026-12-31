@@ -40,7 +40,6 @@ export function SidePanel(props: {
   openCard: BoardUi['openCard'];
   navigate: BoardSync['navigate'];
   toggleDelegation: BoardOps['toggleDelegation'];
-  deleting: BoardActions['deleting'];
   settingsError: BoardActions['settingsError'];
   setSettingsError: BoardActions['setSettingsError'];
   relayTeamAccess: BoardActions['relayTeamAccess'];
@@ -181,7 +180,6 @@ export function SidePanel(props: {
               onToggleDelegation={props.toggleDelegation}
               detail={props.detail()}
               meId={props.me()?.id ?? null}
-              deleting={props.deleting()}
               error={props.settingsError()}
               onError={props.setSettingsError}
               onTeamAccessChanged={props.relayTeamAccess}
@@ -190,7 +188,7 @@ export function SidePanel(props: {
               onEffectiveAccess={props.effectiveAccess}
               onIsGrantable={props.isGrantable}
               onChangeAccess={props.changeAccess}
-              onRetire={() => void props.retireBoard()}
+              onRetire={() => props.retireBoard()}
               onClose={() => props.setPanel(null)}
               cardCount={props.view().cards.length}
               resolvedCards={props.view().cards.filter((c) => c.resolved_at)}

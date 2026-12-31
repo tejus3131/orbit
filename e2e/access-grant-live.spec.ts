@@ -18,6 +18,7 @@ import { expect, test, type Browser, type Page } from './support/test';
 
 import { gotoHydrated, liveBoard } from './support/board';
 import { authFile, BOARDS, ROLES } from './support/seed';
+import { takeAccess } from './support/confirm';
 
 async function pageAs(browser: Browser, role: keyof typeof ROLES): Promise<Page> {
   const context = await browser.newContext({
@@ -115,7 +116,7 @@ test('grant → a private board chip becomes a live chip in <1s, no refresh', as
       await openBoardSettings(page, BOARDS.private);
       const row = accessRow(page, ROLES.viewer.name);
       await expect(row).toBeVisible();
-      await row.getByRole('button', { name: 'None', exact: true }).click();
+      await takeAccess(page, row);
       await openBoardSettings(page, BOARDS.private);
       await expect(row).toBeVisible();
       await expect(row.getByRole('button', { name: 'None', exact: true })).toHaveAttribute(
@@ -161,7 +162,7 @@ test('revoke while viewing → the 403 face in-frame, the unsent draft saved loc
       await openBoardSettings(page, BOARDS.private);
       const row = accessRow(page, ROLES.member.name);
       await expect(row).toBeVisible();
-      await row.getByRole('button', { name: 'None', exact: true }).click();
+      await takeAccess(page, row);
     });
 
     await test.step('Mia’s open page shows the 403 face — no navigation', async () => {

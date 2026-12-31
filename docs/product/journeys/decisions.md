@@ -71,10 +71,10 @@ says what changed. Architecture decisions also get an ADR when built.
 
 ## Defaults taken, still changeable
 
-| #   | Question         | Taken                       |
-| --- | ---------------- | --------------------------- |
-| O8  | Phone navigation | side rail                   |
-| O9  | Card tabs        | Details, Comments, Activity |
+| #   | Question         | Taken                            |
+| --- | ---------------- | -------------------------------- |
+| O8  | Phone navigation | button in the top bar (ADR-0048) |
+| O9  | Card tabs        | Details, Comments, Activity      |
 
 ## Ruled out by research
 

@@ -24,9 +24,9 @@ import { installViewMemory } from '../../lib/nav/view-memory';
 import { dismissToast, toast } from '../../lib/toasts';
 import { getMyWorkspaces, switchWorkspaceOrdered, type MyWorkspace } from '../../lib/workspaces';
 import type { DashboardSync } from '../dashboard/dashboard-sync';
+import { ConfirmHost } from '../ConfirmHost';
 import { LazyPanel } from '../LazyPanel';
 import { ToastRegion } from '../ui/Toast';
-import { IconButton } from '../ui/Button';
 import { BoardsContext } from './boards-context';
 import { createFrameCommands } from './create-frame-commands';
 import { LeftPane } from './LeftPane';
@@ -185,15 +185,6 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
         <Show when={over()}>
           <div class="fixed inset-0 z-40 bg-black/20" onClick={() => setOver(false)} />
         </Show>
-        <div class="orb-rail w-14 shrink-0 flex-col items-center gap-orb-2 border-r border-orb-line bg-orb-bg-1 pt-orb-2">
-          <IconButton
-            data-left-button
-            icon="sidebar-simple"
-            label="Open the left pane"
-            title="Open the left pane  ["
-            onClick={toggleLeft}
-          />
-        </div>
         <Loading fallback={<nav class="orb-left border-r border-orb-line bg-orb-bg-1" />}>
           <Errored
             fallback={(error) => {
@@ -216,6 +207,7 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
             workspaceId={shownWorkspace}
             workspaceName={shownWorkspaceName}
             onSearch={() => setPalette(true)}
+            onOpenLeft={toggleLeft}
           />
           <div class="orb-content">
             {props.children}
@@ -249,6 +241,7 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
           <ShortcutsSheet onClose={() => setShortcuts(false)} />
         </LazyPanel>
       </Show>
+      <ConfirmHost ready />
       <ToastRegion toast={toast()} onDismiss={dismissToast} />
     </BoardsContext>
   );

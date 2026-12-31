@@ -96,12 +96,12 @@ losing what I'm doing."
   identity seeds the data cache's user scope at boot (before the first
   cache read computes its key). A device with nothing saved keeps the
   old behaviour: the offline page, never a sign-in invitation.
-- **Offline sign-out (#254):** the sign-out form can never reach the
+- **Offline sign-out (#254):** the sign-out call can never reach the
   server offline, so the menu's and profile's sign-out paths sign the
   **device** out locally at once — identity, saved copies, cache and
-  queued edits all go (`signOutLocally`), with a confirm dialog when
-  queued edits would be lost ("N changes will be lost: sign out
-  anyway?"). The browser's auth cookies go too, so a reload renders
+  queued edits all go (`signOutLocally`), and the sign-out
+  question says how many queued edits would be lost ("N changes not
+  sent yet will be lost."). The browser's auth cookies go too, so a reload renders
   signed out; they are kept aside in `localStorage` because the server
   needs them to revoke the session. A pending flag
   (`orbit-pending-signout`, holding the scope) makes the next online
@@ -378,9 +378,9 @@ send on their own, so they stay reachable after the banner is gone;
 waiting work gets no online entry (the drainer owns it). The panel
 lists every queued change with its plain sentence, its state as a
 word (Waiting / Sending / Didn't send / Conflict — colour is never the
-only signal) and, for refused work, its reason. Each item cancels —
-with a confirmation that names the group when `dependentsOf` finds
-followers that would go with it — and refused work decides: Try again
+only signal) and, for refused work, its reason. Each item cancels
+after a question (ADR-0047) that names the followers `dependentsOf`
+finds, which would go with it, and refused work decides: Try again
 (failed), Apply anyway (conflict, `applyAnyway: true`) or Discard. It
 is a non-modal dialog: focus lands inside it on open, Escape and the ×
 close it, it closes itself when the queue empties, and it works at

@@ -3,7 +3,7 @@
 // advance. Then on to where they were going, an invite included. People who were
 // here before see it once too, and again when the terms change.
 import { Title } from '@solidjs/meta';
-import { useNavigate, useSearchParams } from '@solidjs/router';
+import { useAction, useNavigate, useSearchParams } from '@solidjs/router';
 import { httpStatus } from '@solidjs/web';
 import { Show, createEffect, createMemo, createSignal } from 'solid-js';
 
@@ -17,6 +17,8 @@ import { CONTROL } from '../components/ui/styles';
 import { getMe, signOut, type MeProfile } from '../lib/auth';
 import { brand } from '../lib/brand';
 import { cachePurge } from '../lib/cache';
+import { askFirst } from '../lib/confirm';
+import { signOutQuestion } from '../lib/questions';
 import { acceptWelcome } from '../lib/consent-answer';
 import { mustAcceptTerms } from '../lib/consent-rules';
 import { errorMessage } from '../lib/error-message';
@@ -72,6 +74,7 @@ export default function Welcome() {
 
 function WelcomeForm(props: { profile: () => MeProfile; next: string }) {
   const offline = useOffline();
+  const endSession = useAction(signOut);
   const openedAt = Date.now();
   const [terms, setTerms] = createSignal(false);
   const [tracking, setTracking] = createSignal(false);
@@ -197,21 +200,27 @@ function WelcomeForm(props: { profile: () => MeProfile; next: string }) {
           </div>
         </form>
       </Surface>
-      <form
-        action={signOut}
-        method="post"
-        class="mt-orb-4 text-center text-orb-sm text-orb-text-3"
-        onSubmit={() => cachePurge()}
-      >
+      <p class="mt-orb-4 text-center text-orb-sm text-orb-text-3">
         Signed in as {props.profile().email}.{' '}
-        <button type="submit" class={LINK}>
+        <button
+          type="button"
+          class={LINK}
+          onClick={() =>
+            askFirst(
+              signOutQuestion(async () => {
+                cachePurge();
+                await endSession(new FormData());
+              }),
+            )
+          }
+        >
           Sign out
         </button>
         <span aria-hidden="true"> · </span>
         <a href={accountPath('data')} class={LINK}>
           Export or delete your data
         </a>
-      </form>
+      </p>
     </main>
   );
 }

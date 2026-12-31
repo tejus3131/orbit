@@ -186,6 +186,12 @@ export function SmartTextarea(props: {
   };
   const context = createMarkdownContext(props);
 
+  /** What a person or team is called now: a link keeps the name it was written
+   *  with, and the sent message already shows the new one. */
+  const nameNow = (id: string) =>
+    props.members.find((member) => member.person_id === id)?.display_name ??
+    props.teams.find((team) => team.id === id)?.name;
+
   // ── external value → chips (the parent clears or seeds the draft) ───
   const renderValue = (value: string) => {
     if (!root) return;
@@ -199,9 +205,9 @@ export function SmartTextarea(props: {
     };
     while ((match = pattern.exec(value)) !== null) {
       appendText(value.slice(last, match.index));
-      const name = decodeLabel(match[1]);
       const kind = match[2];
       const id = match[3];
+      const name = (kind === 'team' && nameNow(id)) || decodeLabel(match[1]);
       const chip = document.createElement('span');
       chip.contentEditable = 'false';
       chip.className =

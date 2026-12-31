@@ -21,6 +21,7 @@ import { expect, test, type Locator, type Page, type Route } from './support/tes
 
 import { card, gotoHydrated, liveBoard } from './support/board';
 import { authFile, BOARDS, USERS } from './support/seed';
+import { sayYes } from './support/confirm';
 
 /**
  * Hold the server-function POST whose args carry `marker` — a
@@ -116,7 +117,7 @@ test('board chat: mention a member, edit, delete', async ({ page }) => {
     const before = await tombstones.count();
     const row = messages.filter({ hasText: edited });
     await row.getByTitle('Delete message').click();
-    await row.getByRole('button', { name: 'Delete?' }).click();
+    await sayYes(page, 'Delete message');
     await expect(tombstones).toHaveCount(before + 1);
     // The deleted message's text is gone from the chat.
     await expect(messages.filter({ hasText: edited })).toHaveCount(0);
@@ -167,8 +168,15 @@ test('card comments: cite a card, edit, delete', async ({ page }) => {
     // Earlier runs left their own tombstones on the seeded card.
     const before = await tombstones.count();
     const row = comments.filter({ hasText: edited });
+    // Esc answers the question only: the card under it stays open.
     await row.getByTitle('Delete comment').click();
-    await row.getByRole('button', { name: 'Delete?' }).click();
+    await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: 'Delete this comment?' })).toHaveCount(0);
+    await expect(row).toBeVisible();
+
+    await row.getByTitle('Delete comment').click();
+    await sayYes(page, 'Delete comment');
     await expect(tombstones).toHaveCount(before + 1);
     // The deleted comment's text is gone from the thread.
     await expect(comments.filter({ hasText: edited })).toHaveCount(0);
@@ -345,18 +353,18 @@ test('card comments: an editor and an armed delete survive the id swap', async (
     const provisionalId = (await row.getAttribute('data-comment-id')) ?? '';
     expect(provisionalId).toBeTruthy();
 
-    // Arm the first click while the row is still provisional.
+    // Asked while the row is still provisional.
     await row.getByTitle('Delete comment').click();
-    await expect(row.getByRole('button', { name: 'Delete?' })).toBeVisible();
+    const asked = page.getByRole('dialog', { name: 'Delete this comment?' });
+    await expect(asked).toBeVisible();
 
-    // The swap lands with the confirm armed — it must stay armed (the
-    // armed state is keyed by client_op, not the row id) so the second
-    // click fires on the durable row, not re-arms from scratch.
+    // The swap lands with the question open: it stays open, and the yes
+    // deletes the durable row (found again by client_op, not the old id).
     await hold.release();
     await expect(row).not.toHaveAttribute('data-comment-id', provisionalId);
     const durableId = (await row.getAttribute('data-comment-id')) ?? '';
-    await expect(row.getByRole('button', { name: 'Delete?' })).toBeVisible(); // still armed
-    await row.getByRole('button', { name: 'Delete?' }).click();
+    await expect(asked).toBeVisible();
+    await sayYes(page, 'Delete comment');
 
     // Row-scoped, not a global tombstone count: repeats of this test
     // share the seeded card, so a count would drift with their

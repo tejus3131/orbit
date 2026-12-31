@@ -10,6 +10,7 @@ import { Menu } from '../ui/Popover';
 import { Select } from '../ui/Select';
 import { Surface } from '../ui/Surface';
 import { FOCUS } from '../ui/styles';
+import { askFirst } from '../../lib/confirm';
 import { addTeamMember, removeTeamMember, setTeamMemberRole } from '../../lib/teams';
 import { useOffline } from '../../lib/use-offline';
 import { personPath } from '../../lib/nav/addresses';
@@ -123,18 +124,25 @@ export function TeamMembers(props: {
                               ]
                             : []),
                         {
-                          label: 'Remove from team',
+                          label: 'Remove from team…',
                           danger: true,
                           disabled: offline(),
                           onSelect: () =>
-                            props.onAction(
-                              () =>
-                                removeTeamMember({
-                                  teamId: props.teamId,
-                                  userId: member.user_id,
-                                }),
-                              'Removed from the team',
-                            ),
+                            askFirst({
+                              title: `Remove ${nameOf(person())} from the team?`,
+                              body: 'They lose the board access this team gives them.',
+                              note: 'You can add them again.',
+                              action: 'Remove from team',
+                              run: () =>
+                                props.onAction(
+                                  () =>
+                                    removeTeamMember({
+                                      teamId: props.teamId,
+                                      userId: member.user_id,
+                                    }),
+                                  'Removed from the team',
+                                ),
+                            }),
                         },
                       ]}
                     />

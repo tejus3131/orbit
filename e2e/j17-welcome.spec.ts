@@ -9,6 +9,7 @@ import { signInWithMagicLink } from './support/auth';
 import { gotoHydrated } from './support/board';
 import { authFile, WORKSPACE_ALPHA } from './support/seed';
 import { stackQuery, stackSql } from './support/stack';
+import { sayYes } from './support/confirm';
 
 const RUN = Date.now().toString(36);
 const address = (what: string) =>
@@ -229,8 +230,8 @@ test.describe('in a country Orbit is not open in', () => {
 
     await gotoHydrated(page, '/home');
     await page.getByRole('button', { name: 'Delete account…' }).click();
-    await page.getByLabel('Type delete to confirm').fill('delete');
-    await page.getByRole('button', { name: 'Schedule deletion' }).click();
+    await page.getByLabel('Type “delete” to confirm').fill('delete');
+    await sayYes(page, 'Delete account');
     await expect(page.getByText('Your account will be deleted in 30 days.')).toBeVisible();
     await expect(closed(page)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
@@ -243,7 +244,8 @@ test.describe('in a country Orbit is not open in', () => {
     await home.close();
     await page.context().addCookies(session.cookies);
     await gotoHydrated(page, '/home');
-    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByRole('button', { name: 'Sign out…' }).click();
+    await sayYes(page, 'Sign out');
     await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
     await expect(closed(page)).toBeVisible();
   });

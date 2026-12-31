@@ -7,6 +7,7 @@
 import { createEffect, createSignal, onCleanup } from 'solid-js';
 
 import { refusedOffline } from '../../OfflineToast';
+import { askFirst } from '../../../lib/confirm';
 import { loadDraft, saveDraft } from '../../../lib/draft-store';
 import { createEngine, type OpSpec } from '../../../lib/sync';
 import { stampBoardChatSeen } from '../../../lib/board-chat-seen';
@@ -398,11 +399,6 @@ export function createBoardChatMessages(
   // mid-edit when the swap rewrites it.
   const [editingKey, setEditingKey] = createSignal<string | null>(null);
   const [editDraft, setEditDraft] = createSignal('');
-  // The armed delete's address: a chatRowKey for the same reason (#230
-  // reopened) — an id-addressed confirm silently disarms at the swap.
-  const [confirmId, setConfirmId] = createSignal<string | null>(null);
-  let confirmTimer: ReturnType<typeof setTimeout> | undefined;
-  onCleanup(() => clearTimeout(confirmTimer));
 
   let editOriginal = '';
   // The row's client_op at editor-open time: the identity that survives
@@ -418,8 +414,8 @@ export function createBoardChatMessages(
   };
   /** #230 reopened — the key of the row a surface is interacting with:
    *  the merge holds it through the identity swap (in place, DOM and
-   *  focus intact) so the editor or armed delete outlives it. */
-  const heldChatKey = () => editingKey() ?? confirmId();
+   *  focus intact) so the editor outlives it. */
+  const heldChatKey = () => editingKey();
   /** Optimistic edit: the bubble swaps instantly, the guard holds until
    *  the live echo carries the new body. An unchanged body closes the
    *  editor without stamping an edit. A just-posted row still carries
@@ -541,19 +537,17 @@ export function createBoardChatMessages(
           : false),
     });
   };
-  /** Two-step delete: the first click arms ("Delete?"), the second fires.
-   *  The armed state is keyed by chatRowKey (#230 reopened): a confirm
-   *  armed on a provisional row stays armed across the id swap. */
+  /** Found again by its chatRowKey when the answer comes: a row just posted
+   *  may have got its lasting id while the question was open (#230). */
   const askDelete = (message: BoardMessageRow) => {
-    if (confirmId() === chatRowKey(message)) {
-      clearTimeout(confirmTimer);
-      setConfirmId(null);
-      removeMessage(message);
-    } else {
-      setConfirmId(chatRowKey(message));
-      clearTimeout(confirmTimer);
-      confirmTimer = setTimeout(() => setConfirmId(null), 3000);
-    }
+    const key = chatRowKey(message);
+    askFirst({
+      title: 'Delete this message?',
+      body: 'A line saying who deleted it takes its place.',
+      note: "This can't be undone.",
+      action: 'Delete message',
+      run: () => removeMessage(messages().find((row) => chatRowKey(row) === key) ?? message),
+    });
   };
 
   return {
@@ -573,7 +567,6 @@ export function createBoardChatMessages(
     setEditingKey,
     editDraft,
     setEditDraft,
-    confirmId,
     startEdit,
     saveEdit,
     askDelete,

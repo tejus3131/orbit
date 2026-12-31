@@ -35,11 +35,6 @@ export const A11Y_ALLOWLIST: readonly A11yAllowEntry[] = [
     page: '/mcp/authorize',
     reason: CONTRAST_DEBT,
   },
-  {
-    rule: 'color-contrast',
-    page: '/w/:workspaceId/tags/:tagId',
-    reason: CONTRAST_DEBT,
-  },
 ];
 
 /** The impact levels that fail the gate. axe's moderate/minor findings

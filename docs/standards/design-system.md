@@ -169,6 +169,7 @@ before writing a new one.
 | choose a day or a time    | `DatePicker`, `TimePicker`                        |
 | show who or what          | `EntityChip`, `Avatar`, `Badge`, `Icon`           |
 | float                     | `Menu`, `Popover`, `Tooltip`, `Dialog`, `Sheet`   |
+| ask before it is gone     | `askFirst` (draws `ConfirmDialog`), nothing else  |
 | answer                    | `ToastRegion`                                     |
 | switch views              | `Tabs`                                            |
 | wait, nothing, or failure | `Spinner`, `Skeleton`, `EmptyState`, `ErrorState` |

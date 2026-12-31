@@ -37,6 +37,7 @@ const ctl = vi.hoisted(() => {
 
 vi.mock('../lib/offline-queue', () => ctl.api);
 
+import { closeQuestion, question } from '../lib/confirm';
 import { QueuePanel } from './QueuePanel';
 import { closeQueuePanel, openQueuePanel } from '../lib/queue-panel';
 
@@ -79,6 +80,15 @@ afterEach(() => {
   cleanup();
   closeQueuePanel();
 });
+
+/** The dialog has its own tests; here only what is asked. */
+const sayYes = (action: string) => {
+  flush();
+  expect(question()?.action).toBe(action);
+  question()!.run();
+  closeQuestion();
+  flush();
+};
 
 describe('QueuePanel', () => {
   it('renders nothing for an empty queue — no entry, and nothing to open', () => {
@@ -141,12 +151,13 @@ describe('QueuePanel', () => {
     expect(h.queryByRole('button', { name: /didn’t send/ })).toBeNull();
   });
 
-  it('cancels a change outright when nothing depends on it', () => {
+  it('asks before it drops a change', () => {
     ctl.state.queue = [action({ id: 'w1', summary: 'Add card “Fix login” to “To do”' })];
     const h = harness();
     const panel = openPanel(h);
     fireEvent.click(within(panel).getByRole('button', { name: 'Cancel' }));
-    flush();
+    expect(ctl.api.cancelQueued).not.toHaveBeenCalled();
+    sayYes('Discard');
     expect(ctl.api.cancelQueued).toHaveBeenCalledWith('w1');
   });
 
@@ -164,29 +175,10 @@ describe('QueuePanel', () => {
     flush();
     // The count is named BEFORE anything is removed.
     expect(ctl.api.cancelQueued).not.toHaveBeenCalled();
-    expect(panel.textContent).toContain('This takes 1 other queued change with it');
-    fireEvent.click(within(panel).getByRole('button', { name: 'Cancel all' }));
-    flush();
+    expect(question()?.title).toBe('Discard 2 changes?');
+    expect(question()?.items).toEqual(['Comment on #12']);
+    sayYes('Discard all');
     expect(ctl.api.cancelQueued).toHaveBeenCalledWith('b1');
-  });
-
-  it('“Keep” backs out of the confirmation without cancelling anything', () => {
-    ctl.state.queue = [
-      action({ id: 'b1', summary: 'Add card “Fix login” to “To do”' }),
-      action({ id: 'd1', summary: 'Comment on #12' }),
-    ];
-    ctl.state.dependents = { b1: ['d1', 'd2'] };
-    const h = harness();
-    const panel = openPanel(h);
-    fireEvent.click(
-      rowOf(h, 'Add card “Fix login” to “To do”').getByRole('button', { name: 'Cancel' }),
-    );
-    flush();
-    expect(panel.textContent).toContain('This takes 2 other queued changes with it');
-    fireEvent.click(within(panel).getByRole('button', { name: 'Keep' }));
-    flush();
-    expect(ctl.api.cancelQueued).not.toHaveBeenCalled();
-    expect(panel.textContent).not.toContain('This takes');
   });
 
   it('failed: “Try again” retries the refusal, “Discard” cancels it', () => {
@@ -205,7 +197,7 @@ describe('QueuePanel', () => {
     expect(ctl.api.retryQueued).toHaveBeenCalledWith('f1');
     expect(ctl.api.retryQueued).not.toHaveBeenCalledWith('f1', { applyAnyway: true });
     fireEvent.click(within(panel).getByRole('button', { name: 'Discard' }));
-    flush();
+    sayYes('Discard');
     expect(ctl.api.cancelQueued).toHaveBeenCalledWith('f1');
   });
 
@@ -224,7 +216,7 @@ describe('QueuePanel', () => {
     flush();
     expect(ctl.api.retryQueued).toHaveBeenCalledWith('c1', { applyAnyway: true });
     fireEvent.click(within(panel).getByRole('button', { name: 'Discard' }));
-    flush();
+    sayYes('Discard');
     expect(ctl.api.cancelQueued).toHaveBeenCalledWith('c1');
   });
 
@@ -246,9 +238,9 @@ describe('QueuePanel', () => {
     );
     flush();
     expect(ctl.api.cancelQueued).not.toHaveBeenCalled();
-    expect(panel.textContent).toContain('This takes 1 other queued change with it');
-    fireEvent.click(within(panel).getByRole('button', { name: 'Cancel all' }));
-    flush();
+    expect(question()?.title).toBe('Discard 2 changes?');
+    expect(question()?.items).toEqual(['Comment on #12']);
+    sayYes('Discard all');
     expect(ctl.api.cancelQueued).toHaveBeenCalledWith('c1');
   });
 

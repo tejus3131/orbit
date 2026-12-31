@@ -11,7 +11,7 @@ import { PendingBadge } from '../../PendingBadge';
 import { SmartTextarea } from '../SmartTextarea';
 import { AccessPanel } from '../chat/AccessPanel';
 import { whoDid } from '../../../lib/notification-text';
-import { AgentBadge, bubbleClass, messageColumnClass } from '../message-parts';
+import { AgentBadge, bubbleClass, messageColumnClass, showWhole } from '../message-parts';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { tombstoneLine } from '../lines';
@@ -53,7 +53,6 @@ export function ChatPanel(props: {
   startCommentEdit: (comment: CommentRow) => void;
   saveCommentEdit: () => void;
   askDeleteComment: (comment: CommentRow) => void;
-  confirmCommentId: string | null;
   commentEditKey: string | null;
   setEditingCommentId: (id: string | null) => void;
   setCommentEditKey: (key: string | null) => void;
@@ -134,13 +133,14 @@ export function ChatPanel(props: {
                 const fromMe = () => comment.author_id !== null && comment.author_id === props.myId;
                 // Your side is what you typed: your agent speaks from the other one.
                 const mine = () => fromMe() && !comment.agent;
+                const editing = () => props.commentEditKey === chatRowKey(comment);
                 return (
                   <li
                     data-comment-id={comment.id}
                     class={`group flex items-start gap-2 ${mine() ? 'flex-row-reverse' : ''}`}
                   >
                     <Avatar src={comment.avatar_url} name={comment.author} size="sm" />
-                    <div class={messageColumnClass(mine())}>
+                    <div class={messageColumnClass(mine(), editing())}>
                       <p
                         class={`flex items-center gap-2 text-orb-xs text-orb-text-3 ${mine() ? 'flex-row-reverse' : ''}`}
                       >
@@ -184,18 +184,12 @@ export function ChatPanel(props: {
                             OfflineNote in the header row carries why. */}
                         <Show
                           when={
+                            !editing() &&
                             !offline() &&
                             (props.canEditComment(comment) || props.canDeleteComment(comment))
                           }
                         >
-                          <span
-                            class={[
-                              'flex items-center gap-1 transition-opacity',
-                              props.confirmCommentId === chatRowKey(comment)
-                                ? 'opacity-100'
-                                : 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100',
-                            ]}
-                          >
+                          <span class="flex items-center gap-1 transition-opacity opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
                             <Show when={props.canEditComment(comment)}>
                               <button
                                 type="button"
@@ -209,25 +203,11 @@ export function ChatPanel(props: {
                             <Show when={props.canDeleteComment(comment)}>
                               <button
                                 type="button"
-                                title={
-                                  props.confirmCommentId === chatRowKey(comment)
-                                    ? 'Click again to delete'
-                                    : 'Delete comment'
-                                }
-                                class={[
-                                  'rounded-orb-xs p-0.5 text-orb-xs font-medium hover:bg-orb-bg-2 hover:text-orb-text',
-                                  {
-                                    'text-orb-danger':
-                                      props.confirmCommentId === chatRowKey(comment),
-                                  },
-                                ]}
+                                title="Delete comment"
+                                class="rounded-orb-xs p-0.5 text-orb-xs font-medium hover:bg-orb-bg-2 hover:text-orb-text"
                                 onClick={() => props.askDeleteComment(comment)}
                               >
-                                {props.confirmCommentId === chatRowKey(comment) ? (
-                                  'Delete?'
-                                ) : (
-                                  <Icon name="trash" />
-                                )}
+                                <Icon name="trash" />
                               </button>
                             </Show>
                           </span>
@@ -262,9 +242,10 @@ export function ChatPanel(props: {
                           // doesn't — an editor opened on a provisional
                           // row stays open across the swap, draft and
                           // focus intact.
-                          when={props.commentEditKey !== chatRowKey(comment)}
+                          when={!editing()}
                           fallback={
                             <form
+                              ref={showWhole}
                               class={[
                                 'mt-0.5 flex w-full flex-col gap-1.5',
                                 { 'text-left': mine() },

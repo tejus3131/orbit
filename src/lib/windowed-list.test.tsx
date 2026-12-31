@@ -14,7 +14,7 @@ import {
   windowForScroll,
   windowRange,
 } from './windowed-list';
-import { createWindowList } from './create-window-list';
+import { createWindowList, rowAt } from './create-window-list';
 
 describe('windowRange', () => {
   it('clamps a raw window to the list bounds', () => {
@@ -132,6 +132,15 @@ describe('createWindowList', () => {
     );
     expect(first).toBeGreaterThanOrEqual(80); // 100 − overscan
     expect(first).toBeLessThanOrEqual(100);
+
+    // The browser corrects the position after the window moved: near rows are
+    // there already, so the window must not move again (it never came to rest).
+    Object.defineProperty(scroller, 'scrollTop', { value: 5900, configurable: true });
+    (scroller.querySelector('ul') as HTMLElement).getBoundingClientRect = () =>
+      ({ top: -5900, bottom: 6100 }) as DOMRect;
+    scroller.dispatchEvent(new Event('scroll'));
+    await Promise.resolve();
+    expect(Number(container.querySelector('[data-row]')!.textContent!.trim())).toBe(first);
   });
 
   it('the enabled gate disengages the window (full render)', () => {
@@ -182,5 +191,19 @@ describe('createWindowList', () => {
     }
     render(() => <NoViewport />);
     expect(spy).toHaveBeenCalledWith(expect.any(Number));
+  });
+});
+
+describe('rowAt', () => {
+  const window = { start: 10, end: 20 };
+  it.each([
+    [0, 0],
+    [300, 5], // the spacer above: 60 each
+    [600, 10],
+    [700, 11], // real rows: 100 each
+    [1600, 20],
+    [1660, 21], // the spacer below
+  ])('%i px is row %i', (y, row) => {
+    expect(rowAt(y, window, 60, 100)).toBe(row);
   });
 });

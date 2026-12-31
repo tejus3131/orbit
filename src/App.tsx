@@ -54,6 +54,7 @@ import { TrackingNotice } from './components/TrackingNotice';
 import { SwUpdateChip } from './components/SwUpdateChip';
 import { ConnectionBanner } from './components/ConnectionBanner';
 import { QueuePanel } from './components/QueuePanel';
+import { question } from './lib/confirm';
 import { OfflineToast, showOfflineToast } from './components/OfflineToast';
 import { PageLoading } from './components/ui/Feedback';
 import { installOfflineBoardGuard } from './lib/offline-board-guard';
@@ -82,6 +83,10 @@ installHistory();
 
 // Instead of everything below, where Orbit is not open. Nobody else loads it.
 const ClosedApp = lazy(() => import('./components/closed/ClosedApp'));
+
+const ConfirmHost = lazy(() =>
+  import('./components/ConfirmHost').then((m) => ({ default: m.ConfirmHost })),
+);
 
 // The frame is its own chunk: public pages do not pay for it.
 const Frame = lazy(() => import('./components/frame/Frame'));
@@ -421,6 +426,15 @@ export default function App() {
                 <QueuePanel />
                 {/* The offline toast (card #255) — quiet "can't open" notes. */}
                 <OfflineToast />
+                {/* The one question before anything is taken away (ADR-0047).
+                  The frame has its own; a public page loads it when asked. */}
+                <Show when={mounted() && !framed() && question()}>
+                  <Errored fallback={null}>
+                    <Loading fallback={null}>
+                      <ConfirmHost />
+                    </Loading>
+                  </Errored>
+                </Show>
                 {/* The install affordance — its lazy chunk loads only when
                   the gate can actually show something (an armed prompt,
                   or iOS instructions), never on a cold public-page visit. */}

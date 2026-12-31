@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from '@solidjs/testing-library';
 import { flush } from 'solid-js';
 
+import { closeQuestion, question } from '../../lib/confirm';
 import { BoardSettings } from './BoardSettings';
 import type { Member, WorkspaceDetail } from '../../lib/workspaces';
 import type { CardView, ListRow } from '../../lib/boards';
@@ -39,8 +40,13 @@ const detail = (): WorkspaceDetail => ({
   teamAccess: {},
 });
 
-const harness = (over: { isWsAdmin: boolean; accessDelegation: boolean }) => {
+const harness = (over: {
+  isWsAdmin: boolean;
+  accessDelegation: boolean;
+  access?: 'edit' | 'view' | null;
+}) => {
   const onToggleDelegation = vi.fn();
+  const onChangeAccess = vi.fn();
   const utils = render(() => (
     <BoardSettings
       boardId={BOARD_ID}
@@ -52,15 +58,14 @@ const harness = (over: { isWsAdmin: boolean; accessDelegation: boolean }) => {
       onToggleDelegation={onToggleDelegation}
       detail={detail()}
       meId={MEMBER_ID}
-      deleting={false}
       error={null}
       onError={vi.fn()}
       onTeamAccessChanged={vi.fn()}
       onRename={vi.fn()}
       onDescribe={vi.fn()}
-      onEffectiveAccess={() => null}
-      onIsGrantable={() => false}
-      onChangeAccess={vi.fn()}
+      onEffectiveAccess={() => over.access ?? null}
+      onIsGrantable={() => over.access !== undefined}
+      onChangeAccess={onChangeAccess}
       onRetire={vi.fn()}
       onClose={vi.fn()}
       cardCount={0}
@@ -69,7 +74,7 @@ const harness = (over: { isWsAdmin: boolean; accessDelegation: boolean }) => {
       onUnresolve={vi.fn()}
     />
   ));
-  return { utils, onToggleDelegation };
+  return { utils, onToggleDelegation, onChangeAccess };
 };
 
 // ── member view: the switch is gone, a status line remains (#115) ─────────
@@ -125,5 +130,37 @@ describe('BoardSettings mention access — workspace admin', () => {
     off.utils.getByRole('switch').click();
     flush();
     expect(off.onToggleDelegation).toHaveBeenCalledWith(true);
+  });
+});
+
+// ── taking access away asks first (ADR-0047) ──────────────────────────────
+
+describe('BoardSettings access — None', () => {
+  it('asks before it takes access away', () => {
+    const { utils, onChangeAccess } = harness({
+      isWsAdmin: true,
+      accessDelegation: true,
+      access: 'edit',
+    });
+    utils.getByRole('button', { name: 'None' }).click();
+    flush();
+    expect(onChangeAccess).not.toHaveBeenCalled();
+    expect(question()?.action).toBe('Remove access');
+    void question()?.run();
+    expect(onChangeAccess).toHaveBeenCalledWith(MEMBER_ID, null);
+    closeQuestion();
+    flush();
+  });
+
+  it('does nothing when None is already shown: the list may be an old saved copy', () => {
+    const { utils, onChangeAccess } = harness({
+      isWsAdmin: true,
+      accessDelegation: true,
+      access: null,
+    });
+    utils.getByRole('button', { name: 'None' }).click();
+    flush();
+    expect(onChangeAccess).not.toHaveBeenCalled();
+    expect(question()).toBeNull();
   });
 });

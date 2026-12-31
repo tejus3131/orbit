@@ -98,7 +98,7 @@ The journeys, one file each:
 | `j1-sign-in.spec.ts`              | J1 — magic-link sign-in, board deep link after sign-in                                                                                                              |
 | `j2-mcp-consent.spec.ts`          | J2 — MCP consent → code → PAT exchange → RPC calls → revoke                                                                                                         |
 | `j3-board-crud.spec.ts`           | J3 — create board/list/card → edit → move → resolve                                                                                                                 |
-| `j4-chat-comments.spec.ts`        | J4 — chat mention, comment citation, edit, two-step delete                                                                                                          |
+| `j4-chat-comments.spec.ts`        | J4 — chat mention, comment citation, edit, delete after the question                                                                                                |
 | `j5-invite-access.spec.ts`        | J5 — invite accept joins live; blocked mention → access grant                                                                                                       |
 | `j6-tag-rename.spec.ts`           | J6 — one tag rename must reach the board chips and the tags hub with **zero** refetches; both journeys are known expected failures today                            |
 | `canonical-card-rename.spec.ts`   | the card-level canonical (#134): one card title rename reaches the board face, the open drawer and a board-chat citation chip with **zero** observer network calls  |

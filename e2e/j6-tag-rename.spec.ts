@@ -109,11 +109,15 @@ async function restorePerfTag(browser: Browser): Promise<void> {
     await restore.getByTitle('Rename tag').click();
     await restore.getByRole('dialog').getByRole('textbox').first().fill(TAGS.perf.name);
     await restore.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(restore.getByText(`#${TAGS.perf.name}`)).toBeVisible({ timeout: 10_000 });
+    await expect(restore.getByRole('heading', { name: `#${TAGS.perf.name}` })).toBeVisible({
+      timeout: 10_000,
+    });
     // A same-page assertion can see only the optimistic write. A fresh
     // load makes this guard pass only when the database holds the seed name.
     await gotoHydrated(restore, `/w/${WORKSPACE_ALPHA}/tags/${TAGS.perf.id}`);
-    await expect(restore.getByText(`#${TAGS.perf.name}`)).toBeVisible({ timeout: 10_000 });
+    await expect(restore.getByRole('heading', { name: `#${TAGS.perf.name}` })).toBeVisible({
+      timeout: 10_000,
+    });
   } finally {
     await restoreCtx.close();
   }
@@ -173,7 +177,7 @@ test('a tag rename reaches the board chips with zero refetches', async ({ page, 
     await olivia.getByTitle('Rename tag').click();
     await olivia.getByRole('dialog').getByRole('textbox').first().fill(renamed);
     await olivia.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(olivia.getByText(`#${renamed}`)).toBeVisible();
+    await expect(olivia.getByRole('heading', { name: `#${renamed}` })).toBeVisible();
 
     // No reload, no navigation: the chips move in place — the face
     // chip (no remove button, exact text) and the drawer chip (carries
@@ -249,7 +253,7 @@ test('a tag rename reaches the tags hub with zero refetches', async ({ page, bro
     await olivia.getByTitle('Rename tag').click();
     await olivia.getByRole('dialog').getByRole('textbox').first().fill(renamed);
     await olivia.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(olivia.getByText(`#${renamed}`)).toBeVisible();
+    await expect(olivia.getByRole('heading', { name: `#${renamed}` })).toBeVisible();
 
     // The row moves on the observer with no reload, no navigation.
     await expect(page.locator('a').filter({ hasText: `#${renamed}` })).toBeVisible({

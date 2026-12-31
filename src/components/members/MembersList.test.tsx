@@ -98,7 +98,7 @@ describe('a change prepared in an AI app', () => {
     const h = harness([member('u1', 'member')], { personId: 'u1', change: 'remove' });
     expect(document.body.textContent).toContain('Remove U1?');
     expect(h.ops).toEqual([]);
-    press('Remove');
+    press('Remove from workspace');
     expect(h.ops).toEqual([{ kind: 'member-removed', userId: 'u1' }]);
     h.unmount();
   });

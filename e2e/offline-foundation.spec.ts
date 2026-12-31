@@ -28,6 +28,7 @@ import {
 } from './support/board';
 import { dropMidSend } from './support/network';
 import { authFile, BOARDS, ROLES, WORKSPACE_ALPHA } from './support/seed';
+import { sayYes } from './support/confirm';
 
 /** The device's workspace choice (j0's pattern): the ob_ws cookie makes
  * Alpha current so the dashboard lists its boards. */
@@ -216,10 +217,11 @@ test('offline sign-out signs the device out at once; reconnect ends the server s
   await warmServiceWorker(page);
   await ctx.setOffline(true);
 
-  // Sign out from the menu. Nothing is queued, so no confirm dialog:
+  // Sign out from the menu. Nothing is queued, so nothing is said to be lost:
   // the device signs out locally, immediately.
   await avatarOf(page).click();
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
+  await sayYes(page, 'Sign out');
 
   // The signed-out face at once — offline, so home shows the offline
   // page (nothing can sign in anyway), but the NAV is signed out.
@@ -297,16 +299,9 @@ test('offline sign-out with queued edits asks before losing them', async ({ brow
   // Owner's avatar, scoped to the nav like avatarOf: the board's own
   // presence faces carry the same title.
   await page.getByRole('navigation').first().getByTitle(ROLES.owner.name).click();
-  // Handled by a listener: the confirm can open while the click is still
-  // settling, and a click waits for an unhandled dialog.
-  let asked = '';
-  page.once('dialog', (confirmDialog) => {
-    asked = confirmDialog.message();
-    void confirmDialog.accept();
-  });
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
-  await expect.poll(() => asked).toContain('1 change will be lost');
-  expect(asked).toContain('sign out anyway?');
+  await expect(page.getByText('1 change not sent yet will be lost.')).toBeVisible();
+  await sayYes(page, 'Sign out');
 
   await expect(signInLink(page)).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole('navigation').first().getByTitle(ROLES.owner.name)).toBeHidden();
