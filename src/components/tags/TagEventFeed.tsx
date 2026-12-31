@@ -65,8 +65,9 @@ export function TagEventFeed(props: {
           <h2 class="text-orb-lg font-semibold">Where it was used</h2>
           <div class="flex items-center gap-2">
             <input
-              class={[CONTROL, 'h-(--orb-control-md) w-44 border-orb-line-2']}
-              placeholder="Search these entries…"
+              class={[CONTROL, 'h-(--orb-control-md) max-w-44 border-orb-line-2']}
+              placeholder="Search"
+              aria-label="Search where it was used"
               disabled={props.offline}
               value={props.queryInput}
               onInput={(event) => props.onQueryInput(event.currentTarget.value)}
@@ -74,7 +75,7 @@ export function TagEventFeed(props: {
             <select
               aria-label="Time window"
               disabled={props.offline}
-              class={[CONTROL, 'h-(--orb-control-md) border-orb-line-2']}
+              class={[CONTROL, 'h-(--orb-control-md) max-w-40 border-orb-line-2']}
               value={props.windowDays ?? 'any'}
               onChange={(event) => {
                 const found = TIME_WINDOWS.find((w) => w.id === event.currentTarget.value);

@@ -20,6 +20,8 @@ export function messageColumnClass(mine: boolean, editing = false): string {
 
 /** Editing the last message: its Save must not end up under the edge. */
 export function showWhole(form: HTMLElement) {
+  // With some room under it: exactly at the edge, Save loses half a pixel.
+  form.style.scrollMarginBottom = '0.5rem';
   requestAnimationFrame(() => form.scrollIntoView({ block: 'nearest' }));
 }
 
