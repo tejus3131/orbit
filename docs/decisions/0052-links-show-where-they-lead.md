@@ -21,7 +21,8 @@ of computing time. It is the wrong place for this.
   `orbit-links-preview` for preview (`workers/links/`). Two, so that a change
   reaches production only with a release.
 - **It holds nothing.** No secret, no database address, no binding. It has no
-  public address and no `fetch` handler. Only Orbit can call its one method,
+  public address, and its `fetch` handler, which Cloudflare requires, answers 404
+  without looking at the request. Only Orbit can call its one method,
   `read(address)`, through a service binding.
 - **Public addresses only.** `http` or `https`, the usual port, a name with a
   dot. No numbers, local names or passwords, and nothing under our own domain.
