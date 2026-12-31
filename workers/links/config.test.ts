@@ -19,7 +19,10 @@ describe('the links Worker', () => {
       expect(Object.keys(part)).not.toEqual(
         expect.arrayContaining([expect.stringMatching(/route/)]),
       );
-    expect(text('./index.ts')).not.toMatch(/\bfetch\s*\(/);
+    // Its one handler takes no request. Without it Cloudflare refuses the deploy.
+    expect(text('./index.ts').match(/\bfetch\b.*\n.*/g)).toEqual([
+      'fetch(): Response {\n    return new Response(null, { status: 404 });',
+    ]);
   });
 
   it('holds nothing worth taking', () => {

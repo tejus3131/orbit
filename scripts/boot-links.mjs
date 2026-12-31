@@ -19,6 +19,7 @@ writeFileSync(
   `export default {
     async fetch(request, env) {
       const address = new URL(request.url).searchParams.get('address');
+      if (!address) return new Response((await env.LINKS.fetch(request)).status);
       return Response.json({ answer: await env.LINKS.read(address) });
     },
   };`,
@@ -101,11 +102,14 @@ while (Date.now() - started < READY_TIMEOUT_MS && wrangler.exitCode === null) {
 }
 const answers = [last];
 if (last !== null) for (const address of REFUSED.slice(1)) answers.push(await ask(address));
+// Its handler, which Cloudflare requires, says nothing to anybody.
+const handler = last === null ? null : await ask('');
 // The log line of a read must say what happened, and never which address.
 const log = output.join('');
 const ok =
   answers.length === REFUSED.length &&
   answers.every((answer) => answer === '{"answer":null}') &&
+  handler === '404' &&
   log.includes('refused-address') &&
   !log.includes('169.254.169.254');
 if (ok) {
