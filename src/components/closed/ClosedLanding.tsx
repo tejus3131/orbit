@@ -4,7 +4,7 @@
 import { Show } from 'solid-js';
 
 import { art, brand } from '../../lib/brand';
-import { countryName } from '../../lib/closed-country';
+import { countryName } from '../../lib/country-name';
 import { BoardPreview } from '../landing/BoardPreview';
 import { LandingFeatures } from '../landing/LandingFeatures';
 import { buttonClass } from '../ui/Button';
