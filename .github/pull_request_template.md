@@ -18,7 +18,8 @@ Card: #
      area — an unchecked area means the reviewer has to ask for it. -->
 
 - [ ] **UI** — screen recording or screenshots attached (before → after),
-      light + dark mode both shown
+      light + dark mode both shown (`pnpm pr:pictures <this PR> <files>`,
+      never a branch for pictures)
 - [ ] **Server / data** — explanation of the data path + tests added or
       updated; `supabase db reset` passes locally
 - [ ] **MCP** — tools tested against the local stack; tool docs
