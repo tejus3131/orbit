@@ -53,23 +53,16 @@ export default function PointerMenuHost() {
         if (!box.contains(event.target as Node)) closePointerMenu();
       };
       document.addEventListener('pointerdown', outside, true);
-      // A scroll closes it when what it is about leaves its place, not when one
-      // that was already over is only now reported.
-      const about = menu.about ?? menu.from;
-      const spot = () => {
-        const at = about?.getBoundingClientRect();
-        return at ? at.left + at.top : 0;
-      };
-      const was = spot();
-      const scrolled = () => {
-        if (Math.abs(spot() - was) > 4) closePointerMenu();
-      };
-      document.addEventListener('scroll', scrolled, true);
+      // Whoever scrolls is done with it. A list that moves by itself, because a
+      // message came, is no reason to take the menu away.
+      document.addEventListener('wheel', outside, { capture: true, passive: true });
+      document.addEventListener('touchmove', outside, { capture: true, passive: true });
       window.addEventListener('blur', closePointerMenu);
       window.addEventListener('resize', closePointerMenu);
       return () => {
         document.removeEventListener('pointerdown', outside, true);
-        document.removeEventListener('scroll', scrolled, true);
+        document.removeEventListener('wheel', outside, true);
+        document.removeEventListener('touchmove', outside, true);
         window.removeEventListener('blur', closePointerMenu);
         window.removeEventListener('resize', closePointerMenu);
         menu.about?.removeAttribute('data-menu-open');
