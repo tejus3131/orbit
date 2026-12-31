@@ -113,14 +113,17 @@ export function BoardSettings(props: {
     { value: 'edit', label: 'Write', hint: 'Full editing' },
   ];
 
-  /** Taking access away asks first; giving or changing it does not. */
+  /** Taking access away asks first; giving or changing it does not. "None"
+   *  that is already chosen does nothing: the list may still be the copy saved
+   *  on this device, and must not take away what it does not show. */
   const takeAwayFirst = (
     now: 'edit' | 'view' | null,
     next: 'edit' | 'view' | null,
     who: string,
     run: () => void,
   ) => {
-    if (next !== null || now === null) return run();
+    if (next !== null) return run();
+    if (now === null) return;
     askFirst({
       title: `Remove access for ${who}?`,
       body: `They can no longer open “${props.board.name}”, unless they have access another way.`,
