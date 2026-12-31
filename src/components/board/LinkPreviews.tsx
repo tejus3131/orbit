@@ -61,11 +61,16 @@ function Preview(props: { url: string }) {
   );
 }
 
-export function LinkPreviews(props: { body: string }) {
+export function LinkPreviews(props: { body: string; mine?: boolean }) {
   const links = createMemo(() => previewLinks(props.body, window.location.host));
   return (
     <Show when={links().length > 0}>
-      <div class="mt-orb-1 flex max-w-full flex-col gap-orb-1 empty:hidden">
+      <div
+        class={[
+          'mt-orb-1 flex max-w-full flex-col gap-orb-1 empty:hidden',
+          { 'items-end': !!props.mine },
+        ]}
+      >
         <For each={links()}>{(url) => <Preview url={url} />}</For>
       </div>
     </Show>

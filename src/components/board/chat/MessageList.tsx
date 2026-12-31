@@ -13,6 +13,8 @@ import { SmartTextarea } from '../SmartTextarea';
 import { whoDid } from '../../../lib/notification-text';
 import { AgentBadge, bubbleClass, messageColumnClass, showWhole } from '../message-parts';
 import { Button } from '../../ui/Button';
+import { splitFiles } from '../../../lib/file-refs';
+import { MessageFiles } from '../../files/FileView';
 import { LinkPreviews } from '../LinkPreviews';
 import { MessageActions, MessageQuote } from '../message-reply';
 import { tombstoneLine } from '../lines';
@@ -301,13 +303,22 @@ export function MessageList(props: {
                           </form>
                         }
                       >
-                        <div
-                          class={bubbleClass(mine())}
-                          // oxlint-disable-next-line solid/no-innerhtml -- renderMarkdown() sanitizes (DOMPurify)
-                          innerHTML={renderMarkdown(message.body, props.markdownContext())}
-                          onClick={props.onBodyClick}
+                        <Show when={splitFiles(message.body).text}>
+                          {(text) => (
+                            <div
+                              class={bubbleClass(mine())}
+                              // oxlint-disable-next-line solid/no-innerhtml -- renderMarkdown() sanitizes (DOMPurify)
+                              innerHTML={renderMarkdown(text(), props.markdownContext())}
+                              onClick={props.onBodyClick}
+                            />
+                          )}
+                        </Show>
+                        <MessageFiles
+                          files={splitFiles(message.body).files}
+                          row={message.id}
+                          mine={mine()}
                         />
-                        <LinkPreviews body={message.body} />
+                        <LinkPreviews body={splitFiles(message.body).text} mine={mine()} />
                       </Show>
                     </Show>
                   </div>

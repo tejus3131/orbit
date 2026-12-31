@@ -250,6 +250,24 @@ export const TOOLS: { title: string; text: string; tools: Tool[] }[] = [
         note: "soft delete + tombstone; own, ws owners/admins, team admins on their team's boards",
       },
       {
+        name: 'add_file',
+        args: 'card_id or board_id, on_card?, name, mime, size or content_base64',
+        returns: 'reference; or upload (PUT there, then finish_file)',
+        note: 'images, PDFs 10 MB; video, audio 25 MB; write the reference into a comment or message, or set on_card',
+      },
+      { name: 'finish_file', args: 'file_id', returns: 'reference' },
+      {
+        name: 'get_files',
+        args: 'card_id or file_ids',
+        returns: 'items — name, type, size and a download_url for an hour',
+      },
+      {
+        name: 'remove_file',
+        args: 'file_id',
+        returns: 'removed',
+        note: 'from a card, or one of your own that was not posted',
+      },
+      {
         name: 'set_chat_level',
         args: 'board_id or card_id, level',
         returns: 'level',

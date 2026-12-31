@@ -37,6 +37,9 @@ board's chat is for me."
   `reply` notification.
 - **Web links:** the first two in a message show the title and picture of their page
   (`src/components/board/LinkPreviews.tsx`, [ADR-0052](../../decisions/0052-links-show-where-they-lead.md)).
+- **Files:** pick, paste or drop images, PDFs, video and audio, at most five a
+  message. Stored as `[name](file:<id>)` (`src/lib/files.ts`, `0178`,
+  [ADR-0053](../../decisions/0053-files-are-written-like-mentions.md)).
 - **Unread:** the read position is a message number per person and
   channel (`channel_state.last_read_seq`), which only moves forward.
   The screens still speak in times (`get_chat_seen` / `mark_chat_seen`);

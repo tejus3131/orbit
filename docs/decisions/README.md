@@ -78,6 +78,7 @@ decision as ADR-000N below.
 | [0050](./0050-the-text-box-shows-its-format.md)            | The text box shows its format while you type, and still saves Markdown                                       | Accepted                                            |
 | [0051](./0051-answers-quote-and-links-name.md)             | An answer points at what it answers, and an Orbit address reads as the thing it opens                        | Accepted                                            | done                                       |
 | [0052](./0052-links-show-where-they-lead.md)               | A web link shows where it leads: the server reads the page, public addresses only                            | Accepted                                            | done                                       |
+| [0053](./0053-files-are-written-like-mentions.md)          | Files live in a private bucket and are written into a message like a mention                                 | Accepted                                            | done                                       |
 
 ## Adding a decision
 

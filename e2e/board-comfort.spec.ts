@@ -2,7 +2,7 @@
 // a card is made with everything on it, and priorities can have a colour.
 import { expect, test } from './support/test';
 
-import { card, column, openWorkspace } from './support/board';
+import { card, column, gotoHydrated, openWorkspace } from './support/board';
 import { authFile } from './support/seed';
 import { messageMenu } from './support/message';
 
@@ -107,7 +107,7 @@ test('the pane stays closed, a full card is made in one go, priorities take a co
         (el) => getComputedStyle(el).backgroundColor,
       );
     const plain = await colour();
-    await page.goto('/home/appearance');
+    await gotoHydrated(page, '/home/appearance');
     const colours = page.getByRole('switch', { name: 'Colour cards by priority' });
     await expect(colours).not.toBeChecked();
     const saved = page.waitForResponse((res) => /savePriorityColors/.test(res.url()));
@@ -115,7 +115,7 @@ test('the pane stays closed, a full card is made in one go, priorities take a co
     expect((await saved).ok()).toBe(true);
     await page.goto(board);
     await expect.poll(colour).not.toBe(plain);
-    await page.goto('/home/appearance');
+    await gotoHydrated(page, '/home/appearance');
     await expect(colours).toBeChecked();
     const undone = page.waitForResponse((res) => /savePriorityColors/.test(res.url()));
     await colours.uncheck();
