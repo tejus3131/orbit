@@ -25,6 +25,7 @@ import { Tabs } from '../../../../components/ui/Tabs';
 import { errorMessage } from '../../../../lib/error-message';
 import { cachePut } from '../../../../lib/cache';
 import { brand } from '../../../../lib/brand';
+import { namePage } from '../../../../lib/nav/page-name';
 import { useOffline } from '../../../../lib/use-offline';
 import { TeamHeader } from '../../../../components/team/TeamHeader';
 import { DecommissionedBanner } from '../../../../components/team/DecommissionedBanner';
@@ -92,6 +93,11 @@ function TeamPage(props: { params: { workspaceId: string; teamId: string } }) {
   );
   const deactivated = createMemo(
     () => detail()?.deactivatedTeams.find((entry) => entry.id === props.params.teamId) ?? null,
+  );
+  const teamName = () => team()?.name ?? deactivated()?.name ?? null;
+  namePage(
+    () => props.params.teamId,
+    () => (teamName() ? `@${teamName()}` : null),
   );
   const exists = () => team() !== null || deactivated() !== null;
 
@@ -181,7 +187,7 @@ function TeamPage(props: { params: { workspaceId: string; teamId: string } }) {
 
   return (
     <Page>
-      <Title>Team - {brand.name}</Title>
+      <Title>{`${teamName() ? `@${teamName()}` : 'Team'} - ${brand.name}`}</Title>
       <Show
         when={exists()}
         fallback={
@@ -196,7 +202,7 @@ function TeamPage(props: { params: { workspaceId: string; teamId: string } }) {
         }
       >
         <TeamHeader
-          name={team()?.name ?? deactivated()?.name}
+          name={teamName() ?? undefined}
           description={team()?.description}
           canEdit={canManage()}
           canDeactivate={!!team() && isAdmin()}

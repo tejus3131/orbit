@@ -19,16 +19,32 @@ export function createChatScroll({
 }) {
   // Auto-follow: latest at the bottom — but only when the newest row
   // itself is new. A load-earlier page prepends (the list grows, the
-  // newest row doesn't change), and the reader stays where they were.
+  // newest row doesn't change), and the reader stays where they were. Somebody
+  // who is at the end stays there: a message sent while the chat still loads is
+  // the newest one already when the older ones arrive.
   let lastNewest: string | null = null;
+  let following = true;
+  let watched: HTMLElement | undefined;
+  const watch = (el: HTMLElement) => {
+    if (watched === el) return;
+    watched = el;
+    el.addEventListener(
+      'scroll',
+      () => (following = el.scrollTop + el.clientHeight >= el.scrollHeight - 2),
+      { passive: true },
+    );
+  };
   createEffect(
     () => [listLength(), newestKey()] as const,
     ([, key]) => {
-      if (key === lastNewest) return;
+      if (key === lastNewest && !following) return;
       lastNewest = key;
       queueMicrotask(() => {
         const el = scroller();
-        if (el) el.scrollTop = el.scrollHeight;
+        if (!el) return;
+        el.scrollTop = el.scrollHeight;
+        following = true;
+        watch(el);
       });
     },
   );

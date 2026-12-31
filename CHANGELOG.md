@@ -27,6 +27,14 @@ fixes bumps the patch.
 
 ### Changed
 
+- Phones use their whole width: the strip at the side is gone, and a button at the top
+  opens the left pane
+- The path at the top names the team, person, tag or connection you are looking at, and so
+  does the browser tab
+- Write and Preview no longer move the buttons or change the size of the box
+- Editing a message shows a mentioned person's current name, and the whole box with Save
+  comes into view
+- Long chats keep still instead of shifting by themselves
 - After you allow or deny an agent, the page says so and stays that way. If a desktop app
   opened, it tells you that you can close the tab, with a button in case the app didn't open
 - Orbit asks the same way, in one dialog, before anything is deleted, removed, revoked,
