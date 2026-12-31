@@ -18,6 +18,7 @@ import type { InboxGroup } from '../lib/inbox-groups';
 import { inviteTokenOf } from '../lib/invite-link';
 import { openGlance, type Glance } from '../lib/nav/glance';
 import { cachedStream, type CancellableStream } from '../lib/cache';
+import { showUnread } from '../lib/unread-mark';
 import { useOffline } from '../lib/use-offline';
 import { getMe } from '../lib/auth';
 import { captureNotificationClicked } from '../lib/telemetry';
@@ -176,6 +177,13 @@ export function NotificationBell() {
   });
 
   const unread = () => allRows().filter((row) => !isChatRow(row) && !isRowSeen(row));
+
+  // The tab and the installed app's icon, for when Orbit is not in front.
+  createEffect(
+    () => unread().length,
+    (count) => showUnread(count),
+  );
+  onCleanup(() => showUnread(0));
 
   // The badge's exact visible text (it caps at "9+"). The accessible name
   // must contain it: with a count showing, the button's visible text is
