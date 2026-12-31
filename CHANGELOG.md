@@ -16,6 +16,8 @@ fixes bumps the patch.
   it off
 - Orbit's logo shows what a page is doing: it turns while loading, fills while saving,
   gets a tick when it worked, and breaks or goes dull when something is wrong
+- A blue dot on the browser tab, and a count on the installed app's icon, while you have
+  unread notifications
 
 ### Changed
 

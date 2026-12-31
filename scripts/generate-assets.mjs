@@ -166,6 +166,19 @@ async function emblemSquare(size) {
   return sharp(padded).resize(size, size).png().toBuffer();
 }
 
+/** The emblem with the blue "something new" dot, for the browser tab. The
+ *  dot is cut out of the mark, so it reads on light and dark tab bars. */
+async function emblemWithDot(size) {
+  const dot = (r, fill) =>
+    Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><circle cx="${size * 0.8}" cy="${size * 0.2}" r="${size * r}" fill="${fill}"/></svg>`,
+    );
+  return sharp(await emblemSquare(size))
+    .composite([{ input: dot(0.26, '#000'), blend: 'dest-out' }, { input: dot(0.2, '#2f83e4') }])
+    .png()
+    .toBuffer();
+}
+
 /** The emblem at `fraction` of a solid `bg` square (maskable safe zone). */
 async function emblemOnBg(size, bg, fraction) {
   const mark = await emblemSquare(1024);
@@ -348,6 +361,7 @@ writeFileSync(path.join(ROOT, 'public', 'favicon.ico'), await faviconIco());
 for (const size of [192, 512]) {
   writeFileSync(path.join(ROOT, 'public', 'icons', `icon-${size}.png`), await emblemSquare(size));
 }
+writeFileSync(path.join(ROOT, 'public', 'icons', 'tab-new.png'), await emblemWithDot(64));
 // Emails show it at 24 px; twice and more for sharp screens.
 writeFileSync(path.join(ROOT, 'public', 'icons', 'email.png'), await emblemSquare(72));
 writeFileSync(
@@ -372,5 +386,5 @@ for (const page of PAGES) {
 writeFileSync(path.join(ROOT, 'public', 'og-1280x640.png'), await ogCard(PAGES[0], 1280, 640));
 
 console.log(
-  `generate-assets: favicon.ico + 4 icons + ${PAGES.length} OG cards + og-1280x640.png written`,
+  `generate-assets: favicon.ico + 5 icons + ${PAGES.length} OG cards + og-1280x640.png written`,
 );
