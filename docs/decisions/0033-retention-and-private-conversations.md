@@ -1,6 +1,6 @@
 # ADR-0033: What is kept after people leave, and who may read private talk
 
-**Status:** Accepted · **Date:** 2026-12-08 · **RFC:** [data model](../rfcs/2026-12-data-model.md#also-decided) · **Implementation:** points 1 and 2 built (`0145`); 3 and 4 wait for private channels and DMs
+**Status:** Accepted · **Date:** 2026-12-08 · **RFC:** [data model](../rfcs/2026-12-data-model.md#also-decided) · **Implementation:** points 1 and 2 built (`0145`), 3 and 4 in the database (`0181`, [ADR-0054](./0054-private-talk-is-closed-in-one-place.md))
 
 **Type:** Decision · **Owner:** Tejus Gupta · **Describes:** target · **Last verified:** 2026-12-08
 

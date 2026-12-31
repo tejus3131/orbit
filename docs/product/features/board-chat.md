@@ -61,7 +61,9 @@ The board's channel (`channels`, kind `board`) holds `messages`
 (`author` is a person team; `body`, `seq`, `client_op`, `edited_at`,
 `deleted_*`, `agent`, `connection_name`). `channel_state` keeps each person's level and read
 position. One function, `user_channel_access`, answers what a person may
-do ([ADR-0032](../../decisions/0032-every-conversation-is-a-channel.md)).
+do ([ADR-0032](../../decisions/0032-every-conversation-is-a-channel.md)). Channels and direct
+messages use the same tables; only their database part exists so far
+([ADR-0054](../../decisions/0054-private-talk-is-closed-in-one-place.md)).
 
 ## Web surface
 

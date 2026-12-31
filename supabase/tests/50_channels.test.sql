@@ -24,7 +24,6 @@ select is(
                          where ch.board_id = b.id and ch.kind = 'board')),
   0, 'every board and card has its channel');
 
--- A channel and a direct message exist in the schema and open to nobody.
 insert into public.channels (id, workspace_id, kind, name)
 values ('5eed0000-0000-4000-800f-000000000001', '5eed0000-0000-4000-8001-00000000000a', 'channel', 'general');
 insert into public.channel_access (channel_id, team_id, access)
@@ -36,8 +35,8 @@ select throws_ok(
   '23514', null, 'a card channel needs its card');
 
 select pg_temp.as_user('5eed0000-0000-4000-8000-000000000001');
-select is(public.user_channel_access('5eed0000-0000-4000-800f-000000000001'), null,
-          'a channel without a board opens to nobody yet, its manager included');
+select is(public.user_channel_access('5eed0000-0000-4000-800f-000000000001'), 'manage',
+          'a channel without a board asks its own list of people');
 reset role;
 
 select pg_temp.as_user('5eed0000-0000-4000-8000-000000000004');

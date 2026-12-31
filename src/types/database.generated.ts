@@ -405,14 +405,14 @@ isOneToOne: false
                   ]
                 },"channel_access": {
                   Row: {
-                    "access": string,"channel_id": string,"team_id": string
+                    "access": string,"added_at": string,"channel_id": string,"team_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "access": string,"channel_id": string,"team_id": string
+                    "access": string,"added_at"?: string,"channel_id": string,"team_id": string
                   }
                   Update: {
-                    "access"?: string,"channel_id"?: string,"team_id"?: string
+                    "access"?: string,"added_at"?: string,"channel_id"?: string,"team_id"?: string
                   }
                   Relationships: [
                     {
@@ -457,14 +457,14 @@ isOneToOne: false
                   ]
                 },"channels": {
                   Row: {
-                    "archived_at": string | null,"board_id": string | null,"card_id": string | null,"created_at": string,"dm_key": string | null,"id": string,"kind": string,"last_seq": number,"name": string | null,"workspace_id": string
+                    "archived_at": string | null,"board_id": string | null,"card_id": string | null,"created_at": string,"created_by": string | null,"dm_key": string | null,"id": string,"kind": string,"last_seq": number,"name": string | null,"private": boolean,"topic": string,"workspace_id": string,"manages_channel": boolean | null
                   }
-                  ComputedFields: never
+                  ComputedFields: "manages_channel"
                   Insert: {
-                    "archived_at"?: string | null,"board_id"?: string | null,"card_id"?: string | null,"created_at"?: string,"dm_key"?: string | null,"id"?: string,"kind": string,"last_seq"?: number,"name"?: string | null,"workspace_id": string
+                    "archived_at"?: string | null,"board_id"?: string | null,"card_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"dm_key"?: string | null,"id"?: string,"kind": string,"last_seq"?: number,"name"?: string | null,"private"?: boolean,"topic"?: string,"workspace_id": string
                   }
                   Update: {
-                    "archived_at"?: string | null,"board_id"?: string | null,"card_id"?: string | null,"created_at"?: string,"dm_key"?: string | null,"id"?: string,"kind"?: string,"last_seq"?: number,"name"?: string | null,"workspace_id"?: string
+                    "archived_at"?: string | null,"board_id"?: string | null,"card_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"dm_key"?: string | null,"id"?: string,"kind"?: string,"last_seq"?: number,"name"?: string | null,"private"?: boolean,"topic"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -478,6 +478,12 @@ isOneToOne: false
       columns: ["card_id"]
 isOneToOne: false
       referencedRelation: "cards"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "channels_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "teams"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "channels_workspace_id_fkey"
@@ -1257,6 +1263,9 @@ isOneToOne: false
 "account_of":
 { Args: { "p_team_id": string }; Returns: string
                            },
+"agent_asks":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
 "allocate_card_position":
 { Args: { "p_list_id": string }; Returns: number
                            },
@@ -1304,11 +1313,36 @@ isOneToOne: false
 "channel_access_of":
 { Args: { "p_account_id": string,"p_channel_id": string }; Returns: string
                            },
+"channel_for_change":
+{ Args: { "p_channel_id": string }; Returns: {
+              "archived_at": string | null,
+"board_id": string | null,
+"card_id": string | null,
+"created_at": string,
+"created_by": string | null,
+"dm_key": string | null,
+"id": string,
+"kind": string,
+"last_seq": number,
+"name": string | null,
+"private": boolean,
+"topic": string,
+"workspace_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "channels"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "channel_of":
 { Args: { "p_scope_id": string,"p_scope_type": string }; Returns: string
                            },
 "chat_audience_level":
 { Args: { "p_board_id": string,"p_card_id": string,"p_user_id": string }; Returns: string
+                           },
+"check_people":
+{ Args: { "p_people": (string)[],"p_workspace_id": string }; Returns: undefined
                            },
 "claim_analytics_erasures":
 { Args: Record<PropertyKey, never>; Returns: string[]
@@ -1329,6 +1363,9 @@ isOneToOne: false
                            },
 "connection_read":
 { Args: { "p_done"?: number,"p_token_id": string }; Returns: number
+                           },
+"create_channel":
+{ Args: { "p_name": string,"p_people"?: (string)[],"p_private"?: boolean,"p_topic"?: string,"p_workspace_id": string }; Returns: string
                            },
 "create_workspace":
 { Args: { "p_name": string,"p_slug": string }; Returns: string
@@ -1384,6 +1421,9 @@ isOneToOne: false
 "is_workspace_peer":
 { Args: { "p_account_id": string }; Returns: boolean
                            },
+"join_channel":
+{ Args: { "p_channel_id": string }; Returns: undefined
+                           },
 "join_workspace":
 { Args: { "p_account_id": string,"p_role"?: string,"p_workspace_id": string }; Returns: undefined
                            },
@@ -1406,6 +1446,9 @@ isOneToOne: false
                            },
 "log_event":
 { Args: { "p_actor_id": string,"p_board_id": string,"p_card_id"?: string,"p_detail"?: Json,"p_entity_id": string,"p_entity_type": string,"p_kind": string }; Returns: number
+                           },
+"manages_channel":
+{ Args: { "p_channel": Omit<Database["public"]['Tables']["channels"]['Row'], Database["public"]['Tables']["channels"]['ComputedFields']> }; Returns: boolean
                            },
 "mark_chat_seen":
 { Args: { "p_scope_id": string,"p_scope_type": string,"p_seen_at"?: string }; Returns: string
@@ -1804,6 +1847,9 @@ isOneToOne: false
 "notify_workspace_invite":
 { Args: { "p_email": string,"p_workspace_id": string }; Returns: undefined
                            },
+"open_dm":
+{ Args: { "p_people": (string)[],"p_workspace_id": string }; Returns: string
+                           },
 "orb_raise":
 { Args: { "p_code": string,"p_detail"?: Json,"p_message": string }; Returns: undefined
                            },
@@ -1875,6 +1921,9 @@ isOneToOne: false
 "set_board_retired":
 { Args: { "p_board_id": string,"p_retired": boolean }; Returns: boolean
                            },
+"set_channel_person":
+{ Args: { "p_access": string,"p_channel_id": string,"p_person": string }; Returns: undefined
+                           },
 "set_chat_level":
 { Args: { "p_level": string,"p_scope_id": string,"p_scope_type": string }; Returns: undefined
                            },
@@ -1929,6 +1978,9 @@ isOneToOne: false
 "take_system_snapshot":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"talker_in":
+{ Args: { "p_workspace_id": string }; Returns: string
+                           },
 "team_is_group":
 { Args: { "p_team_id": string }; Returns: boolean
                            },
@@ -1943,6 +1995,9 @@ isOneToOne: false
                            },
 "untold_actor":
 { Args: { "p_actor_id": string }; Returns: string
+                           },
+"update_channel":
+{ Args: { "p_archived"?: boolean,"p_channel_id": string,"p_name"?: string,"p_topic"?: string }; Returns: undefined
                            },
 "user_board_access":
 { Args: { "p_board_id": string }; Returns: string

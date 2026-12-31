@@ -127,6 +127,16 @@ access grant. What each writer may deliver, and the tests that pin it,
 are listed in
 [notifications-and-push.md](../product/features/notifications-and-push.md).
 
+## Private talk
+
+`channel_access_of` alone decides who may read, write or manage a
+conversation, and the row rules on messages, files and channels ask it.
+It refuses agents, and everybody who is not in a direct message or private
+channel, workspace owners included
+([ADR-0054](../decisions/0054-private-talk-is-closed-in-one-place.md)).
+A function that reads messages as `SECURITY DEFINER` skips those rules, so
+it must ask `channel_access_of` itself or read only messages with a board.
+
 ## Creation limits (card #116)
 
 Orbit caps how many rows one person can create per window — web and
@@ -145,18 +155,19 @@ that the retry machinery floors its backoff at — see
 the load-bearing half: an `ON CONFLICT DO NOTHING` replay never fires
 it, so idempotent retries are neither counted nor refused.
 
-| Action                  | Ceiling                  | Counted per                   |
-| ----------------------- | ------------------------ | ----------------------------- |
-| Creating workspaces     | 3 per hour               | person                        |
-| Creating boards         | 5 per minute, 30 per day | person                        |
-| Creating teams          | 5 per minute             | person                        |
-| Creating lists          | 20 per minute            | person                        |
-| Creating tags           | 20 per minute            | person                        |
-| Creating cards          | 60 per minute            | person                        |
-| Creating comments       | 60 per minute            | person                        |
-| Creating board messages | 60 per minute            | person                        |
-| Sending invites         | 10 per minute            | person                        |
-| Sending invites         | 50 per day               | workspace (everyone together) |
+| Action                  | Ceiling                    | Counted per                   |
+| ----------------------- | -------------------------- | ----------------------------- |
+| Creating workspaces     | 3 per hour                 | person                        |
+| Creating boards         | 5 per minute, 30 per day   | person                        |
+| Creating teams          | 5 per minute               | person                        |
+| Creating lists          | 20 per minute              | person                        |
+| Creating tags           | 20 per minute              | person                        |
+| Creating cards          | 60 per minute              | person                        |
+| Creating comments       | 60 per minute              | person                        |
+| Creating board messages | 60 per minute              | person                        |
+| Channels and DMs opened | 10 per minute, 200 per day | person                        |
+| Sending invites         | 10 per minute              | person                        |
+| Sending invites         | 50 per day                 | workspace (everyone together) |
 
 What never counts, each by construction and pinned in
 [`31_rate_limits.test.sql`](../../supabase/tests/31_rate_limits.test.sql):
