@@ -37,6 +37,9 @@ import { createSupabaseRequestClient } from './supabase';
 const PUBLIC_EXACT = [
   '/',
   '/auth',
+  '/welcome',
+  '/unavailable',
+  '/usage-data',
   '/terms',
   '/privacy',
   '/contact',

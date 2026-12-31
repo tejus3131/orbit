@@ -32,6 +32,11 @@ function firstTime(what: string): boolean {
   return true;
 }
 
+/** The account analytics may name: only one that said yes (ADR-0044). A profile
+ *  saved by an older version does not know, and the browser's answer decides. */
+const linkedTo = (me: MeProfile | null): string | null =>
+  me && (!me.consent || me.consent.tracking === true) ? me.id : null;
+
 export function FlagSync(props: { me: () => MeProfile | null }) {
   // The same request-scoped query WorkspaceSwitcher reads — no extra
   // fetch, and the workspace list is already serialized for hydration.
@@ -76,7 +81,7 @@ export function FlagSync(props: { me: () => MeProfile | null }) {
   onSettled(() => startUnhandledErrorReporting() ?? undefined);
 
   const state = (): FlagSyncState => ({
-    userId: props.me()?.id ?? null,
+    userId: linkedTo(props.me()),
     workspaceId: workspaces().find((w) => w.current)?.id ?? null,
   });
 

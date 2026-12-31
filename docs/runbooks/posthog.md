@@ -180,8 +180,8 @@ forwarding is free. Server-side evaluation does NOT ride the proxy
 ## Runtime wiring (where the values live)
 
 The browser SDK runs with `cookieless_mode: 'on_reject'` and starts opted out
-(`src/lib/telemetry.ts`, [ADR-0038](../decisions/0038-tracking-with-consent.md)):
-until someone accepts the notice, events carry no cookie, no id and no
+(`src/lib/telemetry.ts`, [ADR-0044](../decisions/0044-one-question-on-the-account.md)):
+until someone says yes, events carry no cookie, no id and no
 recording. After a yes, PostHog keeps an id in the browser, the visit is linked
 to the Orbit user UUID, and recordings, heatmaps and web vitals run. The answer
 is kept in `orbit:tracking`. Addresses are cut before they leave
@@ -247,3 +247,23 @@ standard stream. Two deploy-side legs complete the picture:
   (telemetry never breaks a failing request). The MCP edge function's
   logger is NOT mirrored yet — its errors surface only in Supabase
   logs.
+
+## Erasing a deleted account
+
+A deleted account's id waits in `analytics_erasures` until the web server asked PostHog
+to delete the person, their events and their recordings. PostHog does that in the
+background, usually at the weekend. To switch it on, per environment:
+
+1. In PostHog, create a personal API key with the one scope `person:write`, limited to
+   this project.
+2. `wrangler secret put POSTHOG_ERASE_KEY` (add `--env preview` for preview).
+
+Until then the ids wait, and nothing is lost: the first run takes them all, 100 at a
+time. To see how many wait: `select count(*) from analytics_erasures`.
+
+## Opening another country
+
+The flag `open-in-country` (boolean). Add a release condition on the person property
+`country` equal to the two-letter code, such as `CA`, at 100%. It works within five
+minutes. India, the United States and the United Kingdom are open without it and cannot
+be closed from PostHog.

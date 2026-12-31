@@ -20,6 +20,8 @@ export type FlagEvaluationRequest = {
    *  property override: evaluated against flag rules, not persisted on
    *  the person, not emitted as a $set event. Null sends no override. */
   workspaceId: string | null;
+  /** More overrides of the same kind: never anything that names a person. */
+  properties?: Record<string, string>;
   /** Injectable for tests; defaults to the global fetch. */
   fetchImpl?: typeof fetch;
   /** Abort budget; SSR must never hang on a flag. Default 2500ms. */
@@ -48,7 +50,10 @@ export async function posthogEvaluateFlags(
           // The workspace override rides ONLY when a workspace is active
           // — an empty object means "evaluate as this person, no workspace
           // context", which is the declared state for user-scoped flags.
-          person_properties: request.workspaceId ? { orbit_workspace_id: request.workspaceId } : {},
+          person_properties: {
+            ...request.properties,
+            ...(request.workspaceId ? { orbit_workspace_id: request.workspaceId } : {}),
+          },
         }),
         signal: controller.signal,
       },

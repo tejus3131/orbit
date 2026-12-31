@@ -136,6 +136,36 @@ describe('the sign-in screen', () => {
     expect(stubs.signIn.mock.calls[0]![0].get('next')).toBe('/b/roadmap-9');
   });
 
+  it('has a form for new people: no passkey, the same doors, the same return path', async () => {
+    at('/auth?form=create&next=%2Finvite%2Ftok');
+    const screen = renderSignIn();
+    expect(screen.queryByRole('button', { name: /passkey/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Continue with GitHub' })).toBeEnabled();
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
+      'href',
+      '/auth?next=%2Finvite%2Ftok',
+    );
+    const email = screen.getByLabelText('Email') as HTMLInputElement;
+    fireEvent.input(email, { target: { value: 'new@example.test' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create account with email' }));
+    await waitFor(() => expect(stubs.signIn).toHaveBeenCalledTimes(1));
+    expect(stubs.signIn.mock.calls[0]![0].get('form')).toBe('create');
+    expect(stubs.signIn.mock.calls[0]![0].get('next')).toBe('/invite/tok');
+  });
+
+  it('creates no account where Orbit is not open, and still signs in', () => {
+    document.documentElement.dataset.closed = 'DE';
+    at('/auth?form=create');
+    const create = renderSignIn();
+    expect(create.getByText(/isn’t open in Germany yet/)).toBeInTheDocument();
+    expect(create.queryByLabelText('Email')).toBeNull();
+    cleanup();
+    at('/auth');
+    expect(renderSignIn().getByLabelText('Email')).toBeInTheDocument();
+    delete document.documentElement.dataset.closed;
+  });
+
   it('shows the "check your inbox" panel once the link is requested (?sent=1)', () => {
     at('/auth?sent=1');
     const screen = renderSignIn();

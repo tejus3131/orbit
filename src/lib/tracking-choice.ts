@@ -1,7 +1,7 @@
-// What someone answered about full tracking, kept in this browser (ADR-0038).
+// What this browser holds about being recorded (ADR-0044). Signed in, it follows
+// the account's answer (TrackingNotice); signed out, it is the answer.
 // Until there is an answer, usage is only counted without cookies or an id.
 // The answer drives posthog-js through onTrackingChoice (lib/telemetry.ts).
-import { getRequestEvent } from '@solidjs/web';
 import { createSignal } from 'solid-js';
 
 export type TrackingChoice = 'on' | 'off';
@@ -56,31 +56,6 @@ export function onTrackingChoice(listener: (choice: TrackingChoice | null) => vo
     listeners.delete(listener);
     removeEventListener('storage', onStorage);
   };
-}
-
-/** Where the law wants a yes before anything is stored on the device: the
- *  EEA, the UK and Switzerland. */
-const ASK_FIRST = new Set(
-  (
-    'AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE ' +
-    // Their territories that Cloudflare names on their own.
-    'AX GF GP MF MQ RE YT ' +
-    'IS LI NO GB GI GG JE IM CH'
-  ).split(' '),
-);
-
-/** An unknown country counts as one where we must ask. */
-export function mustAskFirst(country: string | null | undefined): boolean {
-  return !country || !/^[A-Z]{2}$/.test(country) || country === 'XX' || ASK_FIRST.has(country);
-}
-
-/** Whether this visitor must be asked first; not knowing means yes. Only the
- *  notice needs it, and only while there is no answer. */
-export const visitorMustBeAsked = (): Promise<boolean> => askTrackingFirst().catch(() => true);
-
-async function askTrackingFirst(): Promise<boolean> {
-  'use server';
-  return mustAskFirst(getRequestEvent()?.request.headers.get('cf-ipcountry'));
 }
 
 const [open, setOpen] = createSignal(false);

@@ -7,6 +7,7 @@ import { LegalPage, LegalSection } from '../components/legal/LegalPage';
 import { Facts } from '../components/public/ContentPage';
 import { TrackingSwitch } from '../components/TrackingSwitch';
 import { brand } from '../lib/brand';
+import { USAGE_DATA } from '../lib/nav/addresses';
 
 export default function PrivacyPolicy() {
   return (
@@ -14,13 +15,14 @@ export default function PrivacyPolicy() {
       title={`Privacy Policy — ${brand.name}`}
       description={`How ${brand.name} handles your personal data: what we collect, why, what we record about your use, who receives it, how long we keep it, and your rights.`}
       path="/privacy"
-      updated="December 28, 2026"
+      updated="December 31, 2026"
       lead={`What personal data we collect when you use ${brand.name}, why, who receives it, and the rights you have.`}
       inShort={[
-        `${brand.name} is free. In return we record how it is used, linked to your account once you accept.`,
-        'We do not send what you write to analytics, we do not sell data, and we show no ads.',
+        `${brand.name} is a personal project, not a business. It is free, shows no ads, and never sells your data.`,
+        'If you say yes, we record how you use it, linked to your account, to make it better. If you say no, everything still works.',
+        'What you write is never sent to analytics.',
         'You can export your data, delete your account and turn recording off yourself.',
-        'Usage records are kept for up to a year, screen recordings for up to 30 days. They outlast your account, unless you ask us to delete them.',
+        'Usage records are kept for up to a year, screen recordings for up to 30 days. Deleting your account deletes them too.',
       ]}
       contents={[
         'Who we are',
@@ -37,9 +39,10 @@ export default function PrivacyPolicy() {
       <p>
         This policy explains what personal data {brand.name} ({brand.legalName}, the data
         controller) collects when you use {brand.name}, why we process it, and the rights you have.
-        In short: {brand.name} is free, and in return we record how it is used, in detail and linked
-        to your account. We do not send what you write to analytics, we do not sell data, and we
-        show no ads. If you are not okay with being recorded, please do not use {brand.name}.
+        {brand.name} is a personal project, not a business: it is free, it shows no ads, and your
+        data is never sold. With your yes we record how you use it, in detail and linked to your
+        account, and use that only to make {brand.name} better. You can refuse and use everything
+        all the same. <a href={USAGE_DATA}>What we record, in plain words</a>.
       </p>
 
       <LegalSection n="1" title="Who we are">
@@ -79,9 +82,12 @@ export default function PrivacyPolicy() {
                     creating or moving a card), how fast pages load, the errors you meet, your
                     device, browser and approximate location, and recordings of your screen in{' '}
                     {brand.name}. In recordings all text, fields and images are hidden: they show
-                    layout and movement. Once you accept the notice in the app, this is linked to
-                    your account and to the browser you use. Before that, or if you turn it off, we
-                    only count use without cookies, an id or a recording.
+                    layout and movement. We ask when you create your account, and the answer is up
+                    to you. With a yes, all of this is linked to your account, on every device you
+                    sign in on, and so are the requests our servers answer for you. Without one, we
+                    only count use, without cookies, an id or a recording. After a no we may ask
+                    again: in India and the United States after a day, then less and less often, and
+                    in the end every second week; elsewhere after six months.
                   </p>
                   <p>
                     Purpose: finding problems and deciding what to improve. Lawful basis:{' '}
@@ -98,12 +104,14 @@ export default function PrivacyPolicy() {
                 <>
                   <p>
                     For each request of an AI agent you connect: the tool it called, when, how long
-                    it took, whether it worked or was refused, and the name of the app it runs in,
-                    linked to your account, connection and workspace.
+                    it took, whether it worked or was refused, the name of the app it runs in, the
+                    connection and the workspace. With your yes to being recorded, it is also linked
+                    to your account and to the board and card it was about, and says which options
+                    the agent used, never their values.
                   </p>
                   <p>
                     Lawful basis: <em>legitimate interest</em> in running the agent service and
-                    keeping it safe.
+                    keeping it safe, and <em>consent</em> for what is linked to you.
                   </p>
                 </>
               ),
@@ -134,6 +142,9 @@ export default function PrivacyPolicy() {
           <li>invite links;</li>
           <li>what your agents send or receive.</li>
         </ul>
+        <p>
+          We never sell any of it, and we share it only with the companies below, who work for us.
+        </p>
       </LegalSection>
 
       <LegalSection n="3" title="Who receives your data (subprocessors)">
@@ -184,8 +195,10 @@ export default function PrivacyPolicy() {
         </p>
         <p>
           Usage and agent records are kept for up to one year, screen recordings for up to 30 days,
-          and logs and traces for up to 30 days. Deleting your account does not delete them early:
-          email us and we will delete the ones linked to your account.
+          and logs and traces for up to 30 days. When your account is deleted, we also have the
+          usage records and recordings linked to it deleted, which can take a few weeks. Logs and
+          traces age out on their own. What you agreed to, and when, is kept with your account and
+          goes with it.
         </p>
       </LegalSection>
 
@@ -193,7 +206,9 @@ export default function PrivacyPolicy() {
         <p>
           You have the rights GDPR grants: access, rectification, erasure, restriction, portability,
           and objection. You can withdraw your consent to being recorded at any time, below or in
-          Home → Your data; what was recorded before stays lawful. Two more are self-service:
+          Home → Your data; it holds on all your devices, and what was recorded before stays lawful.
+          You must be 18 or older to use {brand.name}, and we do not knowingly keep data about
+          anyone younger. Two more are self-service:
         </p>
         <ul>
           <li>
@@ -234,16 +249,16 @@ export default function PrivacyPolicy() {
         <p>
           {brand.name} always sets the cookies it needs to work: your sign-in session, your
           workspace choice and your theme. Once you accept being recorded, PostHog also keeps an id
-          and your answer in a cookie and in this browser's storage. There are no advertising
-          cookies.
+          in a cookie, and your answer stays in this browser's storage and on your account. There
+          are no advertising cookies.
         </p>
         <TrackingSwitch />
       </LegalSection>
 
       <LegalSection n="9" title="Changes">
         <p>
-          Material changes to this policy are announced in the app before they take effect. The
-          effective date above always reflects the current version.
+          When this policy changes in a way that matters, the app asks you to agree to it before you
+          go on. The effective date above always reflects the current version.
         </p>
       </LegalSection>
     </LegalPage>

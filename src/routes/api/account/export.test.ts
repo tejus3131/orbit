@@ -57,6 +57,7 @@ describe('GET /api/account/export', () => {
     from.mockImplementation((name: string) => {
       const rows: Record<string, unknown> = {
         profiles: { id: 'u-1', display_name: 'A' },
+        account_consents: { terms_version: '2026-12-31', tracking: false },
         workspace_members: [{ workspace_id: 'w-1', role: 'owner', created_at: '2026-01-01' }],
         workspaces: [{ id: 'w-1', name: 'WS' }],
         boards: [{ id: 'b-1', workspace_id: 'w-1' }],
@@ -78,6 +79,7 @@ describe('GET /api/account/export', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('content-disposition')).toContain('attachment');
     expect(response.headers.get('cache-control')).toBe('no-store');
+    expect((await response.clone().json()).account.consents.tracking).toBe(false);
     const body = JSON.parse(await response.text());
     expect(body.format).toBe('orbit-export/1');
     expect(body.account.id).toBe('u-1');

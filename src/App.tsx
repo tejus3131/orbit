@@ -13,13 +13,21 @@ import {
 } from 'solid-js';
 import type { StatusVariant } from './lib/errors/status-variant';
 import { Router } from './router';
-import { forwardAddress, isAppPath } from './lib/nav/addresses';
+import {
+  forwardAddress,
+  isAppPath,
+  needsTerms,
+  opensAnywhere,
+  welcomeHref,
+} from './lib/nav/addresses';
 import { installHistory } from './lib/nav/history';
 import { forgetPlaces } from './lib/nav/places';
 import { PublicHeader } from './components/PublicHeader';
 import { endServerSession, getMe } from './lib/auth';
 import { isAuthRequired } from './lib/auth-required';
 import { clearSentTo } from './lib/signin-sent';
+import { closedCountry } from './lib/closed-country';
+import { mustAcceptTerms } from './lib/consent-rules';
 import { signInHref } from './lib/next-path';
 import { isShellDocument } from './lib/offline-query';
 import { connectivity, onConnectivityChange } from './lib/offline-state';
@@ -307,6 +315,23 @@ export default function App() {
             if (to) navigate(to, { replace: true });
           },
         );
+        // Nobody uses the app before they accepted the terms in force. A new
+        // sign-in is sent there by the server; this catches everyone else.
+        createEffect(
+          () => needsTerms(location.pathname) && mustAcceptTerms(me()),
+          (first) => {
+            if (first)
+              navigate(welcomeHref(location.pathname + location.search), { replace: true });
+          },
+        );
+        // Where Orbit is not open, the server decides about page loads; moving
+        // inside the app has to ask it too.
+        createEffect(
+          () => closedCountry() !== null && !opensAnywhere(location.pathname),
+          (ask) => {
+            if (ask) window.location.assign(location.pathname + location.search);
+          },
+        );
         const page = () => (
           <Loading fallback={<RouteLoading />}>
             <Show when={routeReady() && !moved()} fallback={<RouteLoading />}>
@@ -385,7 +410,9 @@ export default function App() {
                 {/* The SW update chip — app-wide, not auth-gated (the update
                   applies whenever it's safe, signed in or not). */}
                 <SwUpdateChip />
-                <TrackingNotice />
+                <Loading fallback={null}>
+                  <TrackingNotice me={me} />
+                </Loading>
                 {/* The offline banner — passive, never blocks editing. */}
                 <ConnectionBanner />
                 {/* The offline queue panel (#258) — the banner (offline)

@@ -7,7 +7,6 @@ import { cleanAddresses, cleanUrl } from './telemetry-urls';
 import { consentingRuntime, type ConsentSdk } from './telemetry-sdk';
 import {
   chooseTracking,
-  mustAskFirst,
   onTrackingChoice,
   readTrackingChoice,
   trackingChoice,
@@ -88,20 +87,6 @@ describe('the answer', () => {
     stop();
     chooseTracking('on');
     expect(heard).toEqual(['on', 'off']);
-  });
-
-  it.each([
-    ['DE', true],
-    ['GB', true],
-    ['CH', true],
-    ['IN', false],
-    ['US', false],
-    // Tor, unknown and missing.
-    ['T1', true],
-    ['XX', true],
-    [null, true],
-  ])('%s asks first: %s', (country, first) => {
-    expect(mustAskFirst(country)).toBe(first);
   });
 });
 
