@@ -67,24 +67,16 @@ test('the pane stays closed, a full card is made in one go, priorities take a co
       data.setData('text/plain', 'one\n  - <b>two</b>\nthree');
       el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true }));
     });
-    // The browser keeps one new line at the end, for the caret.
-    await expect(text).toHaveJSProperty(
-      'textContent',
-      'Why this matters\n\none\n  - <b>two</b>\nthree\n',
-    );
+    // Text that is not formatted stays what it is.
+    await expect(text).toContainText('<b>two</b>');
     for (const _ of 'three') await page.keyboard.press('Shift+ArrowLeft');
     await form.getByRole('button', { name: 'Bold' }).click();
-    await expect(text).toContainText('**three**');
+    await expect(text.locator('strong')).toHaveText('three');
     await page.keyboard.press('ControlOrMeta+b');
-    await expect(text).not.toContainText('**');
+    await expect(text.locator('strong')).toHaveCount(0);
     await page.keyboard.press('ControlOrMeta+b');
-    await form.getByRole('button', { name: 'Bullets' }).click();
-    await expect(text).toContainText('- **three**');
-    await form.getByRole('tab', { name: 'Preview' }).click();
-    const preview = form.getByRole('tabpanel');
-    await expect(preview.locator('li strong', { hasText: 'three' })).toBeVisible();
-    await expect(text).toBeHidden();
-    await form.getByRole('tab', { name: 'Write' }).click();
+    await form.getByRole('button', { name: 'List', exact: true }).click();
+    await expect(text.locator('li strong')).toHaveText('three');
     await expect(text).toBeFocused();
     const saved = page.waitForResponse((res) => /\/_server\/data\/createCard/.test(res.url()));
     await form.getByRole('button', { name: 'Add card' }).click();
@@ -99,12 +91,12 @@ test('the pane stays closed, a full card is made in one go, priorities take a co
     await made.getByText(title).click();
     await expect(page.getByRole('complementary')).toContainText('Why this matters');
 
-    // Looking at the preview is not leaving the editor, which would save it.
+    // The toolbar and the link dialog are not leaving the editor, which would save it.
     const drawer = page.getByRole('complementary');
     await drawer.getByRole('button', { name: 'Edit', exact: true }).click();
-    await drawer.getByRole('tab', { name: 'Preview' }).first().click();
-    await drawer.locator('[data-markdown-preview]').click();
-    await expect(drawer.getByRole('button', { name: 'Cancel' })).toBeVisible();
+    await drawer.getByRole('button', { name: 'Link', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: 'Add a link' })).toHaveCount(0);
     await drawer.getByRole('button', { name: 'Cancel' }).click();
   });
 
@@ -141,7 +133,7 @@ test('a name with brackets stays whole: in the menu, sent, and edited again', as
   await expect(column(page, 'To do')).toBeVisible();
   await page.getByTitle('Board chat').filter({ visible: true }).click();
 
-  const composer = page.locator('[data-placeholder^="Message the board"]');
+  const composer = page.locator('[data-placeholder^="Message "]');
   await composer.click();
   await page.keyboard.type(`look at #${run}`);
   await page.getByRole('button', { name: `${name} · board` }).click();
@@ -151,7 +143,7 @@ test('a name with brackets stays whole: in the menu, sent, and edited again', as
   await expect(row.locator('.orb-board-ref')).toHaveText(name);
 
   await row.getByTitle('Edit message').click();
-  const edit = page.locator('[data-placeholder="Edit message…"]');
+  const edit = page.locator('[data-placeholder="Edit message"]');
   await expect(edit.locator('.orb-chip')).toHaveText(name);
   // At the start: a caret beside a chip lands differently per platform.
   await edit.click({ position: { x: 16, y: 16 } });

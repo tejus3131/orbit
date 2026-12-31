@@ -321,17 +321,13 @@ test('row 7 — socket killed mid-burst: the board converges within 10 s via the
   await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
   await expect(page.getByText('Seed card 1').first()).toBeVisible();
   await liveBoard(page).getByTitle('Board chat').click();
-  await expect(
-    page.locator('[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]'),
-  ).toBeVisible();
+  await expect(page.locator('[data-placeholder^="Message "]')).toBeVisible();
 
   // ── the driver (Olivia): a 10-change burst through the real write path
   const olivia = await pageAs(browser, ownerState);
   await gotoHydrated(olivia, `/b/${BOARDS.roadmap}`);
   await liveBoard(olivia).getByTitle('Board chat').click();
-  const composer = olivia.locator(
-    '[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]',
-  );
+  const composer = olivia.locator('[data-placeholder^="Message "]');
   const post = async (body: string) => {
     await composer.click();
     await composer.type(body);

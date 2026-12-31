@@ -24,8 +24,7 @@ import { authFile, BEA, BOARDS, TAGS, WORKSPACE_ALPHA } from './support/seed';
 test.use({ storageState: authFile('admin') });
 test.use({ viewport: { width: 1440, height: 900 } });
 
-const CHAT_PLACEHOLDER =
-  '[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]';
+const CHAT_PLACEHOLDER = '[data-placeholder^="Message "]';
 
 /** A page in its own context (its own socket, its own flags evaluation). */
 async function pageAs(browser: Browser, state: string): Promise<Page> {
@@ -224,9 +223,7 @@ test('tag page: chat, a comment and a tag attach refresh the capsule through the
     await scrollToCard(olivia, 'Seed card 8');
     await drawerCard.locator('p').first().click();
     await olivia.getByRole('tab', { name: /Comments/ }).click();
-    const composer = olivia.locator(
-      '[data-placeholder="Write a comment… markdown, @ to mention, # to cite a card"]',
-    );
+    const composer = olivia.locator('[data-placeholder="Write a comment"]');
     await composer.click();
     await composer.type(`${run} #`);
     await olivia.getByRole('button', { name: '#perf' }).click();

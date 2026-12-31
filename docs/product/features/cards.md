@@ -18,8 +18,8 @@ board but is never lost, and I can bring it back."
   `resolve_card` checks `edit`, `0059`). Viewers read and comment.
 - **Title** 1–200 characters (`0001`). **Description** ≤ 8,000
   characters, markdown with mentions (truncated by `updateCard` and
-  `mcp_exec`). Every Markdown box has Write and Preview
-  (`src/components/board/MarkdownFrame.tsx`).
+  `mcp_exec`). Every text box shows its formatting while you type
+  (`src/components/board/SmartTextarea.tsx`).
 - **Numbers** (`0023_teams_org_numbers_workspace.sql`): a `BEFORE INSERT`
   trigger (`assign_card_number`) takes the next value from
   `workspace_counters`, so `#N` is unique **across the workspace**, not

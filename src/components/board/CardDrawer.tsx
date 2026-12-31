@@ -208,10 +208,7 @@ export function CardDrawer(props: CardDrawerProps) {
   /** Citations open cards, tag chips jump to search. */
   const onBodyClick = (event: MouseEvent) => {
     const target = event.target as HTMLElement | null;
-    if (openMessageChip(event, { cardId: cardIdNow(), land, navigate })) {
-      props.onHover(null);
-      return;
-    }
+    if (openMessageChip(event, { cardId: cardIdNow(), land, navigate })) return;
     const user = target?.closest?.('[data-user-id]');
     if (user) {
       event.preventDefault();

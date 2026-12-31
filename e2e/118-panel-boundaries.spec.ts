@@ -33,9 +33,7 @@ async function expectPanelError(page: Page, label: string) {
  *  (SmartTextarea paints its hint via data-placeholder, so the
  *  attribute selector is how j4/j10 address it too.) */
 async function expectChatAlive(page: Page) {
-  await expect(
-    page.locator('[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]'),
-  ).toBeVisible();
+  await expect(page.locator('[data-placeholder^="Message "]')).toBeVisible();
 }
 
 // Five panels, each with its own navigation: more than one journey's budget.

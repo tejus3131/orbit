@@ -8,6 +8,7 @@ import { For, Show } from 'solid-js';
 import { useOffline } from '../../../lib/use-offline';
 import { Avatar } from '../../Avatar';
 import { PendingBadge } from '../../PendingBadge';
+import { SendButton } from '../../editor/SendButton';
 import { SmartTextarea } from '../SmartTextarea';
 import { whoDid } from '../../../lib/notification-text';
 import { AgentBadge, bubbleClass, messageColumnClass, showWhole } from '../message-parts';
@@ -257,7 +258,7 @@ export function MessageList(props: {
                         fallback={
                           <form
                             ref={showWhole}
-                            class={['mt-0.5 flex w-full flex-col gap-1.5', { 'text-left': mine() }]}
+                            class={['mt-0.5 w-full', { 'text-left': mine() }]}
                             onSubmit={(event) => {
                               event.preventDefault();
                               props.saveEdit();
@@ -275,26 +276,27 @@ export function MessageList(props: {
                               workspaceBoards={props.workspaceBoards}
                               boardName={props.boardName}
                               board={{ id: props.boardId, name: props.boardName }}
-                              rows={2}
+                              rows={1}
                               sendOnEnter
+                              autofocus
                               onSend={() => props.saveEdit()}
-                              placeholder="Edit message…"
+                              placeholder="Edit message"
+                              actions={
+                                <>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => {
+                                      props.setEditingId(null);
+                                      props.setEditingKey(null);
+                                    }}
+                                  >
+                                    Cancel
+                                  </Button>
+                                  <SendButton label="Save" disabled={!props.editDraft.trim()} />
+                                </>
+                              }
                             />
-                            <div class="flex items-center justify-end gap-2 text-xs">
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => {
-                                  props.setEditingId(null);
-                                  props.setEditingKey(null);
-                                }}
-                              >
-                                Cancel
-                              </Button>
-                              <Button type="submit" size="sm" disabled={!props.editDraft.trim()}>
-                                Save
-                              </Button>
-                            </div>
                           </form>
                         }
                       >

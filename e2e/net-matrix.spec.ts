@@ -169,9 +169,7 @@ test('reconnect: a write the connection died under lands exactly once', async ({
 
     // The live path works again: a chat message lands with no badge.
     await liveBoard(page).getByTitle('Board chat').click();
-    const composer = page.locator(
-      '[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]',
-    );
+    const composer = page.locator('[data-placeholder^="Message "]');
     await composer.click();
     await composer.type(`${title} — back`);
     await page.getByRole('button', { name: 'Send', exact: true }).click();

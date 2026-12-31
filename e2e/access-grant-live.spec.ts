@@ -39,8 +39,7 @@ async function openBoardSettings(page: Page, boardId: string): Promise<void> {
   await liveBoard(page).getByTitle('Board settings — name, description, member access').click();
 }
 
-const CHAT_PLACEHOLDER =
-  '[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]';
+const CHAT_PLACEHOLDER = '[data-placeholder^="Message "]';
 
 test.use({ storageState: authFile('owner') });
 

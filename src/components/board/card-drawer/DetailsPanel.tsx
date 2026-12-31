@@ -178,8 +178,17 @@ export function DetailsPanel(props: {
               rows={8}
               onSend={() => props.saveBody(true)}
               autofocus
-              placeholder={
-                'Describe the task — **markdown**, image links, #12 references, @name mentions'
+              label="Description"
+              placeholder="What needs doing?"
+              actions={
+                <>
+                  <Button variant="ghost" size="sm" onClick={() => props.cancelBody()}>
+                    Cancel
+                  </Button>
+                  <Button size="sm" onClick={() => props.saveBody(true)}>
+                    Save
+                  </Button>
+                </>
               }
             />
             {/* A press must not blur the editor first (that saves). */}
