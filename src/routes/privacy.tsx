@@ -187,11 +187,16 @@ export default function PrivacyPolicy() {
           deleted 30 days later; signing in during those 30 days cancels the request. Deleting it
           erases your email address, sign-in methods, devices, preferences and agent connections,
           and removes the workspaces where you are the only member. What you added to workspaces
-          shared with others (cards, comments, chat messages and history) stays with the workspace,
-          under your name and photo, so that its record stays whole. The same applies when you leave
-          a workspace. You can ask us to remove your name and photo from it. If you sign up again
-          with the same email after the deletion, you start as a new person. Residual copies in
-          encrypted database backups age out within 30 days of deletion.
+          shared with others (cards, comments, chat messages, files and history) stays with the
+          workspace, under your name and photo, so that its record stays whole. The same applies
+          when you leave a workspace. You can ask us to remove your name and photo from it. If you
+          sign up again with the same email after the deletion, you start as a new person. Residual
+          copies in encrypted database backups age out within 30 days of deletion.
+        </p>
+        <p>
+          A file you add to a card, comment or message can be opened by the people who can see it
+          there. It is deleted when its message is deleted or when it is taken off the card. A file
+          you added but never sent is deleted after a day.
         </p>
         <p>
           Usage and agent records are kept for up to one year, screen recordings for up to 30 days,

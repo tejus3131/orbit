@@ -4,6 +4,7 @@
 // signal/engine keeps the panel as its owner (a pure move, no
 // behaviour change): state that must survive re-renders (drafts, open
 // editors, armed deletes) cannot live in a render-only child.
+import { joinFiles, splitFiles, type FileRef } from '../../../lib/file-refs';
 import { createEffect, createSignal, onCleanup } from 'solid-js';
 
 import { refusedOffline } from '../../OfflineToast';
@@ -269,9 +270,10 @@ export function createBoardChatMessages(
     },
     { defer: true },
   );
-  const post = () => {
-    const body = draft().trim();
-    if (!body || refusedOffline()) return;
+  /** False when nothing was sent: the text and its files stay. */
+  const post = (files: FileRef[] = []): boolean => {
+    const body = joinFiles(draft(), files);
+    if (!body || refusedOffline()) return false;
     const answered = answering();
     setDraft('');
     setAnswering(null);
@@ -351,6 +353,7 @@ export function createBoardChatMessages(
       record.id,
     );
     checkBlocked(body);
+    return true;
   };
 
   // ── edit + delete (0057): EDIT is the author's alone. DELETE is
@@ -384,6 +387,8 @@ export function createBoardChatMessages(
   const [editDraft, setEditDraft] = createSignal('');
 
   let editOriginal = '';
+  /** They stay with the message while its words change. */
+  let editFiles: FileRef[] = [];
   // The row's client_op at editor-open time: the identity that survives
   // the provisional→durable id swap (#230) — the editor can stay open
   // across the swap, and the id it captured goes stale.
@@ -391,8 +396,10 @@ export function createBoardChatMessages(
   const startEdit = (message: BoardMessageRow) => {
     setEditingId(message.id);
     setEditingKey(chatRowKey(message));
-    setEditDraft(message.body);
-    editOriginal = message.body;
+    const { text, files } = splitFiles(message.body);
+    setEditDraft(text);
+    editFiles = files;
+    editOriginal = joinFiles(text, files);
     editClientOp = message.client_op;
   };
   /** #230 reopened — the key of the row a surface is interacting with:
@@ -407,7 +414,7 @@ export function createBoardChatMessages(
    *  provisional one. */
   const saveEdit = () => {
     const id = editingId();
-    const body = editDraft().trim();
+    const body = joinFiles(editDraft(), editFiles);
     if (!id || !body) return;
     if (body === editOriginal) {
       setEditingId(null);

@@ -91,6 +91,10 @@ export const ALL_TOOLS: string[] = [
   'delete_board_message',
   'list_board_messages',
   'set_chat_level',
+  'add_file',
+  'finish_file',
+  'get_files',
+  'remove_file',
   'invite_member',
   'get_updates',
   'list_notifications',
@@ -127,6 +131,8 @@ export type ToolCases = { happy: HappyCase; invalid: ErrorCase; scope: ErrorCase
 // ── shared shape checks ────────────────────────────────────────────────────
 
 const PULL = 'https://github.com/acme/app/pull/12';
+/** What add_file put on the card, for the file tools after it. */
+let fileId = '';
 /** What claim_card gave its holder, for release_card. */
 let claimToken = '';
 
@@ -907,6 +913,62 @@ export const CASES: Record<string, ToolCases> = {
     },
     invalid: { args: () => ({ done: 'yesterday' }), code: 'VALIDATION' },
     scope: { args: () => ({}), token: 'none', code: 'OUT_OF_SCOPE' },
+  },
+  add_file: {
+    happy: {
+      args: () => ({
+        card_id: world.card,
+        on_card: true,
+        name: 'plan.pdf',
+        mime: 'application/pdf',
+        content_base64: btoa('%PDF-1.4'),
+      }),
+      check: (d) => {
+        fileId = uuid(d, 'file_id');
+        assert(d.reference === `[plan.pdf](file:${fileId})`, 'no reference to write');
+      },
+    },
+    invalid: {
+      args: () => ({ card_id: world.card, name: 'run.exe', mime: 'application/x-exe', size: 5 }),
+      code: 'VALIDATION',
+    },
+    scope: {
+      args: () => ({ card_id: world.card2b, name: 'a.pdf', mime: 'application/pdf', size: 5 }),
+      token: 'readOnly',
+      code: 'OUT_OF_SCOPE',
+    },
+  },
+  finish_file: {
+    happy: {
+      args: () => ({ file_id: fileId }),
+      check: (d) => {
+        assert(d.file_id === fileId, 'finishing twice changes nothing');
+      },
+    },
+    invalid: { args: () => ({}), code: 'VALIDATION' },
+    scope: { args: () => ({ file_id: fileId }), token: 'none', code: 'OUT_OF_SCOPE' },
+  },
+  get_files: {
+    happy: {
+      args: () => ({ card_id: world.card }),
+      check: (d) => {
+        const items = d.items as Record<string, unknown>[];
+        assert(items.length === 1 && items[0]!.file_id === fileId, 'the file is not on the card');
+        assert(/^https?:/.test(String(items[0]!.download_url)), 'no address to read it at');
+      },
+    },
+    invalid: { args: () => ({}), code: 'VALIDATION' },
+    scope: { args: () => ({ card_id: world.card }), token: 'none', code: 'OUT_OF_SCOPE' },
+  },
+  remove_file: {
+    happy: {
+      args: () => ({ file_id: fileId }),
+      check: (d) => {
+        assert(d.removed === true, 'not removed');
+      },
+    },
+    invalid: { args: () => ({}), code: 'VALIDATION' },
+    scope: { args: () => ({ file_id: fileId }), token: 'none', code: 'OUT_OF_SCOPE' },
   },
   list_notifications: {
     happy: {

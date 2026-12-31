@@ -1,0 +1,91 @@
+// The files being added in one text box: picked, dropped or pasted.
+import { createSignal, onCleanup } from 'solid-js';
+
+import { MOST_FILES, type FileRef } from '../../lib/file-refs';
+import { addFile, removeFile, type FileInfo, type FilePlace } from '../../lib/files';
+import { showToast } from '../../lib/toasts';
+
+export type Upload = { key: number; name: string; info: FileInfo | null };
+
+const carries = (data: DataTransfer | null) => !!data && [...data.types].includes('Files');
+
+export function createUploads(place: () => FilePlace | null) {
+  const [list, setList] = createSignal<Upload[]>([]);
+  const [over, setOver] = createSignal(false);
+  let next = 0;
+  let gone = false;
+  onCleanup(() => {
+    gone = true;
+  });
+  const say = (message: string) => showToast({ message, tone: 'danger' });
+
+  const add = (files: readonly File[]) => {
+    const to = place();
+    if (!to) return;
+    const room = MOST_FILES - list().length;
+    if (files.length > room) say(`At most ${MOST_FILES} files in one message.`);
+    for (const file of files.slice(0, Math.max(0, room))) {
+      const key = (next += 1);
+      setList((all) => [...all, { key, name: file.name || 'file', info: null }]);
+      addFile(file, to).then(
+        (info) => {
+          // Taken out, or the box closed, while it was on its way.
+          if (gone || !list().some((entry) => entry.key === key))
+            return void removeFile(info.id).catch(() => {});
+          setList((all) => all.map((entry) => (entry.key === key ? { ...entry, info } : entry)));
+        },
+        (error: unknown) => {
+          if (gone) return;
+          setList((all) => all.filter((entry) => entry.key !== key));
+          say(error instanceof Error ? error.message : 'The file could not be added.');
+        },
+      );
+    }
+  };
+
+  return {
+    list,
+    over,
+    add,
+    busy: () => list().some((entry) => !entry.info),
+    refs: (): FileRef[] =>
+      list().flatMap(({ info }) => (info ? [{ id: info.id, name: info.name }] : [])),
+    remove: (key: number) => {
+      const entry = list().find((one) => one.key === key);
+      setList((all) => all.filter((one) => one.key !== key));
+      if (entry?.info) void removeFile(entry.info.id).catch(() => {});
+    },
+    /** It arrived where it belongs: only the entry goes. */
+    settle: (key: number) => setList((all) => all.filter((one) => one.key !== key)),
+    /** They went with the message. */
+    clear: () => setList([]),
+    /** For the form around the box. Captured: the text box would take a pasted
+     *  or dropped picture for text. */
+    listen: (form: HTMLElement) => {
+      const onPaste = (event: ClipboardEvent) => {
+        const files = [...(event.clipboardData?.files ?? [])];
+        // A copied table or web page brings its picture along; the words count.
+        if (files.length === 0 || event.clipboardData?.types.includes('text/plain')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        add(files);
+      };
+      const onDrag = (event: DragEvent) => {
+        if (!carries(event.dataTransfer)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setOver(event.type === 'dragover');
+        if (event.type === 'drop') add([...(event.dataTransfer?.files ?? [])]);
+      };
+      const onLeave = (event: DragEvent) => {
+        if (!form.contains(event.relatedTarget as Node | null)) setOver(false);
+      };
+      form.addEventListener('paste', onPaste, true);
+      form.addEventListener('dragover', onDrag, true);
+      form.addEventListener('drop', onDrag, true);
+      form.addEventListener('dragleave', onLeave);
+    },
+  };
+}
+
+export type Uploads = ReturnType<typeof createUploads>;

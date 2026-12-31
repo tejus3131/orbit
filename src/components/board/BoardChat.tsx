@@ -5,6 +5,7 @@
 // were when it was one file — the pieces under ./chat/ are hooks and
 // render-only panels it composes.
 import type { BoardChatProps } from './chat/types';
+import { SendFailure } from './SendFailure';
 import { createBoardChatMentionAccess } from './chat/mention-access';
 import { createBoardChatMessages } from './chat/messages';
 import { createChatScroll } from './chat/scroll';
@@ -99,6 +100,7 @@ export function BoardChat(props: BoardChatProps) {
           setBlockedTeams={access.setBlockedTeams}
         />
 
+        <SendFailure engine={messages.engine} />
         <Composer
           canEdit={props.canEdit}
           members={props.members}

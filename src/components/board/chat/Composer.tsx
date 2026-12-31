@@ -8,7 +8,10 @@ import { useOffline } from '../../../lib/use-offline';
 import { SmartTextarea } from '../SmartTextarea';
 import { ReplyTo } from '../message-reply';
 import type { BoardMessageRow, CardView, CrossCard } from '../../../lib/boards';
+import type { FileRef } from '../../../lib/file-refs';
 import { SendButton } from '../../editor/SendButton';
+import { AddFilesButton, FileTray } from '../../files/AddFiles';
+import { createUploads } from '../../files/uploads';
 import type { Member, TeamView } from '../../../lib/workspaces';
 
 export function Composer(props: {
@@ -26,7 +29,7 @@ export function Composer(props: {
   boardName: string;
   draft: string;
   setDraft: (draft: string) => void;
-  post: () => void;
+  post: (files?: FileRef[]) => boolean;
   /** The message being answered, and the loaded ones. */
   answering: BoardMessageRow | null;
   messages: BoardMessageRow[];
@@ -34,6 +37,10 @@ export function Composer(props: {
   myId: string | null;
 }) {
   const offline = useOffline();
+  const uploads = createUploads(() => ({ boardId: props.boardId }));
+  const send = () => {
+    if (!uploads.busy() && props.post(uploads.refs())) uploads.clear();
+  };
   return (
     <Show
       when={props.canEdit}
@@ -51,11 +58,13 @@ export function Composer(props: {
       }
     >
       <form
+        ref={(el) => uploads.listen(el)}
         onSubmit={(event) => {
           event.preventDefault();
-          props.post();
+          send();
         }}
       >
+        <FileTray uploads={uploads} />
         <ReplyTo
           row={props.answering}
           what="message"
@@ -79,9 +88,17 @@ export function Composer(props: {
           board={{ id: props.boardId, name: props.boardName }}
           rows={1}
           sendOnEnter
-          onSend={() => props.post()}
+          onSend={send}
           placeholder={`Message ${props.boardName}`}
-          actions={<SendButton label="Send" disabled={!props.draft.trim()} />}
+          actions={
+            <>
+              <AddFilesButton uploads={uploads} />
+              <SendButton
+                label="Send"
+                disabled={uploads.busy() || (!props.draft.trim() && uploads.list().length === 0)}
+              />
+            </>
+          }
         />
       </form>
     </Show>

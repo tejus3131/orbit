@@ -5,6 +5,7 @@
 // move, no behaviour change): state that must survive tab switches
 // (drafts, armed deletes, loaded older pages) cannot live in a
 // tab-gated panel, whose disposal would reset it.
+import { joinFiles, splitFiles, type FileRef } from '../../../lib/file-refs';
 import { createEffect, createSignal, onCleanup } from 'solid-js';
 
 import { askFirst } from '../../../lib/confirm';
@@ -306,9 +307,10 @@ export function createCardComments(
     },
     { defer: true },
   );
-  const post = () => {
-    const body = commentDraft().trim();
-    if (!body || refusedOffline()) return;
+  /** False when nothing was sent: the text and its files stay. */
+  const post = (files: FileRef[] = []): boolean => {
+    const body = joinFiles(commentDraft(), files);
+    if (!body || refusedOffline()) return false;
     const answered = answering();
     setCommentDraft('');
     setAnswering(null);
@@ -419,6 +421,7 @@ export function createCardComments(
     );
     props.onPostComment(payload, relayOpId);
     checkBlocked(body);
+    return true;
   };
 
   // ── edit + delete (0057): EDIT is the author's alone. DELETE is
@@ -453,6 +456,8 @@ export function createCardComments(
   const [commentEditDraft, setCommentEditDraft] = createSignal('');
 
   let commentEditOriginal = '';
+  /** They stay with the comment while its words change. */
+  let commentEditFiles: FileRef[] = [];
   // The row's client_op at editor-open time (#230): the identity that
   // survives the provisional→durable id swap while the editor is open —
   // the id it captured can go stale mid-edit.
@@ -460,8 +465,10 @@ export function createCardComments(
   const startCommentEdit = (comment: CommentRow) => {
     setEditingCommentId(comment.id);
     setCommentEditKey(chatRowKey(comment));
-    setCommentEditDraft(comment.body);
-    commentEditOriginal = comment.body;
+    const { text, files } = splitFiles(comment.body);
+    setCommentEditDraft(text);
+    commentEditFiles = files;
+    commentEditOriginal = joinFiles(text, files);
     commentEditClientOp = comment.client_op;
   };
   /** #230 reopened — the key of the row a surface is interacting with:
@@ -476,7 +483,7 @@ export function createCardComments(
    *  resolved (#230) — never the provisional one. */
   const saveCommentEdit = () => {
     const id = editingCommentId();
-    const body = commentEditDraft().trim();
+    const body = joinFiles(commentEditDraft(), commentEditFiles);
     if (!id || !body) return;
     if (body === commentEditOriginal) {
       setEditingCommentId(null);

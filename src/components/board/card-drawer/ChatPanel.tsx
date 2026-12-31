@@ -14,6 +14,11 @@ import { AccessPanel } from '../chat/AccessPanel';
 import { whoDid } from '../../../lib/notification-text';
 import { AgentBadge, bubbleClass, messageColumnClass, showWhole } from '../message-parts';
 import { Button } from '../../ui/Button';
+import { splitFiles, type FileRef } from '../../../lib/file-refs';
+import { AddFilesButton, FileTray } from '../../files/AddFiles';
+import { MessageFiles } from '../../files/FileView';
+import { createUploads } from '../../files/uploads';
+import { SendFailure } from '../SendFailure';
 import { MessageActions, MessageQuote, ReplyTo } from '../message-reply';
 import { tombstoneLine } from '../lines';
 import { chatRowKey } from '../../../lib/chat-rows';
@@ -48,7 +53,7 @@ export function ChatPanel(props: {
   commentsEngine: Engine<CommentsSnapshot>;
   commentDraft: string;
   setCommentDraft: (draft: string) => void;
-  post: () => void;
+  post: (files?: FileRef[]) => boolean;
   answering: CommentRow | null;
   dropReply: () => void;
   canEditComment: (comment: CommentRow) => boolean;
@@ -86,6 +91,10 @@ export function ChatPanel(props: {
   // the honest thing instead. Also hides the server-bound controls
   // (older pages, edit/delete of rows this device can only read).
   const offline = useOffline();
+  const uploads = createUploads(() => (props.card ? { cardId: props.card.id } : null));
+  const send = () => {
+    if (!uploads.busy() && props.post(uploads.refs())) uploads.clear();
+  };
   return (
     <>
       {/* ── comments label ──────────────────────────────────────────── */}
@@ -284,11 +293,20 @@ export function ChatPanel(props: {
                             </form>
                           }
                         >
-                          <div
-                            class={bubbleClass(mine())}
-                            onClick={props.onBodyClick}
-                            // oxlint-disable-next-line solid/no-innerhtml -- renderMarkdown() sanitizes (DOMPurify) and re-whitelists iframe hosts
-                            innerHTML={renderMarkdown(comment.body, props.markdownContext())}
+                          <Show when={splitFiles(comment.body).text}>
+                            {(text) => (
+                              <div
+                                class={bubbleClass(mine())}
+                                onClick={props.onBodyClick}
+                                // oxlint-disable-next-line solid/no-innerhtml -- renderMarkdown() sanitizes (DOMPurify) and re-whitelists iframe hosts
+                                innerHTML={renderMarkdown(text(), props.markdownContext())}
+                              />
+                            )}
+                          </Show>
+                          <MessageFiles
+                            files={splitFiles(comment.body).files}
+                            row={comment.id}
+                            mine={mine()}
                           />
                         </Show>
                       </Show>
@@ -343,25 +361,7 @@ export function ChatPanel(props: {
           setBlocked={props.setBlocked}
           setBlockedTeams={props.setBlockedTeams}
         />
-        <Show when={props.commentsEngine.failed().length > 0}>
-          <p class="mb-2 flex items-center gap-2 rounded-orb-sm bg-orb-danger-tint px-3 py-2 text-xs text-orb-danger">
-            Couldn't post that comment — {props.commentsEngine.failed()[0]?.error}
-            <button
-              type="button"
-              class="font-semibold underline"
-              onClick={() => props.commentsEngine.retry(props.commentsEngine.failed()[0]!.id)}
-            >
-              Retry
-            </button>
-            <button
-              type="button"
-              class="font-semibold underline"
-              onClick={() => props.commentsEngine.dismiss(props.commentsEngine.failed()[0]!.id)}
-            >
-              Dismiss
-            </button>
-          </p>
-        </Show>
+        <SendFailure engine={props.commentsEngine} />
         <Show
           when={props.canEdit}
           fallback={
@@ -378,11 +378,13 @@ export function ChatPanel(props: {
           }
         >
           <form
+            ref={(el) => uploads.listen(el)}
             onSubmit={(event) => {
               event.preventDefault();
-              props.post();
+              send();
             }}
           >
+            <FileTray uploads={uploads} />
             <ReplyTo
               row={props.answering}
               what="comment"
@@ -406,9 +408,19 @@ export function ChatPanel(props: {
               board={{ id: props.card?.board_id ?? '', name: props.boardName }}
               rows={1}
               sendOnEnter
-              onSend={() => props.post()}
+              onSend={send}
               placeholder="Write a comment"
-              actions={<SendButton label="Send" disabled={!props.commentDraft.trim()} />}
+              actions={
+                <>
+                  <AddFilesButton uploads={uploads} />
+                  <SendButton
+                    label="Send"
+                    disabled={
+                      uploads.busy() || (!props.commentDraft.trim() && uploads.list().length === 0)
+                    }
+                  />
+                </>
+              }
             />
           </form>
         </Show>
