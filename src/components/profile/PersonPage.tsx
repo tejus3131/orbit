@@ -16,6 +16,7 @@ import { EmptyState, ErrorState } from '../ui/States';
 import { Surface } from '../ui/Surface';
 import { FOCUS } from '../ui/styles';
 import { boardPath, teamPath } from '../../lib/nav/addresses';
+import { namePage } from '../../lib/nav/page-name';
 import { MembershipWatch } from '../MembershipWatch';
 import { userProfile, type PublicProfile } from '../../lib/profile-view';
 import { isNetworkFailure } from '../../lib/errors/network';
@@ -79,11 +80,19 @@ export function PersonPage(props: {
   };
 
   const nameOf = (person: PublicProfile) => person.display_name ?? person.email ?? 'Someone';
+  const shownName = () => {
+    const person = answered();
+    return person ? nameOf(person) : null;
+  };
+  namePage(
+    () => props.personId ?? props.userId,
+    () => shownName(),
+  );
 
   return (
     <Page width="3xl">
       <MembershipWatch />
-      <Title>Profile — {brand.name}</Title>
+      <Title>{`${shownName() ?? 'Profile'} - ${brand.name}`}</Title>
       <Switch>
         <Match when={load().kind === 'loading'}>
           <div class="flex flex-col gap-orb-3" role="status" aria-label="Loading profile">

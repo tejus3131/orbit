@@ -26,6 +26,7 @@ import type { WorkspaceRt } from '../../../../lib/workspaces/rt-detail';
 import { useOffline } from '../../../../lib/use-offline';
 import { Skeleton } from '../../../../components/ui/Feedback';
 import { tagsPath } from '../../../../lib/nav/addresses';
+import { namePage } from '../../../../lib/nav/page-name';
 import { getMe } from '../../../../lib/auth';
 import { createEngine } from '../../../../lib/sync';
 import { createWorkspaceRelay } from '../../../../lib/workspace-relay';
@@ -122,6 +123,10 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
   // on ANY surface — here, the board, another tab — lands as one store
   // write and this page's heading, chips, and links move in that frame.
   const tag = createMemo(() => entities.tagById(props.params.tagId) ?? null);
+  namePage(
+    () => props.params.tagId,
+    () => (tag() ? `#${tag()?.name}` : null),
+  );
   const isAdmin = () => detail()?.myRole === 'owner' || detail()?.myRole === 'admin';
 
   // ── the relay: the author announces saved renames; receivers write ─────

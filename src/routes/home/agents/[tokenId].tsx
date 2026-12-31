@@ -21,6 +21,7 @@ import { ConnectionSaveStatus } from '../../../components/connection/ConnectionS
 import { ConnectionRevoke } from '../../../components/connection/ConnectionRevoke';
 import type { PermissionSelection } from '../../../lib/mcp-permissions';
 import { useOffline } from '../../../lib/use-offline';
+import { namePage } from '../../../lib/nav/page-name';
 import { brand } from '../../../lib/brand';
 import { revokeApiToken } from '../../../lib/tokens';
 
@@ -49,6 +50,8 @@ export default function ConnectionPage(props: RouteProps<'/home/agents/:tokenId'
     selection,
     setSelection,
   });
+
+  namePage(tokenId, () => (detail.connection() ? save.name() : null));
 
   const [busy, setBusy] = createSignal(false);
   const revoke = async () => {
@@ -98,7 +101,7 @@ export default function ConnectionPage(props: RouteProps<'/home/agents/:tokenId'
       }
     >
       <Page width="2xl">
-        <Title>Connection — {brand.name}</Title>
+        <Title>{`${save.name() || 'Connection'} - ${brand.name}`}</Title>
         <ConnectionHeader
           name={save.name()}
           connection={detail.connection()}

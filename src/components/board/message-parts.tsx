@@ -10,11 +10,19 @@ export function bubbleClass(mine: boolean): string {
 }
 
 /** The column beside the avatar. A table or a code block may use its whole
- *  width before it has to scroll. */
-export function messageColumnClass(mine: boolean): string {
+ *  width before it has to scroll. While you edit it is always as wide, so the
+ *  box does not follow the text. */
+export function messageColumnClass(mine: boolean, editing = false): string {
   return `flex min-w-0 max-w-[85%] flex-col has-[pre]:max-w-full has-[table]:max-w-full ${
     mine ? 'items-end text-right' : 'items-start'
-  }`;
+  } ${editing ? 'w-full' : ''}`;
+}
+
+/** Editing the last message: its Save must not end up under the edge. */
+export function showWhole(form: HTMLElement) {
+  // With some room under it: exactly at the edge, Save loses half a pixel.
+  form.style.scrollMarginBottom = '0.5rem';
+  requestAnimationFrame(() => form.scrollIntoView({ block: 'nearest' }));
 }
 
 /** Which agent: people name their connections, and one person can run

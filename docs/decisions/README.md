@@ -73,6 +73,8 @@ decision as ADR-000N below.
 | [0045](./0045-the-mark-shows-state.md)                     | The mark shows what a page is doing, and an answered consent page ends                                       | Accepted                                            | done                                       |
 | [0046](./0046-a-closed-country-replaces-the-app.md)        | Where Orbit is closed, the closed screen replaces the app and the server refuses its calls                   | Accepted                                            | done                                       |
 | [0047](./0047-one-question-before-something-goes.md)       | One dialog asks before anything is deleted, removed, revoked, retired or signed out                          | Accepted                                            | done                                       |
+||||||| e872fc3a
+| [0048](./0048-no-side-strip.md)                            | Nothing stays at the side when the left pane is closed; the trail ends in names                              | Accepted                                            | done                                       |
 
 ## Adding a decision
 

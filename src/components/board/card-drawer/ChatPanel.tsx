@@ -11,7 +11,7 @@ import { PendingBadge } from '../../PendingBadge';
 import { SmartTextarea } from '../SmartTextarea';
 import { AccessPanel } from '../chat/AccessPanel';
 import { whoDid } from '../../../lib/notification-text';
-import { AgentBadge, bubbleClass, messageColumnClass } from '../message-parts';
+import { AgentBadge, bubbleClass, messageColumnClass, showWhole } from '../message-parts';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { tombstoneLine } from '../lines';
@@ -133,13 +133,14 @@ export function ChatPanel(props: {
                 const fromMe = () => comment.author_id !== null && comment.author_id === props.myId;
                 // Your side is what you typed: your agent speaks from the other one.
                 const mine = () => fromMe() && !comment.agent;
+                const editing = () => props.commentEditKey === chatRowKey(comment);
                 return (
                   <li
                     data-comment-id={comment.id}
                     class={`group flex items-start gap-2 ${mine() ? 'flex-row-reverse' : ''}`}
                   >
                     <Avatar src={comment.avatar_url} name={comment.author} size="sm" />
-                    <div class={messageColumnClass(mine())}>
+                    <div class={messageColumnClass(mine(), editing())}>
                       <p
                         class={`flex items-center gap-2 text-orb-xs text-orb-text-3 ${mine() ? 'flex-row-reverse' : ''}`}
                       >
@@ -183,6 +184,7 @@ export function ChatPanel(props: {
                             OfflineNote in the header row carries why. */}
                         <Show
                           when={
+                            !editing() &&
                             !offline() &&
                             (props.canEditComment(comment) || props.canDeleteComment(comment))
                           }
@@ -240,9 +242,10 @@ export function ChatPanel(props: {
                           // doesn't — an editor opened on a provisional
                           // row stays open across the swap, draft and
                           // focus intact.
-                          when={props.commentEditKey !== chatRowKey(comment)}
+                          when={!editing()}
                           fallback={
                             <form
+                              ref={showWhole}
                               class={[
                                 'mt-0.5 flex w-full flex-col gap-1.5',
                                 { 'text-left': mine() },

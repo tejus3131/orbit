@@ -422,24 +422,25 @@ textarea:where(:not([data-orb])) {
   flex-shrink: 0;
   min-height: 0;
 }
-.orb-rail {
+.orb-open-left {
   display: none;
 }
 /* On <html>, set before the first paint: a hidden pane never flashes. */
 html[data-left='hidden'] .orb-left {
   display: none;
 }
-html[data-left='hidden'] .orb-rail {
-  display: flex;
+html[data-left='hidden'] .orb-open-left {
+  display: contents;
 }
-/* Narrower windows show a rail; the pane opens over the middle. */
+/* Narrower windows have no room for the pane: a button in the top bar opens it
+   over the middle. */
 @media (max-width: 839px) {
   .orb-left,
   html[data-left='hidden'] .orb-left {
     display: none;
   }
-  .orb-rail {
-    display: flex;
+  .orb-open-left {
+    display: contents;
   }
   html .orb-frame[data-left-over='true'] .orb-left {
     display: flex;
@@ -454,8 +455,8 @@ html[data-left='hidden'] .orb-rail {
   .orb-frame:has(.orb-panel):not([data-left-over='true']) .orb-left {
     display: none;
   }
-  .orb-frame:has(.orb-panel) .orb-rail {
-    display: flex;
+  .orb-frame:has(.orb-panel) .orb-open-left {
+    display: contents;
   }
   html .orb-frame[data-left-over='true']:has(.orb-panel) .orb-left {
     display: flex;

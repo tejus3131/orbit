@@ -9,6 +9,7 @@ import { isMac, keyLabel } from '../../lib/commands/shortcuts';
 import { crumbsOf } from '../../lib/nav/crumbs';
 import { canGoBack } from '../../lib/nav/history';
 import { boardIn } from '../../lib/nav/panel';
+import { pageName } from '../../lib/nav/page-name';
 import { canShare, copyShareLink } from '../../lib/nav/share-link';
 import { parentOf } from '../../lib/nav/up';
 import { NotificationBell } from '../NotificationBell';
@@ -23,6 +24,7 @@ export function TopBar(props: {
   workspaceId: () => string | null;
   workspaceName: () => string | null;
   onSearch: () => void;
+  onOpenLeft: () => void;
 }) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -45,6 +47,7 @@ export function TopBar(props: {
         boards()
           ?.allBoards()
           .find((entry) => entry.id === board)?.name ?? null,
+      page: pageName(location.pathname.split('/').at(-1)),
     });
   };
   const parent = () => parentOf(location.pathname, location.search, props.workspaceId());
@@ -55,6 +58,16 @@ export function TopBar(props: {
 
   return (
     <header class="flex h-12 shrink-0 items-center gap-orb-1 border-b border-orb-line bg-orb-bg px-orb-2">
+      {/* Only while the left pane is not beside the page (app.css). */}
+      <span class="orb-open-left">
+        <IconButton
+          data-left-button
+          icon="sidebar-simple"
+          label="Open the left pane"
+          title="Open the left pane  ["
+          onClick={() => props.onOpenLeft()}
+        />
+      </span>
       <Show when={behind() || parent()}>
         <IconButton icon="caret-left" label="Back" onClick={back} />
       </Show>
@@ -72,7 +85,9 @@ export function TopBar(props: {
                 ]}
               >
                 <Show when={index() > 0}>
-                  <span aria-hidden="true">/</span>
+                  <span aria-hidden="true" class="max-[599px]:hidden">
+                    /
+                  </span>
                 </Show>
                 <Show
                   when={crumb.href}

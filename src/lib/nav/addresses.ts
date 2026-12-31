@@ -46,6 +46,8 @@ export type AccountSection = (typeof ACCOUNT_SECTIONS)[number];
 export const accountPath = (section: AccountSection) => `${HOME}/${section}`;
 export const workspacePath = (workspaceId: string) => `/w/${workspaceId}`;
 export const peoplePath = (workspaceId: string) => `/w/${workspaceId}/people`;
+/** Teams are a tab of the People page. */
+export const teamsPath = (workspaceId: string) => `${peoplePath(workspaceId)}?tab=teams`;
 export const tagsPath = (workspaceId: string) => `/w/${workspaceId}/tags`;
 export const tagPath = (workspaceId: string, tagId: string) => `/w/${workspaceId}/tags/${tagId}`;
 export const settingsPath = (workspaceId: string) => `/w/${workspaceId}/settings`;

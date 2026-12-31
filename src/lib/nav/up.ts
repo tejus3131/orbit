@@ -1,6 +1,6 @@
 // Where the in-app back arrow goes when there is no Orbit page behind: one
 // level up, never off Orbit.
-import { HOME, peoplePath, tagsPath, workspacePath } from './addresses';
+import { HOME, peoplePath, tagsPath, teamsPath, workspacePath } from './addresses';
 import { panelOf, withoutPanel } from './panel';
 
 export function parentOf(pathname: string, search: string, workspaceId: string | null) {
@@ -13,11 +13,13 @@ export function parentOf(pathname: string, search: string, workspaceId: string |
   if (kind === 'w' && id) {
     if (section === 'tags' && leaf) return tagsPath(id);
     if ((section === 'b' || section === 'p' || section === 't') && leaf) {
-      return section === 'b' ? workspacePath(id) : peoplePath(id);
+      if (section === 'b') return workspacePath(id);
+      return section === 't' ? teamsPath(id) : peoplePath(id);
     }
     return section ? workspacePath(id) : HOME;
   }
   if (kind === 'b') return workspace;
+  if (kind === 't' && workspaceId) return teamsPath(workspaceId);
   if (kind === 't' || kind === 'p') return workspaceId ? peoplePath(workspaceId) : HOME;
   return HOME;
 }
