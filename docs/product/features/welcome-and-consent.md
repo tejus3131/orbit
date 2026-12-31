@@ -85,9 +85,10 @@ flowchart TD
   the app, so the page is never made and reads nothing. `countryGate` refuses every
   server function that is not in its short list, a new one too. An app that was open
   before the trip reloads at the first refusal.
-- **Works from everywhere:** `/auth` (sign in only), unsubscribe, the export, and
-  agents that are already connected. No new account by email; one made with Google or
-  GitHub sees the closed screen.
+- **Nobody signs in there**, also not with a link from an email. Somebody signed out
+  writes to us, from the address of the account, and we export or delete by hand.
+- **Works from everywhere:** unsubscribe, the export and the deletion for somebody
+  signed in, and agents that are already connected.
 - **Trying it on preview:** add `?country=DE` to any address. It lasts an hour, or until
   `?country=IN`. It can only close, never open.
 - **No country** (local, CI) is open. Unknown and Tor are closed.

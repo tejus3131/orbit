@@ -49,13 +49,11 @@ async function ask(country: string): Promise<boolean> {
   return flags[FLAG]?.enabled === true;
 }
 
-/** What still answers there: signing in and out, and taking your data or your
- *  account away. Everything else is refused, a new function too. */
+/** What still answers there, for somebody who was signed in already: signing out,
+ *  and taking the data or the account away. Everything else is refused, a new function too. */
 const STILL_ANSWERS = new Set([
   'readMe',
   'readFlagSnapshot',
-  'signIn',
-  'signInWithProvider',
   'signOut',
   'endServerSession',
   'removePushSubscription',
@@ -101,10 +99,17 @@ export const countryGate: StartMiddleware = async (event, next) => {
       headers: { [CLOSED_HEADER]: '1', 'Cache-Control': 'private, no-store' },
     });
   }
+  // A sign-in link from an email or from Google: nobody signs in there.
+  if (pathname.startsWith('/auth/')) {
+    return new Response(null, {
+      status: 302,
+      headers: { Location: '/', 'Cache-Control': 'private, no-store' },
+    });
+  }
   event.response.headers.set('Cache-Control', 'private, no-store');
   const isPage =
     (request.method === 'GET' || request.method === 'HEAD') && routeAccess(pathname) !== 'unknown';
-  const works = opensAnywhere(pathname) || /^\/(auth|api|\.well-known)\//.test(pathname);
+  const works = opensAnywhere(pathname) || /^\/(api|\.well-known)\//.test(pathname);
   if (isPage && !works && !ROBOT.test(request.headers.get('user-agent') ?? 'bot')) {
     sendEvents([
       { event: 'country_blocked', properties: { country, route: routeNameOf(pathname) } },

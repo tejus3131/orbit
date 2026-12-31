@@ -43,9 +43,9 @@ What the rules ask for, as we read them (we are not lawyers):
 - **Orbit is open in India, the United States and the United Kingdom.** Everyone else
   gets a page that says so. The three are in the code, so PostHog being away never
   closes Orbit; the flag `open-in-country` can open more without a release.
-- **A closed country does not lock people out of their data.** Signing in, exporting,
-  deleting and agents that are already connected work from anywhere. Creating an
-  account does not. How it looks and is enforced:
+- **A closed country does not lock people out of their data.** Exporting and
+  deleting work for somebody signed in, everybody else writes to us, and agents that
+  are already connected keep working. How it looks and is enforced:
   [ADR-0046](0046-a-closed-country-replaces-the-app.md).
 
 ## Consequences (good, bad, and what this rules out)

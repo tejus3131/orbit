@@ -23,10 +23,12 @@ still answered.
   protects no data. `countryGate`, a middleware, writes the country on the request
   for the layout and refuses every server function outside a short list. The list
   names what is allowed, so a new function is closed until somebody adds it.
-- **One screen with all there is to do:** write to us; signed out, sign in; signed
-  in, sign out, export, delete. It links to nothing that would not open.
-- **Let through:** `/auth`, without the form for new people and without links;
-  unsubscribing; the export; agents that are already connected.
+- **One screen with all there is to do:** write to us; for somebody signed in on that
+  device also sign out, export, delete. It links to nothing that would not open.
+- **Nobody signs in there.** A sign-in page would be one more thing to keep working
+  for the few who need it. They write from the address of their account, and the
+  maintainer exports or deletes for them.
+- **Let through:** unsubscribing; the export; agents that are already connected.
 - **An app that is already open** gets a refusal with `X-Orbit-Closed` and reloads.
 
 Not chosen: a redirect (loses the address, and is a page of its own), a layout
@@ -39,6 +41,8 @@ Cloudflare (nobody could reach their data).
 - Good: one place decides, and back in an open country the same address works.
 - The terms and the privacy policy cannot be read from a closed country. The
   contact address is on the screen.
+- Requests by email are handled by hand: check that the mail comes from the address of
+  the account before anything is sent or deleted.
 - A function needed on the closed screen must be added to `STILL_ANSWERS`.
 - Live updates go from the browser to Supabase, not through this gate. Row-level
   security guards them as always, and the closed screen opens none.
@@ -49,4 +53,4 @@ Cloudflare (nobody could reach their data).
 
 `src/server/countries.test.ts` (what is let through and refused) and
 `e2e/j17-welcome.spec.ts` (every address keeps its place, answers 403 and asks for
-none of its data; exporting, signing in and signing out work).
+none of its data; exporting, deleting and signing out work; nobody can sign in).

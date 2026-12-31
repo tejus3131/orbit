@@ -65,7 +65,14 @@ it.each([
   expect(await visit(path, 'DE')).toMatchObject({ passed: true, closed: 'DE' });
 });
 
+it('a sign-in link signs nobody in there', async () => {
+  expect(await visit('/auth/confirm?code=x', 'DE')).toMatchObject({ passed: false, status: 302 });
+  expect(await visit('/auth/confirm?code=x', 'IN')).toMatchObject({ passed: true });
+});
+
 it.each([
+  '/_server/signIn-242d206c',
+  '/_server/signInWithProvider-242d206c',
   '/_server/data/getBoardSnapshot-1a2b',
   '/_server/createCard-fd8c7578',
   '/_server/createCard-fd8c7578/',

@@ -11,7 +11,6 @@ import { Surface } from '../../components/ui/Surface';
 import { CONTROL } from '../../components/ui/styles';
 import { getMe, signIn, signInWithProvider } from '../../lib/auth';
 import { brand } from '../../lib/brand';
-import { closedCountry, countryName } from '../../lib/closed-country';
 import { OPEN, PRIVACY, TERMS } from '../../lib/nav/addresses';
 import { safeNext } from '../../lib/next-path';
 import { readSentTo, writeSentTo } from '../../lib/signin-sent';
@@ -50,9 +49,7 @@ export default function SignIn() {
   const nextPath = createMemo(() => safeNext(search.next) ?? OPEN);
   // Two forms on one page. The address says which, so both work without
   // JavaScript and Back goes from one to the other.
-  // Where Orbit is not open, people sign in only to take their data away.
-  const closed = closedCountry();
-  const creating = () => !closed && search.form === 'create';
+  const creating = () => search.form === 'create';
   createEffect(
     () => me()?.id,
     (id) => {
@@ -128,30 +125,21 @@ export default function SignIn() {
               />
             }
           >
-            <Show
-              when={!closed}
-              fallback={
-                <p class="mt-orb-3 text-orb-md text-orb-text-2">
-                  {brand.name} isn’t open in {countryName(closed) ?? 'your country'}. Sign in to
-                  export or delete your data.
-                </p>
-              }
-            >
-              <AuthTabs
-                creating={creating()}
-                next={nextPath()}
-                onSwitch={() => {
-                  autofill.stop();
-                  setNotice(null);
-                  clearRefusals();
-                }}
-              />
-              <p class="mt-orb-3 text-orb-md text-orb-text-2">
-                {creating()
-                  ? 'Pick how you want to sign in. There is no password.'
-                  : 'Welcome back. There is no password.'}
-              </p>
-            </Show>
+            <AuthTabs
+              creating={creating()}
+              next={nextPath()}
+              onSwitch={() => {
+                autofill.stop();
+                setNotice(null);
+                clearRefusals();
+              }}
+            />
+
+            <p class="mt-orb-3 text-orb-md text-orb-text-2">
+              {creating()
+                ? 'Pick how you want to sign in. There is no password.'
+                : 'Welcome back. There is no password.'}
+            </p>
 
             <form
               action={signIn}
@@ -251,19 +239,17 @@ export default function SignIn() {
           </div>
         </div>
       </Surface>
-      <Show when={!closed}>
-        <p class="mt-orb-4 text-center text-orb-sm text-orb-text-3">
-          You stay signed in on this device. Read our{' '}
-          <a href={TERMS} class="underline hover:text-orb-text">
-            Terms
-          </a>{' '}
-          and{' '}
-          <a href={PRIVACY} class="underline hover:text-orb-text">
-            Privacy Policy
-          </a>
-          .
-        </p>
-      </Show>
+      <p class="mt-orb-4 text-center text-orb-sm text-orb-text-3">
+        You stay signed in on this device. Read our{' '}
+        <a href={TERMS} class="underline hover:text-orb-text">
+          Terms
+        </a>{' '}
+        and{' '}
+        <a href={PRIVACY} class="underline hover:text-orb-text">
+          Privacy Policy
+        </a>
+        .
+      </p>
     </main>
   );
 }

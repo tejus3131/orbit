@@ -89,7 +89,7 @@ export const authGuard: StartMiddleware = (event, next) => {
   if (request.method !== 'GET' && request.method !== 'HEAD') return next();
   const url = new URL(request.url);
   // Where Orbit is closed the address stays, and App.tsx draws the closed screen.
-  if (event.locals.closedCountry && url.pathname !== '/auth') return next();
+  if (event.locals.closedCountry) return next();
   // Sign-in is for the signed out: a signed-in visitor is sent on before
   // anything renders. A failed link or provider (`error`) still shows.
   if (url.pathname === '/auth') {

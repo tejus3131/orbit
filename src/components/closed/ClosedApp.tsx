@@ -1,6 +1,6 @@
 // The whole app where Orbit is not open (ADR-0046). App.tsx draws this instead
 // of itself, so the address stays and no page, header, footer or background
-// work of the app is there. Only signing in and unsubscribing are let through.
+// work of the app is there. Only unsubscribing is let through.
 import { Title } from '@solidjs/meta';
 import { useLocation } from '@solidjs/router';
 import { httpStatus, type JSX } from '@solidjs/web';
@@ -19,7 +19,7 @@ import { StatusPage } from '../StatusPage';
 import { Button } from '../ui/Button';
 import { PageLoading } from '../ui/Feedback';
 import { ToastRegion } from '../ui/Toast';
-import { ClosedScreen, SignInOffer } from './ClosedScreen';
+import { ClosedScreen } from './ClosedScreen';
 
 type SignOut = JSX.FormHTMLAttributes<HTMLFormElement>['action'];
 
@@ -36,7 +36,10 @@ function Account(props: { me: MeProfile; signOut: SignOut }) {
           outboxPurgeUser(props.me.id);
         }}
       >
-        <span class="min-w-0 truncate">Signed in as {props.me.email}</span>
+        <span class="min-w-0 flex-1">
+          <span class="block truncate">Signed in as {props.me.email}</span>
+          <span class="text-orb-sm text-orb-text-3">You can’t sign in again from here.</span>
+        </span>
         <Button type="submit" variant="secondary">
           Sign out
         </Button>
@@ -65,8 +68,12 @@ export default function ClosedApp(
           <Show
             when={letThrough()}
             fallback={
-              <ClosedScreen country={closedCountry()}>
-                <Show when={props.me()} fallback={<SignInOffer />}>
+              <ClosedScreen
+                country={closedCountry()}
+                signedIn={props.me() !== null}
+                deletionAsked={location.query.deletion === 'scheduled'}
+              >
+                <Show when={props.me()}>
                   {(me) => <Account me={me()} signOut={props.signOut} />}
                 </Show>
               </ClosedScreen>

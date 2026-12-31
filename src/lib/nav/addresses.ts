@@ -71,11 +71,9 @@ export const needsTerms = (pathname: string): boolean =>
 export const welcomeHref = (path: string): string =>
   safeNext(path) ? `${WELCOME}?next=${encodeURIComponent(path)}` : WELCOME;
 
-/** The only pages that open where Orbit does not: signing in, to take your data
- *  or your account away, and leaving the emails. Every other address shows the
- *  closed screen (components/closed). */
-export const opensAnywhere = (pathname: string): boolean =>
-  pathname.replace(/(.)\/$/, '$1') === AUTH || pathname.startsWith('/unsubscribe/');
+/** The only page that opens where Orbit does not: leaving the emails. Every other
+ *  address shows the closed screen (components/closed). */
+export const opensAnywhere = (pathname: string): boolean => pathname.startsWith('/unsubscribe/');
 
 export { APP_PATH_PREFIXES, isAppPath } from './app-paths';
 

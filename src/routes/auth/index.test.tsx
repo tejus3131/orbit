@@ -154,17 +154,6 @@ describe('the sign-in screen', () => {
     expect(stubs.signIn.mock.calls[0]![0].get('next')).toBe('/invite/tok');
   });
 
-  it('creates no account where Orbit is not open, and still signs in', () => {
-    document.documentElement.dataset.closed = 'DE';
-    at('/auth?form=create');
-    const screen = renderSignIn();
-    expect(screen.getByText(/isn’t open in Germany/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Email me a sign-in link' })).toBeInTheDocument();
-    // No form for new people, and no link to a page that would not open.
-    expect(screen.queryAllByRole('link')).toEqual([]);
-    delete document.documentElement.dataset.closed;
-  });
-
   it('shows the "check your inbox" panel once the link is requested (?sent=1)', () => {
     at('/auth?sent=1');
     const screen = renderSignIn();

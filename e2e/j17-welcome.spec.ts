@@ -7,7 +7,7 @@ import { expect, test } from './support/test';
 
 import { signInWithMagicLink } from './support/auth';
 import { gotoHydrated } from './support/board';
-import { authFile, BEA, WORKSPACE_ALPHA } from './support/seed';
+import { authFile, WORKSPACE_ALPHA } from './support/seed';
 import { stackQuery, stackSql } from './support/stack';
 
 const RUN = Date.now().toString(36);
@@ -154,7 +154,15 @@ test.describe('in a country Orbit is not open in', () => {
         const name = /\/_server\/(?:data\/)?([A-Za-z]+)/.exec(request.url())?.[1];
         if (name) asked.push(name);
       });
-      for (const path of ['/', '/home', `/w/${WORKSPACE_ALPHA}`, '/blog', '/privacy', '/nope']) {
+      for (const path of [
+        '/',
+        '/home',
+        `/w/${WORKSPACE_ALPHA}`,
+        '/blog',
+        '/privacy',
+        '/auth',
+        '/nope',
+      ]) {
         const response = await page.goto(path);
         expect(response?.status(), path).toBe(403);
         await expect(page).toHaveURL(path);
@@ -186,16 +194,46 @@ test.describe('in a country Orbit is not open in', () => {
     });
   });
 
-  test('signed out it offers to sign in, and signing out ends there', async ({ page }) => {
-    await gotoHydrated(page, '/w/anything');
+  test('signed out there is only a way to write to us, and nobody signs in', async ({ page }) => {
+    for (const path of ['/w/anything', '/auth', '/auth?form=create']) {
+      await page.goto(path);
+      await expect(page).toHaveURL(path);
+      await expect(closed(page)).toBeVisible();
+      await expect(page.getByRole('textbox')).toHaveCount(0);
+      await expect(page.getByRole('link')).toHaveText('Send an email');
+    }
+    await page.goto('/auth/confirm?code=anything');
+    await expect(page).toHaveURL('/');
     await expect(closed(page)).toBeVisible();
-    await page.getByRole('link', { name: 'Sign in' }).click();
-    await expect(page).toHaveURL('/auth');
-    await expect(page.getByText(/isn’t open in Germany/)).toBeVisible();
-    await expect(page.getByRole('link')).toHaveCount(0);
-    await signInWithMagicLink(page, BEA.email, { stopAtWelcome: true });
+  });
+
+  test('deleting and signing out end on the same screen', async ({ page, browser }) => {
+    // Signed in at home, then abroad with the same browser.
+    const email = address('abroad');
+    const home = await browser.newContext({ extraHTTPHeaders: {}, serviceWorkers: 'block' });
+    await signInWithMagicLink(await home.newPage(), email);
+    const session = await home.storageState();
+    await home.close();
+    await page.context().addCookies(session.cookies);
+
+    await gotoHydrated(page, '/home');
+    await page.getByRole('button', { name: 'Delete account…' }).click();
+    await page.getByLabel('Type delete to confirm').fill('delete');
+    await page.getByRole('button', { name: 'Schedule deletion' }).click();
+    await expect(page.getByText('Your account will be deleted in 30 days.')).toBeVisible();
     await expect(closed(page)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
+  });
+
+  test('signing out works there', async ({ page, browser }) => {
+    const home = await browser.newContext({ extraHTTPHeaders: {}, serviceWorkers: 'block' });
+    await signInWithMagicLink(await home.newPage(), address('leaving'));
+    const session = await home.storageState();
+    await home.close();
+    await page.context().addCookies(session.cookies);
+    await gotoHydrated(page, '/home');
     await page.getByRole('button', { name: 'Sign out' }).click();
-    await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
+    await expect(closed(page)).toBeVisible();
   });
 });
