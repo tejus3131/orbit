@@ -27,13 +27,13 @@ do yourself, and everything it does is marked ◆ agent, everywhere.
 **consent page**: which app, a name for the connection, then per workspace
 what it may do, with a sensible default and **Allow** / **Deny**.
 
-| If              | Then                                                                         |
-| --------------- | ---------------------------------------------------------------------------- |
-| signed out      | sign in, return with the request intact                                      |
-| allowed         | a success page: "Connected. You can close this tab", **Open the app** (#344) |
-| denied          | a final "Nothing was shared"                                                 |
-| back or refresh | never the old form                                                           |
-| request expired | "Start again from your app"                                                  |
+| If              | Then                                                                                 |
+| --------------- | ------------------------------------------------------------------------------------ |
+| signed out      | sign in, return with the request intact                                              |
+| allowed         | a tick, then the app opens. If this tab is still here: **Open** the app, or close it |
+| denied          | a final "Nothing was shared"                                                         |
+| back or refresh | "You already answered this request", never the old form                              |
+| request expired | "Start again from your app"                                                          |
 
 ### G3 · First thing it does
 

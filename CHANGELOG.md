@@ -21,6 +21,8 @@ fixes bumps the patch.
 
 ### Changed
 
+- After you allow or deny an agent, the page says so and stays that way. If a desktop app
+  opened, it tells you that you can close the tab, with a button in case the app didn't open
 - The title bar of the installed app is dark or light like the page, not yellow
 
 ### Removed
@@ -29,10 +31,12 @@ fixes bumps the patch.
 
 ### Fixed
 
+- On a phone, the notification card no longer covers **Allow access**
 - A board you open for the first time shows its shape while it loads, not an empty board
   marked "View only"
 - When a panel can't be downloaded, only that panel stays closed. The rest keeps working,
   and opening it again tries again
+- Signing in to allow an agent no longer shows "invalid request" for a moment
 - The notice about notifications that can't be set up has a **Close** button and stays
   closed. In Brave it names the setting that blocks them
 - New lines typed with **Enter** in a description, or pasted, are kept

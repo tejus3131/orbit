@@ -40,6 +40,32 @@ export function isLoopbackRedirect(redirectUri: string): boolean {
   }
 }
 
+/** Apps by the scheme they open with, and by the site they call back on. */
+const APPS = new Map(
+  Object.entries({
+    claude: 'Claude',
+    cursor: 'Cursor',
+    vscode: 'VS Code',
+    windsurf: 'Windsurf',
+    'claude.ai': 'Claude',
+    'claude.com': 'Claude',
+    'chatgpt.com': 'ChatGPT',
+    'vscode.dev': 'VS Code',
+  }),
+);
+
+/** The app as a sentence says it: "Carry on in Cursor". Whole matches only:
+ *  a lookalike address must not be called by the name it copies. */
+export function appNameOf(redirectUri: string): string {
+  try {
+    const { protocol, hostname } = new URL(redirectUri);
+    const web = protocol === 'https:' || protocol === 'http:';
+    return APPS.get(web ? hostname : protocol.slice(0, -1)) ?? 'your app';
+  } catch {
+    return 'your app';
+  }
+}
+
 /** The connection's name: pre-filled with a guess from the callback host
  *  (VS Code redirects via vscode.dev), editable before Allow. */
 export function suggestConnectionName(host: string, loopback: boolean): string {
