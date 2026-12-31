@@ -8,6 +8,7 @@ import {
   SHOW_AFTER_MS,
   changesSomething,
   createActivity,
+  outcomeOf,
   followActivity,
 } from './in-progress';
 
@@ -113,4 +114,14 @@ it('tells a change from a read by the function’s name', () => {
   expect(changesSomething('/_server/data/getBoards-1a2b3c?args=1')).toBe(false);
   expect(changesSomething('/_server/src/lib/boards.ts%23getBoards')).toBe(false);
   expect(changesSomething('/_server/src/lib/boards.ts%23markInboxSeen')).toBe(false);
+});
+
+it('a refused change gets no tick, and a page that may not be read is quiet', () => {
+  const answer = (status: number, headers?: HeadersInit) =>
+    new Response(null, headers ? { status, headers } : { status });
+  expect(outcomeOf(answer(200), true)).toBe('saved');
+  expect(outcomeOf(answer(403), true)).toBe('failed');
+  expect(outcomeOf(answer(200, { 'X-Server-Function-Error': 'no' }), true)).toBe('failed');
+  expect(outcomeOf(answer(500), false)).toBe('failed');
+  expect(outcomeOf(answer(403), false)).toBe('quiet');
 });

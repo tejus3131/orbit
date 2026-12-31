@@ -23,6 +23,15 @@ export function changesSomething(address: string): boolean {
   return !QUIET.test(last.split('#').at(-1)!);
 }
 
+/** A change that was refused is no success either. A page that may not be read
+ *  says so itself, so for reading only a breakdown counts. */
+export function outcomeOf(response: Response, changes: boolean): 'saved' | 'failed' | 'quiet' {
+  if (response.status >= 500) return 'failed';
+  if (!changes) return 'quiet';
+  const refused = response.status >= 400 || response.headers.has(serverFunctions.ERROR_HEADER);
+  return refused ? 'failed' : 'saved';
+}
+
 export function createActivity() {
   const [mark, setMark] = createSignal<Progress | null>(null, { ownedWrite: true });
   let pressedAt = -Infinity;
@@ -107,7 +116,7 @@ export function followActivity(activity: Activity): () => void {
       const end = activity.begin(undefined, changes);
       try {
         const response = await fetch(address, init);
-        end(response.status >= 500 ? 'failed' : changes ? 'saved' : 'quiet');
+        end(outcomeOf(response, changes));
         return response;
       } catch (cause) {
         // Leaving the page, or a newer question, ends a call on purpose.
