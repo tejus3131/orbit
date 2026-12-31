@@ -157,12 +157,14 @@ Details are in the [RFC](../../rfcs/2026-12-ui-redesign-foundations.md).
 
 ## Widths
 
-| Window    | Left                       | Right panel       |
-| --------- | -------------------------- | ----------------- |
-| 1200+     | open                       | beside the middle |
-| 840–1199  | rail while the panel is on | beside the middle |
-| 600–839   | rail; opens over           | over the middle   |
-| under 600 | rail; opens over           | the whole screen  |
+| Window    | Left                         | Right panel       |
+| --------- | ---------------------------- | ----------------- |
+| 1200+     | open                         | beside the middle |
+| 840–1199  | button while the panel is on | beside the middle |
+| 600–839   | button; opens over           | over the middle   |
+| under 600 | button; opens over           | the whole screen  |
 
-On a phone the middle is what you see. The rail opens the left pane. The
+On a phone the middle is what you see. A button at the start of
+the top bar opens the left pane over it, and nothing stays at the side
+([ADR-0048](../../decisions/0048-no-side-strip.md)). The
 top bar keeps back, search and the bell. There is no bottom tab bar.

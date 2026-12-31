@@ -66,6 +66,7 @@ describe('the back arrow with nothing behind', () => {
     expect(parentOf('/b/one', '', 'ws')).toBe('/w/ws');
     expect(parentOf('/b/one', '', null)).toBe('/home');
     expect(parentOf('/w/ws/tags/t', '', null)).toBe('/w/ws/tags');
+    expect(parentOf('/w/ws/t/x', '', null)).toBe('/w/ws/people?tab=teams');
     expect(parentOf('/w/ws', '', 'ws')).toBe('/home');
     expect(parentOf('/home/agents/x', '', null)).toBe('/home/agents');
     expect(parentOf('/home', '', null)).toBeNull();

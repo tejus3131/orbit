@@ -10,7 +10,7 @@ import { Avatar } from '../../Avatar';
 import { PendingBadge } from '../../PendingBadge';
 import { SmartTextarea } from '../SmartTextarea';
 import { whoDid } from '../../../lib/notification-text';
-import { AgentBadge, bubbleClass, messageColumnClass } from '../message-parts';
+import { AgentBadge, bubbleClass, messageColumnClass, showWhole } from '../message-parts';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { tombstoneLine } from '../lines';
@@ -154,13 +154,14 @@ export function MessageList(props: {
               const fromMe = () => message.author_id !== null && message.author_id === props.myId;
               // Your side is what you typed: your agent speaks from the other one.
               const mine = () => fromMe() && !message.agent;
+              const editing = () => props.editingKey === chatRowKey(message);
               return (
                 <li
                   data-msg-id={message.id}
                   class={`group flex items-start gap-2 ${mine() ? 'flex-row-reverse' : ''}`}
                 >
                   <Avatar src={message.avatar_url} name={message.author} size="sm" />
-                  <div class={messageColumnClass(mine())}>
+                  <div class={messageColumnClass(mine(), editing())}>
                     <p
                       class={`flex items-center gap-2 text-orb-xs text-orb-text-3 ${mine() ? 'flex-row-reverse' : ''}`}
                     >
@@ -201,7 +202,9 @@ export function MessageList(props: {
                           the affordances wait for a connection. */}
                       <Show
                         when={
-                          !offline() && (props.canEditMsg(message) || props.canDeleteMsg(message))
+                          !editing() &&
+                          !offline() &&
+                          (props.canEditMsg(message) || props.canDeleteMsg(message))
                         }
                       >
                         <span
@@ -274,9 +277,10 @@ export function MessageList(props: {
                         // the id swaps mid-edit, the key doesn't — an
                         // editor opened on a provisional row stays open
                         // across the swap, draft and focus intact.
-                        when={props.editingKey !== chatRowKey(message)}
+                        when={!editing()}
                         fallback={
                           <form
+                            ref={showWhole}
                             class={['mt-0.5 flex w-full flex-col gap-1.5', { 'text-left': mine() }]}
                             onSubmit={(event) => {
                               event.preventDefault();

@@ -79,45 +79,43 @@ export function MarkdownFrame(props: {
           {tab('write', 'Write')}
           {tab('preview', 'Preview')}
         </div>
-        <Show when={!preview()}>
-          <div class="min-w-0 flex-1 overflow-x-auto">
-            <div
-              role="toolbar"
-              aria-label="Formatting"
-              class="ml-auto flex w-max"
-              onKeyDown={arrows}
-            >
-              <For each={TOOLS}>
-                {(tool, index) => (
-                  <button
-                    type="button"
-                    title={tool.label}
-                    aria-label={tool.label}
-                    tabindex={index() === 0 ? 0 : -1}
-                    class={`flex h-6 min-w-6 items-center justify-center rounded-orb-xs px-1 text-orb-sm text-orb-text-2 hover:bg-orb-bg-2 hover:text-orb-text pointer-coarse:h-11 pointer-coarse:min-w-9 focus-visible:-outline-offset-2 ${FOCUS}`}
-                    // The selection stays in the text.
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => props.onFormat(tool.kind)}
-                  >
-                    {tool.face()}
-                  </button>
-                )}
-              </For>
-            </div>
+        {/* Kept in its place while the preview shows, so nothing moves. */}
+        <div class={['min-w-0 flex-1 overflow-x-auto', { invisible: preview() }]}>
+          <div role="toolbar" aria-label="Formatting" class="ml-auto flex w-max" onKeyDown={arrows}>
+            <For each={TOOLS}>
+              {(tool, index) => (
+                <button
+                  type="button"
+                  title={tool.label}
+                  aria-label={tool.label}
+                  tabindex={index() === 0 ? 0 : -1}
+                  class={`flex h-6 min-w-6 items-center justify-center rounded-orb-xs px-1 text-orb-sm text-orb-text-2 hover:bg-orb-bg-2 hover:text-orb-text pointer-coarse:h-11 pointer-coarse:min-w-9 focus-visible:-outline-offset-2 ${FOCUS}`}
+                  // The selection stays in the text.
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => props.onFormat(tool.kind)}
+                >
+                  {tool.face()}
+                </button>
+              )}
+            </For>
           </div>
-        </Show>
+        </div>
       </div>
       <div
         id={`${base}-panel`}
         role="tabpanel"
+        class="grid grid-cols-1"
         aria-labelledby={`${base}-${preview() ? 'preview' : 'write'}`}
       >
-        {/* Hidden, not gone: the caret and undo are still there on return. */}
-        <div class={{ hidden: preview() }}>{props.children}</div>
+        {/* Both lie in the same place, so the box keeps its size. Hidden, not
+            gone: the caret and undo are still there on return. */}
+        <div class={['col-start-1 row-start-1 min-w-0', { invisible: preview() }]}>
+          {props.children}
+        </div>
         <Show when={preview()}>
           <div
             tabindex={0}
-            class={`prose-card max-h-96 overflow-y-auto px-3 py-2 text-left text-sm leading-relaxed ${FOCUS}`}
+            class={`prose-card col-start-1 row-start-1 min-w-0 max-h-96 overflow-y-auto px-3 py-2 text-left text-sm leading-relaxed ${FOCUS}`}
             style={{ 'min-height': props.minHeight }}
             data-markdown-preview
             // A link would leave the text behind unsaved.

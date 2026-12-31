@@ -139,4 +139,12 @@ describe('names in links', () => {
       '@Tejus [x] (icloud) deleted this message',
     );
   });
+
+  it('the editor shows what a person is called now, not the old name in the link', () => {
+    const members = [
+      { user_id: 'u1', person_id: ID, display_name: 'Tejus (icloud)', email: 't@example.com' },
+    ];
+    const { box } = editor(`[Tejus icloud)](team:${ID})`, { members });
+    expect(box.querySelector('.orb-chip')?.textContent).toBe('@Tejus (icloud)');
+  });
 });
