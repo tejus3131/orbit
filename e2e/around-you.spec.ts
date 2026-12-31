@@ -2,6 +2,7 @@
 // filter stays on top, and Back finds the same place again.
 import { expect, test } from './support/test';
 import { gotoHydrated } from './support/board';
+import { waitForQuiet } from './support/quiet';
 import { BOARDS, WORKSPACE_ALPHA, authFile } from './support/seed';
 import { stackSql } from './support/stack';
 
@@ -15,7 +16,7 @@ test.beforeAll(() => {
   // Three pages of Mia's cards, one line each: the newest id is the newest.
   stackSql(`
     insert into events (actor_id, kind, entity_type, entity_id, workspace_id, board_id, card_id, detail, created_at)
-    select mia.id, 'created', 'card', c.id, b.workspace_id, b.id, c.id,
+    select mia.id, 'renamed', 'card', c.id, b.workspace_id, b.id, c.id,
            '{"e2e":"${MARK}"}', now() - (181 - c.n) * interval '1 minute'
     from (select id, row_number() over (order by number) n from cards
           where board_id = '${BOARDS.roadmap}' limit 180) c
@@ -86,8 +87,12 @@ for (const size of [
 test('a filter with nothing to show stops asking', async ({ page }) => {
   let asked = 0;
   await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}`);
+  await waitForQuiet(page);
   page.on('request', (request) => {
-    if (request.url().includes('/_server/')) asked += 1;
+    if (request.url().includes('/_server/')) {
+      asked += 1;
+      console.log('ASK', request.url().slice(-60), request.postData()?.slice(0, 160));
+    }
   });
   const feed = page.getByRole('region', { name: 'Around you' });
   const agents = feed.getByRole('button', { name: 'Agents' });
