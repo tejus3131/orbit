@@ -28,7 +28,21 @@ export type LogLevel = 'debug' | 'warn' | 'error';
  * belong here. */
 export type LogFields = Record<string, string | number | boolean | null>;
 
+/** Where warnings and errors go besides the console: PostHog. The browser and
+ *  the server each set their own (lib/telemetry.ts, server/logger.ts). */
+export type LogSink = (
+  level: 'warn' | 'error',
+  scope: string,
+  reason: string,
+  fields: LogFields,
+) => void;
+let sink: LogSink | null = null;
+export function setLogSink(next: LogSink | null): void {
+  sink = next;
+}
+
 function emit(level: LogLevel, scope: string, reason: string, fields?: LogFields): void {
+  if (level !== 'debug') sink?.(level, scope, reason, fields ?? {});
   const payload = JSON.stringify({
     ts: new Date().toISOString(),
     level,

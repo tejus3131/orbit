@@ -66,7 +66,7 @@ export async function runDetached(task: Promise<unknown>): Promise<void> {
 export function serverExceptionProperties(
   context: ServerExceptionContext,
 ): Record<string, unknown> {
-  const frames = stackFrames(context.stack ?? null);
+  const frames = stackFrames(context.stack ?? null, 'node:javascript');
   return {
     $exception_list: [
       {

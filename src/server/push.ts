@@ -6,6 +6,7 @@ import 'server-only';
 
 import { env } from 'virtual:solid-env/server';
 
+import { sendEvents } from './events';
 import { createSupabaseServiceClient } from './supabase';
 import { brand } from '../lib/brand';
 import { logError } from '../lib/logger';
@@ -151,8 +152,9 @@ export async function encryptPayload(
   return { body: out.buffer, dh: b64url(asPublic) };
 }
 
-/** Send one push. Returns false when the endpoint is gone (410/404). */
-async function sendOne(sub: SubRow, payload: PushPayload): Promise<boolean> {
+/** Send one push. Returns the push service's answer: 410 and 404 mean the
+ *  browser no longer takes them. */
+async function sendOne(sub: SubRow, payload: PushPayload): Promise<number> {
   // The SW is a static file with no build step — the brand name rides in
   // the payload's title (the SW's literal is only a fallback).
   const withTitle = { ...payload, title: payload.title || brand.name };
@@ -171,7 +173,8 @@ async function sendOne(sub: SubRow, payload: PushPayload): Promise<boolean> {
     },
     body,
   });
-  return response.status !== 404 && response.status !== 410;
+  void response.body?.cancel();
+  return response.status;
 }
 
 /**
@@ -211,10 +214,26 @@ export async function pushToUsers(userIds: string[], payload: PushPayload): Prom
     const rows = (subs ?? []) as SubRow[];
     if (rows.length === 0) return;
     const results = await Promise.allSettled(rows.map((sub) => sendOne(sub, payload)));
-    const dead = rows.filter((_, index) => {
-      const result = results[index];
-      return result.status === 'fulfilled' && result.value === false;
-    });
+    const answers = results.map((result) =>
+      result.status === 'fulfilled' ? result.value : 'unreachable',
+    );
+    const gone = (status: number | string) => status === 404 || status === 410;
+    const dead = rows.filter((_, index) => gone(answers[index]!));
+    const taken = answers.filter((status) => typeof status === 'number' && status < 300).length;
+    sendEvents([
+      {
+        event: 'push_sent',
+        properties: {
+          people: recipients.length,
+          silenced: silenced.size,
+          devices: rows.length,
+          taken,
+          gone: dead.length,
+          refused: rows.length - taken - dead.length,
+          statuses: [...new Set(answers.map(String))],
+        },
+      },
+    ]);
     if (dead.length > 0) {
       await supabase
         .from('push_subscriptions')

@@ -75,10 +75,12 @@ describe('reportClientError — the no-user-content contract', () => {
             type: 'raw',
             frames: [
               {
+                platform: 'web:javascript',
                 function: 'applyOp',
                 filename: 'https://orbit.test/assets/index-abc123.js',
                 lineno: 1,
                 colno: 2345,
+                in_app: true,
               },
             ],
           },

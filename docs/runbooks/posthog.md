@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-27  
-**Last verified:** 2026-12-28  
+**Last verified:** 2026-12-31  
 **Describes:** current  
 **Review trigger:** PostHog settings, environments, or flag governance change  
 **Purpose:** The operational record of the PostHog integration and flag governance.
@@ -23,7 +23,7 @@ allowances are the design constraint, not an accident:
 | --------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Events          | 1M/mo                         | the lean taxonomy + batched sinks ([`observability.md`](./observability.md) rule 1)                                                                          |
 | Flag requests   | 1M/mo (first bucket included) | request-scoped SSR evaluation, lazy: a route that reads no flag makes no `/flags` call; workspace override changes reload once per switch, not per component |
-| Session replays | 5K/mo                         | 10% sampling + trigger groups (the replay budget in [`data-playbook.md`](../product/data-playbook.md))                                                       |
+| Session replays | 5K/mo                         | every allowed visit, until a month nears the limit ([`observability.md`](./observability.md) rule 2)                                                         |
 
 The **no-card** posture is deliberate: usage stops at the free limits
 instead of billing, so quota exhaustion is a "flags fall back, replays
@@ -35,9 +35,8 @@ fallback served in that state ([`feature-flags-and-ui-playground.md`](../standar
   workspace targeting uses the transient person-property override
   instead. Do not enable it.
 - **Privacy posture (project settings):** IP anonymization ON (PostHog
-  drops the IP from every ingested event); session recording ON with
-  10% baseline sampling, 100% on signup/onboarding/invite URLs, and
-  100% of exception sessions (event trigger) — the SDK config masks
+  drops the IP from every ingested event); session recording ON for
+  every visit whose owner allowed it — the SDK config masks
   every text node, attribute, and input in a recording; autocapture ON
   for the friction signals with `mask_all_text` +
   `mask_all_element_attributes` (dead/rage clicks are read as rates per
@@ -122,12 +121,21 @@ and the PostHog flag's description (for dashboard visibility):
 
 ## Current flags
 
-**None.** The registry (`src/lib/flags/registry.ts`) is deliberately
-empty: playground access is environment-gated (ADR-17's amendment — the
-preview deployment is already Cloudflare-Access-gated to the maintainer,
-so `VITE_APP_ENV` decides and production always 404s; no PostHog flag is
-involved). A flag registers only with the PR that consumes it — the
-redesign's release flags arrive with the first redesigned surface.
+The registry (`src/lib/flags/registry.ts`) is empty: playground access is
+environment-gated (ADR-17's amendment), and a release flag registers only with
+the PR that consumes it.
+
+**Defaults for settings** are flags of their own kind, listed in
+`src/lib/setting-defaults.ts`. They must be created in PostHog before they do
+anything; until then the built-in value applies.
+
+| Flag                      | Setting                          | Built in |
+| ------------------------- | -------------------------------- | -------- |
+| `default-agent-notices`   | Notifications about agents' work | on       |
+| `default-priority-colors` | Colours on cards by priority     | off      |
+
+How they work and how to run an experiment on one:
+[`add-a-feature-flag.md`](../guides/add-a-feature-flag.md) → A default for a setting.
 
 ## The first-party ingest proxy
 

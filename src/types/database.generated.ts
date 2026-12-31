@@ -45,14 +45,14 @@ isOneToOne: true
                   ]
                 },"accounts": {
                   Row: {
-                    "avatar_url": string | null,"created_at": string,"display_name": string,"email": string,"has_passkey": boolean,"id": string,"priority_colors": boolean,"theme": string
+                    "avatar_url": string | null,"created_at": string,"display_name": string,"email": string,"has_passkey": boolean,"id": string,"priority_colors": boolean | null,"theme": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_url"?: string | null,"created_at"?: string,"display_name"?: string,"email": string,"has_passkey"?: boolean,"id": string,"priority_colors"?: boolean,"theme"?: string
+                    "avatar_url"?: string | null,"created_at"?: string,"display_name"?: string,"email": string,"has_passkey"?: boolean,"id": string,"priority_colors"?: boolean | null,"theme"?: string
                   }
                   Update: {
-                    "avatar_url"?: string | null,"created_at"?: string,"display_name"?: string,"email"?: string,"has_passkey"?: boolean,"id"?: string,"priority_colors"?: boolean,"theme"?: string
+                    "avatar_url"?: string | null,"created_at"?: string,"display_name"?: string,"email"?: string,"has_passkey"?: boolean,"id"?: string,"priority_colors"?: boolean | null,"theme"?: string
                   }
                   Relationships: [
                     
@@ -143,14 +143,14 @@ isOneToOne: false
                   ]
                 },"api_tokens": {
                   Row: {
-                    "allowed_ops": (string)[] | null,"created_at": string,"id": string,"last_used_at": string | null,"name": string,"token_hash": string,"user_id": string,"workspace_ops": Json | null,"workspace_scope": (string)[] | null
+                    "allowed_ops": (string)[] | null,"client_name": string | null,"client_version": string | null,"created_at": string,"id": string,"last_used_at": string | null,"name": string,"token_hash": string,"user_id": string,"workspace_ops": Json | null,"workspace_scope": (string)[] | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "allowed_ops"?: (string)[] | null,"created_at"?: string,"id"?: string,"last_used_at"?: string | null,"name"?: string,"token_hash": string,"user_id": string,"workspace_ops"?: Json | null,"workspace_scope"?: (string)[] | null
+                    "allowed_ops"?: (string)[] | null,"client_name"?: string | null,"client_version"?: string | null,"created_at"?: string,"id"?: string,"last_used_at"?: string | null,"name"?: string,"token_hash": string,"user_id": string,"workspace_ops"?: Json | null,"workspace_scope"?: (string)[] | null
                   }
                   Update: {
-                    "allowed_ops"?: (string)[] | null,"created_at"?: string,"id"?: string,"last_used_at"?: string | null,"name"?: string,"token_hash"?: string,"user_id"?: string,"workspace_ops"?: Json | null,"workspace_scope"?: (string)[] | null
+                    "allowed_ops"?: (string)[] | null,"client_name"?: string | null,"client_version"?: string | null,"created_at"?: string,"id"?: string,"last_used_at"?: string | null,"name"?: string,"token_hash"?: string,"user_id"?: string,"workspace_ops"?: Json | null,"workspace_scope"?: (string)[] | null
                   }
                   Relationships: [
                     {
@@ -833,16 +833,36 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
-                },"status_settings": {
+                },"setting_defaults": {
                   Row: {
-                    "account_id": string,"agent_notices": boolean,"news_emails": boolean,"presets": NonNullable<Json>,"recents": NonNullable<Json>,"scheduled": Json | null,"updated_at": string,"work_end": string | null,"work_start": string | null,"workdays": (number)[]
+                    "account_id": string,"key": string,"updated_at": string,"value": NonNullable<Json>
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_id": string,"agent_notices"?: boolean,"news_emails"?: boolean,"presets"?: NonNullable<Json>,"recents"?: NonNullable<Json>,"scheduled"?: Json | null,"updated_at"?: string,"work_end"?: string | null,"work_start"?: string | null,"workdays"?: (number)[]
+                    "account_id": string,"key": string,"updated_at"?: string,"value": NonNullable<Json>
                   }
                   Update: {
-                    "account_id"?: string,"agent_notices"?: boolean,"news_emails"?: boolean,"presets"?: NonNullable<Json>,"recents"?: NonNullable<Json>,"scheduled"?: Json | null,"updated_at"?: string,"work_end"?: string | null,"work_start"?: string | null,"workdays"?: (number)[]
+                    "account_id"?: string,"key"?: string,"updated_at"?: string,"value"?: NonNullable<Json>
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "setting_defaults_account_id_fkey"
+      columns: ["account_id"]
+isOneToOne: false
+      referencedRelation: "accounts"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"status_settings": {
+                  Row: {
+                    "account_id": string,"agent_notices": boolean | null,"news_emails": boolean,"presets": NonNullable<Json>,"recents": NonNullable<Json>,"scheduled": Json | null,"updated_at": string,"work_end": string | null,"work_start": string | null,"workdays": (number)[]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_id": string,"agent_notices"?: boolean | null,"news_emails"?: boolean,"presets"?: NonNullable<Json>,"recents"?: NonNullable<Json>,"scheduled"?: Json | null,"updated_at"?: string,"work_end"?: string | null,"work_start"?: string | null,"workdays"?: (number)[]
+                  }
+                  Update: {
+                    "account_id"?: string,"agent_notices"?: boolean | null,"news_emails"?: boolean,"presets"?: NonNullable<Json>,"recents"?: NonNullable<Json>,"scheduled"?: Json | null,"updated_at"?: string,"work_end"?: string | null,"work_start"?: string | null,"workdays"?: (number)[]
                   }
                   Relationships: [
                     {
@@ -852,6 +872,20 @@ isOneToOne: true
       referencedRelation: "accounts"
       referencedColumns: ["id"]
     }
+                  ]
+                },"system_snapshots": {
+                  Row: {
+                    "kind": string,"taken_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "kind": string,"taken_at": string
+                  }
+                  Update: {
+                    "kind"?: string,"taken_at"?: string
+                  }
+                  Relationships: [
+                    
                   ]
                 },"tags": {
                   Row: {
@@ -1216,6 +1250,12 @@ isOneToOne: false
                            },
 "get_my_status":
 { Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"give_setting_defaults":
+{ Args: { "p_account_id": string,"p_values": Json }; Returns: undefined
+                           },
+"given_default":
+{ Args: { "p_account_id": string,"p_key": string }; Returns: boolean
                            },
 "i_was_invited_by":
 { Args: { "p_team_id": string }; Returns: boolean
@@ -1711,6 +1751,12 @@ isOneToOne: false
 "show_trgm":
 { Args: { "": string }; Returns: (string)[]
                            },
+"slow_queries":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"snapshot_due":
+{ Args: { "p_every": string,"p_kind": string }; Returns: boolean
+                           },
 "start_scheduled_statuses":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
@@ -1724,6 +1770,9 @@ isOneToOne: false
 { Args: { "p_from"?: string,"p_limit"?: number,"p_offset"?: number,"p_query"?: string,"p_tag_id": string,"p_to"?: string }; Returns: Json
                            },
 "take_agent_pushes":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"take_system_snapshot":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
 "team_is_group":

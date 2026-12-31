@@ -14,6 +14,7 @@ import {
 import { routeNameOf } from '../lib/route-name';
 import { APP_VERSION } from '../lib/version';
 
+import { sendEvents, type ServerEvent } from './events';
 import { runDetached } from './exceptions';
 
 declare module '@solidjs/web' {
@@ -43,10 +44,14 @@ export function currentTraceparent(): string | null {
   return trace ? traceparent(trace.traceId, trace.spanId) : null;
 }
 
-/** `/_server/src%2Flib%2Fboards.ts%23getBoards` is `getBoards`. */
-function serverFunctionOf(pathname: string): string | null {
+/** The function's own name out of its address. A build writes
+ *  `/_server/data/getBoards-1a2b3c`, development `…boards.ts%23getBoards`. */
+export function serverFunctionOf(pathname: string): string | null {
   if (!pathname.startsWith('/_server/')) return null;
-  return /(?:#|%23)([\w$]{1,64})/i.exec(pathname)?.[1] ?? 'unknown';
+  const last = pathname.split('/').at(-1) ?? '';
+  const name =
+    /(?:#|%23)([\w$]{1,64})/i.exec(last)?.[1] ?? /^([\w$]{1,64})-[0-9a-f]{6,}$/i.exec(last)?.[1];
+  return name ?? 'unknown';
 }
 
 export type AnsweredRequest = {
@@ -56,6 +61,7 @@ export type AnsweredRequest = {
   startedAt: number;
   status: number;
   code: string | null;
+  accountId?: string | null;
   timing?: { authMs: number; dbMs: number; trips: number; parts: RequestRecord['parts'] };
 };
 
@@ -87,6 +93,7 @@ export function requestRecordOf(answered: AnsweredRequest, now: number): Request
         db_ms: timing?.dbMs,
         round_trips: timing?.trips,
         country: headers.get('cf-ipcountry'),
+        account_id: answered.accountId,
         posthogDistinctId: visitorOf(headers, 'x-posthog-distinct-id'),
         sessionId: visitorOf(headers, 'x-posthog-session-id'),
       },
@@ -96,11 +103,54 @@ export function requestRecordOf(answered: AnsweredRequest, now: number): Request
   };
 }
 
+const SLOW_MS = 1_000;
+/** One in this many ordinary calls is kept as an event. Counting them all would
+ *  use up the month's free events as Orbit grows. */
+const KEEP_ONE_IN = 10;
+
+/** The part of a request worth keeping for a year. Every failed or slow call,
+ *  and a sample of the rest: `weight` is how many calls the event stands for,
+ *  so a sum of it is the number of calls. */
+export function serverCallOf(
+  answered: AnsweredRequest,
+  record: RequestRecord,
+  random: () => number = Math.random,
+): ServerEvent | null {
+  const { route, server_function: call } = record.root.attributes ?? {};
+  // The MCP function sends an event for each of its own calls.
+  if (route === 'mcp') return null;
+  const ms = record.root.end - record.root.start;
+  const exact = answered.status >= 400 || ms >= SLOW_MS;
+  if (!exact && random() * KEEP_ONE_IN >= 1) return null;
+  return {
+    event: 'server_call',
+    properties: {
+      route,
+      server_function: call,
+      method: answered.request.method,
+      status: answered.status,
+      ok: answered.status < 400,
+      code: answered.code,
+      ms,
+      auth_ms: answered.timing?.authMs ?? null,
+      db_ms: answered.timing?.dbMs ?? null,
+      round_trips: answered.timing?.trips ?? null,
+      slow: ms >= SLOW_MS,
+      weight: exact ? 1 : KEEP_ONE_IN,
+      request_id: answered.requestId,
+      trace_id: answered.trace.traceId,
+    },
+  };
+}
+
 /** Send it once the answer is on its way. Never throws, never waits. */
 export function recordRequest(answered: AnsweredRequest): void {
   const host = env.POSTHOG_HOST;
   const token = env.POSTHOG_KEY;
   if (!host || !token) return;
   const record = requestRecordOf(answered, Date.now());
-  if (record) void runDetached(sendRequestRecord(record, { host, token }));
+  if (!record) return;
+  void runDetached(sendRequestRecord(record, { host, token }));
+  const call = serverCallOf(answered, record);
+  if (call) sendEvents([call]);
 }

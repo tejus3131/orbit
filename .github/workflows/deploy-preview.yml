@@ -420,6 +420,30 @@ jobs:
           gh api -X POST "repos/$GH_REPO/deployments/$DEPLOY_ID/statuses" \
             -f state="success" -f environment="preview"
 
+      # A mark in PostHog, so a change in speed or errors can be laid next to
+      # the release that caused it. Uses the public project key only, and never
+      # fails a deploy that is already live.
+      - name: Tell PostHog about the release
+        continue-on-error: true
+        env:
+          POSTHOG_KEY: ${{ vars.VITE_POSTHOG_KEY }}
+          APP_ENV: preview
+          RELEASE: preview-r${{ github.run_number }}
+          WORKER: ${{ needs.changes.outputs.worker }}
+          FUNCTIONS: ${{ needs.changes.outputs.functions }}
+          MIGRATIONS: ${{ needs.changes.outputs.migrations }}
+        run: |
+          [ -n "$POSTHOG_KEY" ] || exit 0
+          jq -n --arg key "$POSTHOG_KEY" --arg env "$APP_ENV" --arg release "$RELEASE" \
+            --arg commit "${GITHUB_SHA:0:7}" --arg worker "$WORKER" \
+            --arg functions "$FUNCTIONS" --arg migrations "$MIGRATIONS" \
+            '{api_key: $key, event: "deployed", distinct_id: "orbit-server", properties: {
+              app_environment: $env, release: $release, commit: $commit, source: "deploy",
+              worker: ($worker == "true"), functions: ($functions == "true"),
+              migrations: ($migrations == "true"), "$process_person_profile": false}}' \
+            | curl -fsS --max-time 10 -H 'content-type: application/json' -d @- \
+              https://us.i.posthog.com/i/v0/e/ > /dev/null
+
       # Last, and never a reason to fail a deploy that is already live.
       - name: Send a test copy of the emails
         if: needs.changes.outputs.emails != ''
