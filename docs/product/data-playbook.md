@@ -137,25 +137,27 @@ a closed verb allowlist, no PII, ids and counts only. One event per user
 action type with a bounded property schema; split into separate events
 only when funnel semantics differ.
 
-| Event                                   | Properties                                                          | Question                                   |
-| --------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------ |
-| `user_signed_up`                        | none                                                                | how many visitors join                     |
-| `board_created`                         | `board_id`, `is_from_template`                                      | activation                                 |
-| `card_created`                          | `board_id`, `has_description`, `has_due_date`                       | core loop flowing                          |
-| `card_moved`                            | `board_id`, `list_from`, `list_to`                                  | is work progressing                        |
-| `card_completed`                        | `board_id`, `time_in_list_hours`                                    | do cards reach Done (task success)         |
-| `comment_created` / `chat_message_sent` | `board_id`, `message_length_bucket`                                 | collaboration depth per surface            |
-| `tag_applied`                           | `kind`, `board_id`                                                  | do tags earn their UI                      |
-| `filter_used`                           | `on` (board, search), `kinds`                                       | which filters earn their UI                |
-| `search_done`                           | `filters`, `has_words`, `results`, `offline`, `ms`; never the words | do people find what they look for          |
-| `command_run`                           | `command`, `how` (keys, palette)                                    | are shortcuts and the palette used         |
-| `push_opened`                           | none                                                                | do phone notifications bring people back   |
-| `notification_clicked`                  | kind, `ms_since_created`                                            | do notifications drive return visits       |
-| `teammate_invited` / `invite_accepted`  | `board_id`, channel, `days_since_invite`                            | the multiplayer aha candidates             |
-| `card_form_closed`                      | `sent`, `had_text`, `seconds`                                       | friction: typed then closed                |
-| `undo_used`                             | none                                                                | regret: a design smell, not a feature stat |
-| `setting_changed`                       | `setting`, `value`                                                  | users voting with their settings           |
-| `session_summary`                       | duration bucket, action count, surfaces touched                     | engagement shape, 1/session                |
+| Event                                   | Properties                                                          | Question                                     |
+| --------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------- |
+| `user_signed_up`                        | none                                                                | how many visitors join                       |
+| `welcome_done`                          | `first`, `seconds`, `invited`                                       | does the welcome page cost us people         |
+| `tracking_answered`                     | `answer`, `place`                                                   | how many say yes, and does asking again work |
+| `board_created`                         | `board_id`, `is_from_template`                                      | activation                                   |
+| `card_created`                          | `board_id`, `has_description`, `has_due_date`                       | core loop flowing                            |
+| `card_moved`                            | `board_id`, `list_from`, `list_to`                                  | is work progressing                          |
+| `card_completed`                        | `board_id`, `time_in_list_hours`                                    | do cards reach Done (task success)           |
+| `comment_created` / `chat_message_sent` | `board_id`, `message_length_bucket`                                 | collaboration depth per surface              |
+| `tag_applied`                           | `kind`, `board_id`                                                  | do tags earn their UI                        |
+| `filter_used`                           | `on` (board, search), `kinds`                                       | which filters earn their UI                  |
+| `search_done`                           | `filters`, `has_words`, `results`, `offline`, `ms`; never the words | do people find what they look for            |
+| `command_run`                           | `command`, `how` (keys, palette)                                    | are shortcuts and the palette used           |
+| `push_opened`                           | none                                                                | do phone notifications bring people back     |
+| `notification_clicked`                  | kind, `ms_since_created`                                            | do notifications drive return visits         |
+| `teammate_invited` / `invite_accepted`  | `board_id`, channel, `days_since_invite`                            | the multiplayer aha candidates               |
+| `card_form_closed`                      | `sent`, `had_text`, `seconds`                                       | friction: typed then closed                  |
+| `undo_used`                             | none                                                                | regret: a design smell, not a feature stat   |
+| `setting_changed`                       | `setting`, `value`                                                  | users voting with their settings             |
+| `session_summary`                       | duration bucket, action count, surfaces touched                     | engagement shape, 1/session                  |
 
 Backend-captured where possible (ad blockers, accuracy); frontend for
 interaction journeys where partial data is acceptable. Version events

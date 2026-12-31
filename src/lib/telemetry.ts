@@ -176,6 +176,10 @@ export function captureTeammateInvited(input: { channel: 'email' | 'link' }): vo
  *  no: never what was typed (docs/runbooks/observability.md). */
 type Behavior = {
   user_signed_up: Record<string, never>;
+  /** Their answer, where it was asked, and nothing about who. */
+  tracking_answered: { answer: 'yes' | 'no'; place: string };
+  signed_in_with_passkey: { how: 'button' | 'autofill' };
+  welcome_done: { first: boolean; seconds: number; invited: boolean };
   setting_changed: { setting: string; value: string | boolean | null };
   filter_used: { on: 'board' | 'search'; kinds: string };
   search_done: {

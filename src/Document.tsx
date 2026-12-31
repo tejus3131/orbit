@@ -27,7 +27,11 @@ function ssrThemeIsDark(): boolean {
 
 export default function Document(props: ParentProps) {
   return (
-    <html lang="en" class={ssrThemeIsDark() ? 'dark' : undefined}>
+    <html
+      lang="en"
+      class={ssrThemeIsDark() ? 'dark' : undefined}
+      data-closed={getRequestEvent()?.locals.closedCountry ?? undefined}
+    >
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />

@@ -11,6 +11,8 @@
 //              name something without its workspace (an email, a push, a chip,
 //              a shared link). They look it up and replace themselves with
 //              the canonical address.
+import { safeNext } from '../next-path';
+import { isAppPath } from './app-paths';
 import { decodeShare } from './share';
 
 /** The account area. */
@@ -19,8 +21,16 @@ export const HOME = '/home';
 export const OPEN = '/open';
 /** The one sign-in and sign-up page; only for the signed out. */
 export const AUTH = '/auth';
+/** The same page with the form for new people open. */
+export const CREATE_ACCOUNT = '/auth?form=create';
+/** Name, picture and the terms, once after the first sign-in (ADR-0044). */
+export const WELCOME = '/welcome';
 export const TERMS = '/terms';
 export const PRIVACY = '/privacy';
+/** What we record and why, in plain words. */
+export const USAGE_DATA = '/usage-data';
+/** What people see in a country Orbit is not open in. */
+export const UNAVAILABLE = '/unavailable';
 export const CONTACT = '/contact';
 export const MCP_DOCS = '/docs/mcp';
 export const BLOG = '/blog';
@@ -52,6 +62,25 @@ export const teamPath = (teamId: string, workspaceId?: string | null) =>
 /** `personId` is the person's team in that workspace. */
 export const personPath = (personId: string, workspaceId?: string | null) =>
   workspaceId ? `/w/${workspaceId}/p/${personId}` : `/p/${personId}`;
+
+/** Pages that need the terms accepted first: the app, joining a workspace and
+ *  connecting an agent. Taking your data or your account away never does. */
+export const needsTerms = (pathname: string): boolean =>
+  (isAppPath(pathname) && pathname !== accountPath('data')) ||
+  pathname.startsWith('/invite/') ||
+  pathname === '/mcp/authorize';
+
+export const welcomeHref = (path: string): string =>
+  safeNext(path) ? `${WELCOME}?next=${encodeURIComponent(path)}` : WELCOME;
+
+/** Pages that open everywhere, also where Orbit itself does not: reading what we
+ *  promise, reaching us, and taking your data or your account away. */
+const OPEN_ANYWHERE = [UNAVAILABLE, AUTH, TERMS, PRIVACY, USAGE_DATA, CONTACT, accountPath('data')];
+export const opensAnywhere = (pathname: string): boolean =>
+  OPEN_ANYWHERE.includes(pathname.replace(/(.)\/$/, '$1')) ||
+  ['/auth/', '/unsubscribe/', '/api/', '/.well-known/'].some((prefix) =>
+    pathname.startsWith(prefix),
+  );
 
 export { APP_PATH_PREFIXES, isAppPath } from './app-paths';
 

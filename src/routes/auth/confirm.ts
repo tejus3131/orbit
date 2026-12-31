@@ -9,11 +9,13 @@
 // createAPIHandler middleware.
 import type { APIHandler } from 'filesystem-routing/api';
 import type { RequestEvent, ResponseStub } from '@solidjs/web';
-import type { VerifyOtpParams } from '@supabase/supabase-js';
+import type { User, VerifyOtpParams } from '@supabase/supabase-js';
 import { stringifySetCookie } from 'cookie';
 
-import { OPEN } from '../../lib/nav/addresses';
+import { TERMS_VERSION } from '../../lib/consent-rules';
+import { needsTerms, OPEN, welcomeHref } from '../../lib/nav/addresses';
 import { safeNext } from '../../lib/next-path';
+import { sendEvents } from '../../server/events';
 import { createSupabaseRequestClient } from '../../server/supabase';
 
 /** A 302 that carries any session cookies the auth flow queued on the
@@ -56,6 +58,33 @@ function confirmError(code: string | null, raw: string): string {
   return 'That sign-in link did not work — request a new one.';
 }
 
+/** The sign-in that just happened: the identity used last. */
+const methodOf = (user: User): string =>
+  [...(user.identities ?? [])].sort((a, b) =>
+    (b.last_sign_in_at ?? '').localeCompare(a.last_sign_in_at ?? ''),
+  )[0]?.provider ?? 'email';
+
+const isNew = (user: User): boolean => Date.now() - Date.parse(user.created_at) < 10 * 60_000;
+
+/** Whether the welcome page can be skipped. Not knowing counts as yes: the app
+ *  looks again on every page (App.tsx). */
+async function hasAcceptedTerms(
+  supabase: ReturnType<typeof createSupabaseRequestClient>,
+  user: User | null,
+): Promise<boolean> {
+  if (!user) return true;
+  try {
+    const { data, error } = await supabase
+      .from('account_consents')
+      .select('terms_version')
+      .eq('account_id', user.id)
+      .maybeSingle();
+    return error !== null || data?.terms_version === TERMS_VERSION;
+  } catch {
+    return true;
+  }
+}
+
 export const GET: APIHandler = async (event) => {
   // The API event is the core request event with matched params added on;
   // the assertion is for the type checker only.
@@ -87,14 +116,19 @@ export const GET: APIHandler = async (event) => {
 
   const supabase = createSupabaseRequestClient();
   let error = null as { message: string; code?: string } | null;
+  let user = null as User | null;
   if (code) {
     // PKCE: redeem the authorization code with the verifier cookie.
-    ({ error } = await supabase.auth.exchangeCodeForSession(code));
+    const answer = await supabase.auth.exchangeCodeForSession(code);
+    error = answer.error;
+    user = answer.data?.user ?? null;
   } else {
-    ({ error } = await supabase.auth.verifyOtp({
+    const answer = await supabase.auth.verifyOtp({
       token_hash: tokenHash!,
       type: type as VerifyOtpParams['type'],
-    }));
+    });
+    error = answer.error;
+    user = answer.data?.user ?? null;
   }
   if (error) {
     const message = confirmError(error.code ?? null, error.message);
@@ -120,5 +154,14 @@ export const GET: APIHandler = async (event) => {
       stringifySetCookie({ name: 'ob_next', value: '', path: '/', sameSite: 'lax', maxAge: 0 }),
     );
   }
-  return redirectTo(e, safeNextPath);
+  const mustAccept = needsTerms(safeNextPath) && !(await hasAcceptedTerms(supabase, user));
+  if (user) {
+    sendEvents([
+      {
+        event: 'signed_in',
+        properties: { method: methodOf(user), first_time: isNew(user) },
+      },
+    ]);
+  }
+  return redirectTo(e, mustAccept ? welcomeHref(safeNextPath) : safeNextPath);
 };

@@ -108,6 +108,7 @@ The journeys, one file each:
 | `j10-perf-baseline.spec.ts`       | J10 — the perf journey: dashboard → board → card → chat → back + a warm reopen; emits `perf-journey.json` (marks, Server-Timing, budgets)                           |
 | `j11-a11y-axe.spec.ts`            | J11 — axe-core over every journey page, signed out and signed in; serious/critical violations fail unless allow-listed (#163)                                       |
 | `j14-navigation.spec.ts`          | J14 — the frame: back and refresh keep the address's page and panel, old addresses forward, the palette and go keys (#166)                                          |
+| `j17-welcome.spec.ts`             | J17 — a new account by email, the welcome page, an invitation after it, changed terms, and a country Orbit is not open in                                           |
 | `net-matrix.spec.ts`              | the network-condition matrix (#151): offline, slow 3G, flaky hops, reconnect and expired sessions over the core journeys — its own project, `pnpm test:e2e:network` |
 
 J6 is the canonical test from [`ui-data.md`](../architecture/ui-data.md):

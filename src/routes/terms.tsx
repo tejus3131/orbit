@@ -10,11 +10,12 @@ export default function Terms() {
       title={`Terms of Service — ${brand.name}`}
       description={`The terms governing your use of ${brand.name}: accounts, acceptable use, content ownership, liability, and termination.`}
       path="/terms"
-      updated="December 28, 2026"
+      updated="December 31, 2026"
       lead={`The agreement between you and ${brand.name}: what you can expect from us, and what we expect from you.`}
       inShort={[
-        `${brand.name} is free and comes as it is, with no uptime guarantee.`,
-        'In return, we record how you use it. Where the law gives you the choice, you can refuse.',
+        `${brand.name} is a personal project, not a business. It is free and comes as it is, with no uptime guarantee.`,
+        'You must be 18 or older, and it is open in a few countries only.',
+        'If you agree, we record how you use it, to make it better. You can refuse, and we never sell your data.',
         'What you write is yours. We never use it to train models or for advertising.',
         'Don’t break the law, harm others or attack the service.',
         'You can ask to delete your account at any time.',
@@ -34,22 +35,29 @@ export default function Terms() {
     >
       <p>
         These terms govern your use of {brand.name}, a realtime kanban board service operated by{' '}
-        {brand.legalName}. By creating an account you accept them.
+        {brand.legalName} as a personal project, not as a business. You accept them when you tick
+        the box on the welcome page.
       </p>
 
       <LegalSection n="1" title="Acceptance and eligibility">
         <p>
-          You must be able to form a binding contract (generally 16+; older where your local law
-          requires). If you use {brand.name} for an organization, you confirm you may bind it to
-          these terms.
+          You must be 18 or older and able to form a binding contract. If you use {brand.name} for
+          an organization, you confirm you may bind it to these terms.
+        </p>
+        <p>
+          {brand.name} is offered only in the countries where the app opens: at the moment India,
+          the United States and the United Kingdom. Elsewhere you may not create an account or use
+          it. Getting around that, for example with a VPN, is your own responsibility. From anywhere
+          you can still export your data and delete your account.
         </p>
       </LegalSection>
 
       <LegalSection n="2" title="Accounts and security">
         <p>
-          Sign-in is passwordless (passkeys or one-time email links). You're responsible for the
-          devices that hold your passkeys and for the content of your workspaces. Tell us
-          immediately at {brand.contactEmail} if you believe an account was compromised.
+          Sign-in is passwordless (passkeys, one-time email links, Google or GitHub). You're
+          responsible for the devices that hold your passkeys and for the content of your
+          workspaces. Tell us immediately at {brand.contactEmail} if you believe an account was
+          compromised.
         </p>
       </LegalSection>
 
@@ -60,11 +68,11 @@ export default function Terms() {
           service; if so, we'll give reasonable notice and a window to export your data.
         </p>
         <p>
-          <strong>In return, we record how you use it.</strong> Pages, clicks, errors, screen
-          recordings with all text hidden, and what your agents do are recorded and linked to your
-          account, as the <a href="/privacy">privacy policy</a> describes. Use {brand.name} only if
-          you are okay with that. Where the law gives you the choice, you can refuse and still use
-          the service.
+          <strong>Recording is your choice.</strong> If you agree to help make {brand.name} better,
+          we record how you use it: pages, clicks, errors, the screen with all text hidden, and what
+          your agents do, as the <a href="/privacy">privacy policy</a> describes. If you refuse,
+          everything works the same. You can change your answer at any time in Home → Your data. We
+          never sell your data.
         </p>
       </LegalSection>
 
@@ -131,9 +139,8 @@ export default function Terms() {
 
       <LegalSection n="9" title="Changes to these terms">
         <p>
-          We may update these terms; material changes are announced in the app before they take
-          effect. Continuing to use the service after the effective date means you accept the
-          updated terms.
+          We may update these terms. When a change matters, the app asks you to agree to it before
+          you go on; if you do not, you can export your data and delete your account.
         </p>
       </LegalSection>
 

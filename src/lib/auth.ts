@@ -11,7 +11,8 @@ import { parseCookie, stringifySetCookie } from 'cookie';
 import { consentOf, type Consent, type ConsentRow } from './consent-rules';
 import { safeNext } from './next-path';
 import { friendlyError } from '../server/friendly';
-import { providerError, startProviderSignIn } from '../server/auth-provider';
+import { providerError, signInRequested, startProviderSignIn } from '../server/auth-provider';
+import { sendEvents } from '../server/events';
 import { orbitFromPostgrest } from './errors/catalogue';
 import {
   clientIpKey,
@@ -209,9 +210,16 @@ export const signIn = formAction(async (formData: FormData) => {
 
   const { error } = await supabase.auth.signInWithOtp({
     email,
-    options: { emailRedirectTo: `${origin}/auth/confirm` },
+    options: {
+      emailRedirectTo: `${origin}/auth/confirm`,
+      // Where Orbit is not open nobody new joins. The page says the same as
+      // always, so it never tells whether an address has an account.
+      shouldCreateUser: !getRequestEvent()?.locals.closedCountry,
+    },
   });
-  if (error) throw friendlyError(providerError(error));
+  if (error && !(error.code === 'otp_disabled' || error.code === 'signup_disabled'))
+    throw friendlyError(providerError(error));
+  sendEvents([signInRequested('email', formData)]);
 
   throw redirect('/auth?sent=1');
 });

@@ -15,6 +15,9 @@ labelled control in settings for signing out everywhere."
 
 ## Rules & limits
 
+- **Two forms, one page (ADR-0044):** `/auth` signs in, `/auth?form=create` is for new
+  people and leaves out the passkey. Whichever is used, an unknown address gets an account,
+  and the [welcome page](./welcome-and-consent.md) follows.
 - **Methods** (`src/routes/auth/index.tsx`, `src/lib/auth.ts`):
   - **Passkey:** Supabase Auth WebAuthn (`client.auth.signInWithPasskey`
     / `registerPasskey`, `src/lib/passkey.ts`). The ceremony is
