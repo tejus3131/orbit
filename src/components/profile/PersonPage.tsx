@@ -1,27 +1,29 @@
-// A person: who they are and whether they are around, the teams you share,
-// and (inside a workspace) their unfinished cards you can see.
+// A person: who they are and whether they are around, their unfinished cards
+// you can see (inside a workspace), and the teams and workspaces you share.
 // Offline (#261): the read serves what is saved on this device; when nothing
 // was saved it says it needs a connection — never "you don't share a
 // workspace", which is only ever the SERVER's answer.
 import { Page } from '../frame/Page';
 import { Title } from '@solidjs/meta';
-import { For, Show, Switch, Match, createEffect, createSignal } from 'solid-js';
+import { Show, Switch, Match, createEffect, createSignal } from 'solid-js';
 
-import { EntityHeader } from '../members/EntityHeader';
+import { EntityHeader, EntityLoading } from '../members/EntityHeader';
+import { EntityColumns, SideList } from '../members/EntityPage';
+import { OpenCards } from '../members/OpenCards';
 import { OfflineNote } from '../OfflineNote';
 import { Avatar } from '../ui/Avatar';
-import { EntityChip } from '../ui/EntityChip';
-import { Skeleton } from '../ui/Feedback';
 import { EmptyState, ErrorState } from '../ui/States';
-import { Surface } from '../ui/Surface';
-import { FOCUS } from '../ui/styles';
-import { boardPath, teamPath } from '../../lib/nav/addresses';
+import { momentLabel } from '../status/clear-after';
+import { PersonActions } from './PersonActions';
+import { teamPath, workspacePath } from '../../lib/nav/addresses';
 import { namePage } from '../../lib/nav/page-name';
 import { MembershipWatch } from '../MembershipWatch';
 import { userProfile, type PublicProfile } from '../../lib/profile-view';
 import { isNetworkFailure } from '../../lib/errors/network';
 import { useOffline } from '../../lib/use-offline';
 import { brand } from '../../lib/brand';
+
+const ROLE_LABEL = { owner: 'Owner', admin: 'Admin', member: 'Member' } as const;
 
 /** What the read left the page with: the server's answer (a profile, or
  *  its honest "not visible" null), or a failure the network owns. */
@@ -30,6 +32,42 @@ type Load =
   | { kind: 'loaded'; profile: PublicProfile | null }
   | { kind: 'unreachable' }
   | { kind: 'failed' };
+
+/** What you have in common: teams, and the workspaces you are both in. */
+function Shared(props: { person: PublicProfile; workspaceId?: string }) {
+  const teams = () =>
+    props.person.teams.filter(
+      (team) => !props.workspaceId || team.workspaceId === props.workspaceId,
+    );
+  // A copy saved by an older version has none.
+  const workspaces = () => props.person.workspaces ?? [];
+  return (
+    <div class="flex flex-col gap-orb-5">
+      <SideList
+        title="Teams"
+        rows={teams().map((team) => ({
+          id: team.teamId,
+          label: `@${team.teamName}`,
+          detail: team.role === 'admin' ? 'Team admin' : '',
+          href: teamPath(team.teamId, team.workspaceId),
+        }))}
+        empty="No teams."
+      />
+      <Show when={workspaces().length > 0}>
+        <SideList
+          title="Workspaces you share"
+          rows={workspaces().map((workspace) => ({
+            id: workspace.id,
+            label: workspace.name,
+            detail: ROLE_LABEL[workspace.role],
+            href: workspacePath(workspace.id),
+          }))}
+          empty=""
+        />
+      </Show>
+    </div>
+  );
+}
 
 export function PersonPage(props: {
   userId: string;
@@ -67,8 +105,10 @@ export function PersonPage(props: {
     ([userId, personId]) => read(userId, personId),
   );
 
-  const shared = (person: PublicProfile) =>
-    person.teams.filter((team) => !props.workspaceId || team.workspaceId === props.workspaceId);
+  const roleHere = (person: PublicProfile) => {
+    const here = person.workspaces?.find((workspace) => workspace.id === props.workspaceId);
+    return here ? ROLE_LABEL[here.role] : null;
+  };
 
   const retry = () => read(props.userId, props.personId);
 
@@ -90,15 +130,12 @@ export function PersonPage(props: {
   );
 
   return (
-    <Page width="3xl">
+    <Page width="4xl">
       <MembershipWatch />
       <Title>{`${shownName() ?? 'Profile'} - ${brand.name}`}</Title>
       <Switch>
         <Match when={load().kind === 'loading'}>
-          <div class="flex flex-col gap-orb-3" role="status" aria-label="Loading profile">
-            <Skeleton class="h-16 w-64" />
-            <Skeleton class="h-14 w-full" />
-          </div>
+          <EntityLoading label="Loading profile" round />
         </Match>
         <Match when={load().kind === 'unreachable'}>
           <EmptyState
@@ -128,86 +165,39 @@ export function PersonPage(props: {
                   <Avatar
                     name={nameOf(person())}
                     src={person().avatar_url ?? undefined}
-                    size={32}
+                    size={64}
                   />
                 }
                 title={nameOf(person())}
+                actions={<PersonActions person={person()} personId={props.personId} />}
               >
-                <Show when={person().email}>
-                  <p class="truncate">{person().email}</p>
-                </Show>
                 <Show when={person().status}>
                   {(status) => (
-                    <p>
-                      {status().emoji} {status().label}
-                      <Show when={status().dnd}> · Do not disturb</Show>
+                    <p class="text-orb-text">
+                      {[status().emoji, status().label ?? 'Busy'].filter(Boolean).join(' ')}
+                      <span class="text-orb-text-2">
+                        {status().dnd ? ' · Do not disturb' : ''}
+                        {status().clearAt ? ` · until ${momentLabel(status().clearAt!)}` : ''}
+                      </span>
                     </p>
                   )}
                 </Show>
+                <p class="max-w-full truncate">
+                  {[roleHere(person()), person().email].filter(Boolean).join(' · ')}
+                </p>
                 <OfflineNote />
               </EntityHeader>
 
-              <Show when={props.personId}>
-                <section class="mb-orb-5">
-                  <h2 class="mb-orb-2 text-orb-md font-semibold">Open cards</h2>
-                  <Show
-                    when={person().openCards.length > 0}
-                    fallback={<p class="text-orb-md text-orb-text-2">No open cards you can see.</p>}
-                  >
-                    <Surface>
-                      <ul class="divide-y divide-orb-line">
-                        <For each={person().openCards}>
-                          {(card) => (
-                            <li class="hover:bg-orb-bg-2">
-                              <a
-                                href={`${boardPath(card.boardId, props.workspaceId)}?card=${card.id}`}
-                                class={[
-                                  'grid grid-cols-[auto_1fr] items-baseline gap-x-orb-2 px-orb-4 py-orb-3 sm:grid-cols-[auto_1fr_auto]',
-                                  FOCUS,
-                                ]}
-                              >
-                                <span class="text-orb-sm tabular-nums text-orb-text-3">
-                                  {card.number ? `#${card.number}` : ''}
-                                </span>
-                                <span class="line-clamp-2 text-orb-md">{card.title}</span>
-                                <span class="col-start-2 text-orb-sm text-orb-text-2 sm:col-start-auto">
-                                  {card.boardName}
-                                </span>
-                              </a>
-                            </li>
-                          )}
-                        </For>
-                      </ul>
-                    </Surface>
-                    <Show when={person().openCards.length === 50}>
-                      <p class="mt-orb-2 text-orb-sm text-orb-text-2">
-                        The first 50, most recently updated.
-                      </p>
-                    </Show>
-                  </Show>
-                </section>
+              {/* Outside a workspace there are no cards to show. */}
+              <Show when={props.personId} fallback={<Shared person={person()} />}>
+                <EntityColumns side={<Shared person={person()} workspaceId={props.workspaceId} />}>
+                  <OpenCards
+                    cards={person().openCards}
+                    workspaceId={props.workspaceId}
+                    empty="No open cards you can see."
+                  />
+                </EntityColumns>
               </Show>
-
-              <section>
-                <h2 class="mb-orb-2 text-orb-md font-semibold">Teams you share</h2>
-                <Show
-                  when={shared(person()).length > 0}
-                  fallback={<p class="text-orb-md text-orb-text-2">No shared teams.</p>}
-                >
-                  <ul class="flex flex-wrap gap-orb-2">
-                    <For each={shared(person())}>
-                      {(team) => (
-                        <li>
-                          <EntityChip
-                            entity={{ kind: 'team', label: team.teamName }}
-                            href={teamPath(team.teamId, team.workspaceId)}
-                          />
-                        </li>
-                      )}
-                    </For>
-                  </ul>
-                </Show>
-              </section>
             </>
           )}
         </Match>

@@ -6,7 +6,7 @@ import { deleteWorkspace } from '../../lib/workspaces';
 import { askFirst } from '../../lib/confirm';
 import { useOffline } from '../../lib/use-offline';
 import { Button } from '../ui/Button';
-import { SettingsSection } from './SettingsSection';
+import { Section } from '../profile/Section';
 
 export function DangerZone(props: { workspaceId: string; workspaceName: string }) {
   const navigate = useNavigate();
@@ -20,7 +20,7 @@ export function DangerZone(props: { workspaceId: string; workspaceName: string }
   };
 
   return (
-    <SettingsSection
+    <Section
       title="Delete workspace"
       hint="Removes every board, card, comment, team and invite, for everyone."
     >
@@ -40,6 +40,6 @@ export function DangerZone(props: { workspaceId: string; workspaceName: string }
       >
         Delete this workspace…
       </Button>
-    </SettingsSection>
+    </Section>
   );
 }

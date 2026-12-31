@@ -11,7 +11,7 @@ export function ConnectionRevoke(props: { busy: boolean; offline: boolean; onRev
   return (
     <PanelBoundary name="revoke" route="connection">
       <div class="mt-orb-6 border-t border-orb-line pt-orb-4 text-orb-md">
-        <h2 class="mb-orb-1 text-orb-lg font-semibold">Revoke connection</h2>
+        <h2 class="mb-orb-1 text-orb-base font-semibold">Revoke connection</h2>
         <p class="mb-orb-3 text-orb-text-2">
           Revoking signs the agent out immediately. To keep using it, you'll need to reconnect the
           MCP client through the sign-in flow and grant access again.

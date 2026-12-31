@@ -11,7 +11,7 @@ import type { WorkspaceOpPayload } from '../../lib/workspace-ops';
 import { Button, IconButton } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { cleanDomain } from './invite-domains';
-import { SettingsSection } from './SettingsSection';
+import { Section } from '../profile/Section';
 
 export function InviteAllowlist(props: {
   workspaceId: string;
@@ -62,7 +62,7 @@ export function InviteAllowlist(props: {
   };
 
   return (
-    <SettingsSection
+    <Section
       title="Who can be invited"
       hint={
         props.inviteDomains.length > 0 ? 'Only addresses at these domains.' : 'Any email address.'
@@ -118,6 +118,6 @@ export function InviteAllowlist(props: {
           </p>
         </Show>
       </Show>
-    </SettingsSection>
+    </Section>
   );
 }

@@ -12,6 +12,7 @@ import { PasskeyPrompt } from '../../components/PasskeyPrompt';
 import { OfflineNote } from '../../components/OfflineNote';
 import { CreateWorkspaceCard } from '../../components/dashboard/CreateWorkspaceCard';
 import { NeedsYou } from '../../components/home/NeedsYou';
+import { CardRow } from '../../components/members/CardRow';
 import { WorkspaceList } from '../../components/home/WorkspaceList';
 import { boardChanges, myCards, type Visit } from '../../lib/activity';
 import { getMe, type MeProfile } from '../../lib/auth';
@@ -69,7 +70,7 @@ function Home(props: { me: () => MeProfile | null }) {
   return (
     <Page>
       <Title>Home - {brand.name}</Title>
-      <h1 class="text-2xl font-semibold tracking-tight">Home</h1>
+      <h1 class="text-orb-xl font-semibold text-orb-text">Home</h1>
       <OfflineNote label="You’re offline: this is what was saved on this device" />
       <Show when={me()}>
         {(profile) => (
@@ -104,16 +105,14 @@ function Home(props: { me: () => MeProfile | null }) {
           <ul class={LIST}>
             <For each={cards.data() ?? []}>
               {(card) => (
-                <li>
-                  <a href={`${boardPath(card.board_id)}?card=${card.id}`} class={ROW}>
-                    <span class="text-orb-text-3 tabular-nums">#{card.number}</span>
-                    <span class="min-w-0 flex-1 truncate">{card.title}</span>
-                    <Show when={card.priority}>
-                      <span class="text-orb-sm text-orb-text-2 capitalize">{card.priority}</span>
-                    </Show>
-                    <span class="truncate text-orb-sm text-orb-text-3">{card.board_name}</span>
-                  </a>
-                </li>
+                <CardRow
+                  id={card.id}
+                  href={`${boardPath(card.board_id)}?card=${card.id}`}
+                  number={card.number}
+                  title={card.title}
+                  where={card.board_name}
+                  priority={card.priority}
+                />
               )}
             </For>
           </ul>

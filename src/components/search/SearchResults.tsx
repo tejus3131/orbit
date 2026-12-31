@@ -15,7 +15,7 @@ export function SearchResults(props: {
   return (
     <ul
       aria-label="Results"
-      class="flex flex-col divide-y divide-orb-line rounded-orb-md border border-orb-line bg-orb-surface empty:hidden"
+      class="flex flex-col divide-y divide-orb-line rounded-orb-md border border-orb-line bg-orb-surface shadow-orb-1 empty:hidden"
       onKeyDown={(event) => {
         const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
         if (!step) return;
@@ -35,7 +35,7 @@ export function SearchResults(props: {
           >
             <a
               href={`${boardPath(hit.board_id, props.workspaceId)}?card=${hit.id}`}
-              class="flex flex-col gap-orb-1 px-orb-3 py-orb-3 hover:bg-orb-bg-2 focus-visible:bg-orb-sel"
+              class="flex flex-col gap-orb-1 px-orb-4 py-orb-3 hover:bg-orb-bg-2 focus-visible:bg-orb-sel"
             >
               <span class="flex items-baseline gap-orb-2">
                 <span class="shrink-0 font-orb-mono text-orb-sm text-orb-text-3">

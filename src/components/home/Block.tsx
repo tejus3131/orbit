@@ -6,12 +6,13 @@ import { Show, createEffect, createSignal } from 'solid-js';
 import { isAuthRequired } from '../../lib/auth-required';
 import { signInHref } from '../../lib/next-path';
 import { useOffline } from '../../lib/use-offline';
+import { SectionTitle } from '../ui/SectionTitle';
 import { ErrorState } from '../ui/States';
 
 export function Block(props: { title: string; children: JSX.Element }) {
   return (
-    <section class="mt-8" aria-label={props.title}>
-      <h2 class="mb-2 text-orb-lg font-semibold text-orb-text">{props.title}</h2>
+    <section class="mt-orb-5" aria-label={props.title}>
+      <SectionTitle>{props.title}</SectionTitle>
       {props.children}
     </section>
   );
@@ -75,5 +76,5 @@ export function BlockFailure(props: { when: boolean; what: string; onRetry: () =
 }
 
 export const ROW =
-  'flex items-center gap-orb-3 rounded-orb-md px-orb-3 py-orb-2 text-orb-base text-orb-text hover:bg-orb-bg-2';
-export const LIST = 'divide-y divide-orb-line rounded-orb-md border border-orb-line bg-orb-surface';
+  'flex items-center gap-orb-3 rounded-[inherit] px-orb-4 py-orb-3 text-orb-md text-orb-text hover:bg-orb-bg-2';
+export { ROWS as LIST } from '../members/EntityPage';

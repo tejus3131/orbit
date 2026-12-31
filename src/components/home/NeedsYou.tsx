@@ -19,7 +19,6 @@ import {
 } from '../../lib/notification-text';
 import { useOffline } from '../../lib/use-offline';
 import { Avatar } from '../ui/Avatar';
-import { EmptyState } from '../ui/States';
 import { FOCUS } from '../ui/styles';
 import { Block, BlockFailure, LIST, createBlockRead } from './Block';
 import { shortAge } from '../../lib/inbox-groups';
@@ -92,7 +91,7 @@ export function NeedsYou(props: { meId: string | null }) {
         when={rows().length > 0}
         fallback={
           <Show when={waiting.settled() && cards().length === 0}>
-            <EmptyState icon="check-circle" title="You're caught up" />
+            <p class="text-orb-md text-orb-text-2">You're caught up.</p>
           </Show>
         }
       >
@@ -108,7 +107,7 @@ export function NeedsYou(props: { meId: string | null }) {
                     href={hrefToPath(notificationHref(row))}
                     onClick={() => read(row)}
                     class={[
-                      'flex items-start gap-orb-3 px-orb-3 py-orb-3 text-orb-base text-orb-text hover:bg-orb-bg-2',
+                      'flex items-start gap-orb-3 rounded-[inherit] px-orb-4 py-orb-3 text-orb-base text-orb-text hover:bg-orb-bg-2',
                       FOCUS,
                     ]}
                   >

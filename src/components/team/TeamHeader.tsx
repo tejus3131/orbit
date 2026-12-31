@@ -2,7 +2,7 @@
 // dialog and a menu holding deactivate, which says what access goes first.
 import { Show, createSignal } from 'solid-js';
 
-import { EntityHeader } from '../members/EntityHeader';
+import { EntityHeader, EntityTile } from '../members/EntityHeader';
 import { PanelBoundary } from '../PanelBoundary';
 import { OfflineNote } from '../OfflineNote';
 import { Button } from '../ui/Button';
@@ -10,6 +10,7 @@ import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
 import { Field, Input, Textarea } from '../ui/Input';
 import { Menu } from '../ui/Popover';
+import { copyLink } from '../../lib/copy-link';
 import { askFirst } from '../../lib/confirm';
 import { deactivateQuestion } from '../../lib/questions';
 import { errorMessage } from '../../lib/error-message';
@@ -20,6 +21,8 @@ export function TeamHeader(props: {
   /** The team's name, or a deactivated team's. */
   name: string | undefined;
   description: string | undefined;
+  /** The address that names this team anywhere. */
+  link: string;
   /** Edit needs manage rights on a live team. */
   canEdit: boolean;
   canDeactivate: boolean;
@@ -40,6 +43,14 @@ export function TeamHeader(props: {
   // What the fields showed at open: only a field changed here is saved, so an
   // untouched one can't overwrite a teammate's edit.
   let opened = { name: '', description: '' };
+
+  const open = () => {
+    opened = { name: props.name ?? '', description: props.description ?? '' };
+    setName(opened.name);
+    setDescription(opened.description);
+    setError(null);
+    setEditing(true);
+  };
 
   const save = async (event: SubmitEvent) => {
     event.preventDefault();
@@ -69,54 +80,51 @@ export function TeamHeader(props: {
     <PanelBoundary name="team" route="team">
       <EntityHeader
         picture={
-          <span class="flex size-12 shrink-0 items-center justify-center rounded-orb-md bg-orb-bg-2 text-orb-text-2">
-            <Icon name="users" size={20} />
-          </span>
+          <EntityTile name={props.name ?? ''}>
+            <Icon name="users" size={32} />
+          </EntityTile>
         }
         title={`@${props.name ?? ''}`}
         actions={
           <>
             <Show when={props.canEdit}>
-              <Button
-                variant="secondary"
-                disabled={offline()}
-                onClick={() => {
-                  opened = { name: props.name ?? '', description: props.description ?? '' };
-                  setName(opened.name);
-                  setDescription(opened.description);
-                  setError(null);
-                  setEditing(true);
-                }}
-              >
+              <Button variant="secondary" disabled={offline()} onClick={open}>
                 Edit team
               </Button>
             </Show>
-            <Show when={props.canDeactivate}>
-              <Menu
-                variant="ghost"
-                label="Team actions"
-                button={<Icon name="dots-three" />}
-                items={[
-                  {
-                    label: 'Deactivate team…',
-                    icon: 'trash',
-                    danger: true,
-                    disabled: offline(),
-                    onSelect: () =>
-                      askFirst(
-                        deactivateQuestion(props.name ?? '', props.boardNames, () =>
-                          props.onDeactivate(),
-                        ),
-                      ),
-                  },
-                ]}
-              />
-            </Show>
+            <Menu
+              variant="ghost"
+              label="Team actions"
+              button={<Icon name="dots-three" />}
+              items={[
+                {
+                  label: 'Copy link',
+                  icon: 'link',
+                  onSelect: () => void copyLink(window.location.origin + props.link),
+                },
+                ...(props.canDeactivate
+                  ? [
+                      {
+                        label: 'Deactivate team…',
+                        icon: 'trash' as const,
+                        danger: true,
+                        disabled: offline(),
+                        onSelect: () =>
+                          askFirst(
+                            deactivateQuestion(props.name ?? '', props.boardNames, () =>
+                              props.onDeactivate(),
+                            ),
+                          ),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
           </>
         }
       >
         <Show when={props.description}>
-          <p>{props.description}</p>
+          <p class="max-w-(--orb-measure)">{props.description}</p>
         </Show>
         <OfflineNote />
       </EntityHeader>

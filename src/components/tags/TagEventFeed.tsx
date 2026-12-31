@@ -1,29 +1,24 @@
-// Extracted from the tag route (card #137): the event capsule — the
-// filter row (search + time window) over one infinite feed, each row
-// linking to where the event happened. Render-only: props in, events
-// out; the feed's state and realtime live in the route's feed hook.
+// What happened to a tag, newest first: every place it was used, each row
+// leading there. A search box and a time window narrow it. Render only: the
+// feed's state and realtime live in tag-feed.ts.
 import { For, Show } from 'solid-js';
 
 import { Avatar } from '../Avatar';
 import { PanelBoundary } from '../PanelBoundary';
 import { OfflineNote } from '../OfflineNote';
-import { CONTROL } from '../ui/styles';
+import { Input } from '../ui/Input';
+import { SectionTitle } from '../ui/SectionTitle';
+import { Select } from '../ui/Select';
+import { FOCUS } from '../ui/styles';
 import type { TagEventRow } from '../../lib/tags';
 
-const TIME_WINDOWS: Array<{ id: string; label: string; days: number | null }> = [
-  { id: 'any', label: 'Any time', days: null },
-  { id: '7', label: 'Past week', days: 7 },
-  { id: '30', label: 'Past month', days: 30 },
-  { id: '90', label: 'Past 3 months', days: 90 },
+const TIME_WINDOWS = [
+  { value: '', label: 'Any time' },
+  { value: '7', label: 'Past week' },
+  { value: '30', label: 'Past month' },
+  { value: '90', label: 'Past 3 months' },
 ];
 
-const kindLabel: Record<TagEventRow['kind'], string> = {
-  chat: 'chat',
-  comment: 'comment',
-  description: 'description',
-  tagged: 'added to card',
-  untagged: 'removed from card',
-};
 const eventHref = (row: TagEventRow) =>
   row.kind === 'chat'
     ? `/b/${row.board_id}?chat=${row.message_id ?? ''}`
@@ -32,18 +27,28 @@ const eventHref = (row: TagEventRow) =>
       : row.kind === 'description'
         ? `/b/${row.board_id}?card=${row.card_id ?? ''}&event=description`
         : `/b/${row.board_id}?card=${row.card_id ?? ''}`;
-const eventWhere = (row: TagEventRow) =>
+/** What was done, after the name. */
+const eventText = (row: TagEventRow) =>
   row.kind === 'chat'
-    ? `in #${row.board_name}`
-    : row.kind === 'tagged'
-      ? `added this tag to #${row.card_title}`
-      : row.kind === 'untagged'
-        ? `removed this tag from #${row.card_title}`
-        : row.kind === 'description'
-          ? `in #${row.card_title}'s description`
-          : `on #${row.card_title} · ${row.board_name}`;
+    ? 'used it in chat'
+    : row.kind === 'comment'
+      ? `used it in a comment on ${row.card_title}`
+      : row.kind === 'description'
+        ? `used it in the description of ${row.card_title}`
+        : row.kind === 'tagged'
+          ? `added it to ${row.card_title}`
+          : `removed it from ${row.card_title}`;
+const eventTime = (row: TagEventRow) =>
+  new Date(row.created_at).toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+/** For a card's own changes the snippet is its title, which stands above. */
+const quoted = (row: TagEventRow) => row.kind !== 'tagged' && row.kind !== 'untagged';
 
-export function TagEventFeed(props: {
+export default function TagEventFeed(props: {
   queryInput: string;
   onQueryInput: (value: string) => void;
   windowDays: number | null;
@@ -60,67 +65,65 @@ export function TagEventFeed(props: {
   // boundary.
   return (
     <PanelBoundary name="tag-feed" route="tag">
-      <section class="mt-8">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-orb-lg font-semibold">Where it was used</h2>
-          <div class="flex items-center gap-2">
-            <input
-              class={[CONTROL, 'h-(--orb-control-md) max-w-44 border-orb-line-2']}
-              placeholder="Search"
-              aria-label="Search where it was used"
-              disabled={props.offline}
-              value={props.queryInput}
-              onInput={(event) => props.onQueryInput(event.currentTarget.value)}
-            />
-            <select
-              aria-label="Time window"
-              disabled={props.offline}
-              class={[CONTROL, 'h-(--orb-control-md) max-w-40 border-orb-line-2']}
-              value={props.windowDays ?? 'any'}
-              onChange={(event) => {
-                const found = TIME_WINDOWS.find((w) => w.id === event.currentTarget.value);
-                props.setWindowDays(found?.days ?? null);
-              }}
-            >
-              <For each={TIME_WINDOWS}>{(w) => <option value={w.id}>{w.label}</option>}</For>
-            </select>
-          </div>
+      <section>
+        <SectionTitle
+          actions={
+            <div class="w-40">
+              <Select
+                aria-label="Time window"
+                disabled={props.offline}
+                value={props.windowDays === null ? '' : String(props.windowDays)}
+                options={TIME_WINDOWS}
+                onChange={(value) => props.setWindowDays(value ? Number(value) : null)}
+              />
+            </div>
+          }
+        >
+          Where it was used
+        </SectionTitle>
+        <div class="mb-orb-3">
+          <Input
+            type="search"
+            placeholder="Search"
+            aria-label="Search where it was used"
+            disabled={props.offline}
+            value={props.queryInput}
+            onInput={props.onQueryInput}
+          />
         </div>
         <Show
           when={props.events.length > 0 || props.done}
           fallback={
-            <p class="mt-2 text-orb-md text-orb-text-3">
+            <p class="text-orb-md text-orb-text-2">
               <Show when={props.offline} fallback={<span class="orb-wait">Loading…</span>}>
                 <OfflineNote label="The tag's history needs a connection" />
               </Show>
             </p>
           }
         >
-          <ul class="mt-2 flex flex-col gap-2">
+          <ul class="divide-y divide-orb-line rounded-orb-md border border-orb-line bg-orb-surface shadow-orb-1 empty:hidden *:first:rounded-t-orb-md *:last:rounded-b-orb-md">
             <For each={props.events}>
               {(row) => (
                 <li>
                   <a
                     href={eventHref(row)}
-                    class="flex items-start gap-2.5 rounded-xl px-2 py-2 hover:bg-orb-bg-2"
+                    class={[
+                      'flex items-start gap-orb-3 rounded-[inherit] px-orb-4 py-orb-3 hover:bg-orb-bg-2',
+                      FOCUS,
+                    ]}
                   >
                     <Avatar src={row.avatar_url} name={row.author} size="sm" />
                     <span class="min-w-0 flex-1">
-                      <span class="flex items-center gap-2 text-orb-sm text-orb-text-3">
-                        <span class="font-semibold text-orb-text-2">{row.author}</span>
-                        <span class="rounded-orb-xs bg-orb-bg-2 px-1">{kindLabel[row.kind]}</span>
-                        <time>
-                          {new Date(row.created_at).toLocaleString(undefined, {
-                            month: 'short',
-                            day: 'numeric',
-                            hour: 'numeric',
-                            minute: '2-digit',
-                          })}
-                        </time>
+                      <span class="block text-orb-base text-orb-text">
+                        <span class="font-medium">{row.author}</span> {eventText(row)}
                       </span>
-                      <span class="mt-0.5 block text-orb-md text-orb-text">{eventWhere(row)}</span>
-                      <span class="mt-0.5 block truncate text-orb-sm text-orb-text-3">
-                        {row.snippet}
+                      <Show when={quoted(row) && row.snippet}>
+                        <span class="block truncate text-orb-sm text-orb-text-2">
+                          {row.snippet}
+                        </span>
+                      </Show>
+                      <span class="block text-orb-sm text-orb-text-3">
+                        {[row.board_name, eventTime(row)].filter(Boolean).join(' · ')}
                       </span>
                     </span>
                   </a>
@@ -129,13 +132,15 @@ export function TagEventFeed(props: {
             </For>
           </ul>
           <Show when={props.feedError}>
-            <p class="mt-2 text-orb-sm text-orb-danger">{props.feedError}</p>
+            <p role="alert" class="mt-orb-2 text-orb-sm text-orb-danger">
+              {props.feedError}
+            </p>
           </Show>
           <Show
             when={!props.done && !props.feedError}
             fallback={
               <Show when={props.done && props.events.length === 0}>
-                <p class="mt-3 text-orb-md text-orb-text-3">
+                <p class="text-orb-md text-orb-text-2">
                   {props.query || props.windowDays !== null
                     ? 'Nothing matches these filters.'
                     : 'Nobody has used this tag yet.'}
@@ -143,7 +148,10 @@ export function TagEventFeed(props: {
               </Show>
             }
           >
-            <div ref={props.attachSentinel} class="py-3 text-center text-orb-sm text-orb-text-3">
+            <div
+              ref={props.attachSentinel}
+              class="py-orb-3 text-center text-orb-sm text-orb-text-2"
+            >
               <Show when={props.busy}>
                 <span class="orb-wait">Loading…</span>
               </Show>

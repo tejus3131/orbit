@@ -7,7 +7,7 @@ import { showToast } from '../../lib/toasts';
 import { useOffline } from '../../lib/use-offline';
 import type { WorkspaceOpPayload } from '../../lib/workspace-ops';
 import { Button } from '../ui/Button';
-import { SettingsSection } from './SettingsSection';
+import { Section } from '../profile/Section';
 
 export function LeaveWorkspace(props: {
   workspaceId: string;
@@ -32,7 +32,7 @@ export function LeaveWorkspace(props: {
   };
 
   return (
-    <SettingsSection title="Leave" hint="What you wrote stays. Your access goes.">
+    <Section title="Leave" hint="What you wrote stays. Your access goes.">
       <Button
         variant="secondary"
         disabled={offline()}
@@ -48,6 +48,6 @@ export function LeaveWorkspace(props: {
       >
         Leave workspace…
       </Button>
-    </SettingsSection>
+    </Section>
   );
 }

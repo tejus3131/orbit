@@ -16,6 +16,7 @@ import {
   installAvailable,
   takeCapturedPrompt,
 } from './InstallCard';
+import { Button } from './ui/Button';
 import { Icon } from './ui/Icon';
 
 export function InstallCardView() {
@@ -78,9 +79,9 @@ export function InstallCardView() {
       when={!installed() && available()}
       fallback={
         <Show when={!installed() && showIosHelp()}>
-          <div class="rounded-xl border border-neutral-200 bg-white p-3 text-xs dark:border-neutral-700 dark:bg-neutral-900">
+          <div class="rounded-orb-md border border-orb-line bg-orb-surface p-orb-4 text-orb-md">
             <p class="font-semibold">Add Orbit to your Home Screen</p>
-            <p class="mt-1 text-neutral-500 dark:text-neutral-400">
+            <p class="mt-orb-1 text-orb-text-2">
               Safari → Share → "Add to Home Screen". Boards you've opened keep working offline, and
               edits sync when you reconnect.
             </p>
@@ -88,35 +89,25 @@ export function InstallCardView() {
         </Show>
       }
     >
-      <div class="fixed bottom-4 right-4 z-[55] flex w-72 flex-col gap-2 rounded-xl border border-neutral-200 bg-white p-3 text-xs shadow-2xl dark:border-neutral-700 dark:bg-neutral-900">
-        <p class="flex items-center gap-1.5 font-semibold">
+      <div class="fixed bottom-orb-4 right-orb-4 z-[55] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-orb-2 rounded-orb-md border border-orb-line bg-orb-surface-2 p-orb-4 text-orb-md text-orb-text shadow-orb-2">
+        <p class="flex items-center gap-orb-2 font-semibold">
           <Icon name="device-mobile" />
           Install Orbit
-        </p>{' '}
-        <p class="text-neutral-500 dark:text-neutral-400">
+        </p>
+        <p class="text-orb-text-2">
           Keep your boards one tap away and working offline. Changes you make offline sync when
           you're back.
         </p>
-        <div class="flex gap-2">
-          <button
-            type="button"
-            class="rounded-lg bg-orb-accent px-2.5 py-1.5 font-semibold text-orb-on-accent hover:bg-orb-accent-hover"
-            onClick={() => void install()}
-          >
+        <div class="mt-orb-1 flex gap-orb-2">
+          <Button size="sm" onClick={() => void install()}>
             Install
-          </button>
-          <button
-            type="button"
-            class="rounded-lg px-2.5 py-1.5 font-medium text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800 dark:text-neutral-300"
-            onClick={dismiss}
-          >
+          </Button>
+          <Button size="sm" variant="ghost" onClick={dismiss}>
             Not now
-          </button>
+          </Button>
         </div>
         <Show when={!isOnline()}>
-          <p class="text-orb-xs text-neutral-400 dark:text-neutral-500">
-            You're offline right now — installing can wait.
-          </p>
+          <p class="text-orb-sm text-orb-text-2">You're offline right now — installing can wait.</p>
         </Show>
       </div>
     </Show>

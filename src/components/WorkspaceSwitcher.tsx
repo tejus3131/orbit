@@ -14,7 +14,12 @@ import { errorMessage } from '../lib/error-message';
 import { workspacePath } from '../lib/nav/addresses';
 import { useOffline } from '../lib/use-offline';
 import { OfflineNote } from './OfflineNote';
+import { Button } from './ui/Button';
 import { Icon } from './ui/Icon';
+import { Input } from './ui/Input';
+import { FOCUS } from './ui/styles';
+
+const ITEM = `flex min-h-(--orb-control-md) w-full items-center gap-orb-2 rounded-orb-sm px-orb-2 text-left hover:bg-orb-bg-2 disabled:opacity-50 pointer-coarse:min-h-11 ${FOCUS}`;
 
 export function WorkspaceSwitcher(props: { me: () => MeProfile | null }) {
   // #251 — the same gate as the flag sync: an anonymous visitor (no
@@ -99,7 +104,7 @@ export function WorkspaceSwitcher(props: { me: () => MeProfile | null }) {
         aria-haspopup="menu"
         aria-expanded={open() ? 'true' : 'false'}
         title="Switch workspace"
-        class="flex w-full items-center justify-between gap-1.5 rounded-lg px-2 py-1 text-sm font-semibold text-neutral-800 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
+        class="flex w-full items-center justify-between gap-orb-2 rounded-orb-sm px-orb-2 min-h-(--orb-control-md) pointer-coarse:min-h-11 text-orb-md font-semibold text-orb-text hover:bg-orb-bg-2 focus-visible:outline-2 focus-visible:outline-orb-accent-strong"
         onClick={() => setOpen(!open())}
       >
         <span class="truncate">
@@ -113,23 +118,21 @@ export function WorkspaceSwitcher(props: { me: () => MeProfile | null }) {
       <Show when={open()}>
         <div
           role="menu"
-          class="absolute left-0 top-full z-50 mt-2 w-56 rounded-2xl border border-neutral-200 bg-white p-2 shadow-xl dark:border-neutral-800 dark:bg-neutral-900"
+          class="absolute left-0 top-full z-50 mt-orb-1 w-60 rounded-orb-md border border-orb-line bg-orb-surface-2 p-orb-1 text-orb-md text-orb-text shadow-orb-2"
         >
-          <p class="px-2 pb-1 pt-0.5 text-xs font-semibold uppercase tracking-wider text-neutral-400">
-            Workspaces
-          </p>
+          <p class="px-orb-2 py-orb-1 text-orb-sm text-orb-text-3">Workspaces</p>
           <For each={workspaces()}>
             {(workspace) => (
               <button
                 type="button"
                 role="menuitem"
                 disabled={busy() !== null}
-                class="flex w-full items-center justify-between gap-2 rounded-xl px-2 py-2 text-left text-sm hover:bg-neutral-100 disabled:opacity-60 dark:hover:bg-neutral-800"
+                class={[ITEM, 'justify-between py-orb-1']}
                 onClick={() => pick(workspace.id)}
               >
                 <span class="min-w-0">
-                  <span class="block truncate font-medium">{workspace.name}</span>
-                  <span class="block text-xs capitalize text-neutral-400">
+                  <span class="block truncate">{workspace.name}</span>
+                  <span class="block text-orb-sm text-orb-text-2 first-letter:uppercase">
                     {workspace.role}
                     {workspace.current ? ' · current' : ''}
                   </span>
@@ -142,49 +145,49 @@ export function WorkspaceSwitcher(props: { me: () => MeProfile | null }) {
               </button>
             )}
           </For>
-          <div class="my-1 h-px bg-neutral-200 dark:bg-neutral-800" />
+          <div class="my-orb-1 h-px bg-orb-line" />
           <Show
             when={!creating()}
             fallback={
               <form
-                class="px-1 py-1"
+                class="flex flex-col gap-orb-2 p-orb-1"
                 onSubmit={(event) => {
                   event.preventDefault();
                   void create();
                 }}
               >
-                <input
-                  class="w-full text-sm"
+                <Input
+                  aria-label="Workspace name"
                   placeholder="Workspace name…"
                   value={newName()}
-                  onInput={(event) => setNewName(event.currentTarget.value)}
+                  onInput={setNewName}
                   autofocus
                 />
                 <Show when={createError()}>
-                  <p class="mt-1 text-xs text-red-500">{createError()}</p>
+                  <p role="alert" class="text-orb-sm text-orb-danger">
+                    {createError()}
+                  </p>
                 </Show>
-                <div class="mt-1.5 flex gap-2">
-                  <button
+                <div class="flex gap-orb-2">
+                  <Button
                     type="submit"
+                    busy={busy() === 'create'}
                     disabled={!newName().trim() || busy() !== null || offline()}
-                    aria-busy={busy() === 'create' ? 'true' : undefined}
-                    class="rounded-lg bg-orb-accent px-2.5 py-1 text-xs font-semibold text-orb-on-accent hover:bg-orb-accent-hover disabled:opacity-50"
                   >
                     {busy() === 'create' ? 'Creating…' : 'Create'}
-                  </button>
-                  <button
-                    type="button"
-                    class="text-xs font-medium text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300"
+                  </Button>
+                  <Button
+                    variant="ghost"
                     onClick={() => {
                       setCreating(false);
                       setCreateError(null);
                     }}
                   >
                     Cancel
-                  </button>
+                  </Button>
                 </div>
                 <Show when={offline()}>
-                  <p class="mt-1">
+                  <p>
                     <OfflineNote label="Creating a workspace needs a connection" />
                   </p>
                 </Show>
@@ -195,13 +198,13 @@ export function WorkspaceSwitcher(props: { me: () => MeProfile | null }) {
               type="button"
               role="menuitem"
               disabled={offline()}
-              class="block w-full rounded-xl px-2 py-2 text-left text-sm font-medium text-neutral-500 hover:bg-neutral-100 disabled:opacity-50 dark:text-neutral-400 dark:hover:bg-neutral-800"
+              class={ITEM}
               onClick={() => setCreating(true)}
             >
               + New workspace
             </button>
             <Show when={offline()}>
-              <p class="px-2 pb-1">
+              <p class="px-orb-2 pb-orb-1">
                 <OfflineNote label="Creating a workspace needs a connection" />
               </p>
             </Show>

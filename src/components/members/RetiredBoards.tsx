@@ -8,7 +8,7 @@ import { errorMessage } from '../../lib/error-message';
 import { showToast } from '../../lib/toasts';
 import { useOffline } from '../../lib/use-offline';
 import { Button } from '../ui/Button';
-import { SettingsSection } from './SettingsSection';
+import { Section } from '../profile/Section';
 
 export function RetiredBoards(props: {
   boards: { id: string; name: string; retired_at: string }[];
@@ -35,7 +35,7 @@ export function RetiredBoards(props: {
 
   return (
     <Show when={props.boards.length > 0}>
-      <SettingsSection
+      <Section
         title="Retired boards"
         hint="Read-only and off Home. Links still open them; reviving puts one back."
       >
@@ -68,7 +68,7 @@ export function RetiredBoards(props: {
             )}
           </For>
         </ul>
-      </SettingsSection>
+      </Section>
     </Show>
   );
 }

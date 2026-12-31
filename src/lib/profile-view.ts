@@ -1,9 +1,11 @@
 // The public profile view: identity, live status, and the teams we share
 // (scoped to MY workspaces — the page is reachable for people you can
-// already see). Also powers the hover card's richer, future home.
+// already see), and the open cards of a person or a team.
 import { createSupabaseRequestClient } from '../server/supabase';
+import { AuthRequiredError } from './auth-required';
 import { requireUser } from './require-user';
 import { offlineRead } from './offline-query';
+import type { WorkspaceRole } from './workspaces';
 
 export type SharedTeam = {
   workspaceId: string;
@@ -19,7 +21,11 @@ export type OpenCard = {
   title: string;
   boardId: string;
   boardName: string;
+  listName: string | null;
+  priority: string | null;
 };
+
+export type SharedWorkspace = { id: string; name: string; role: WorkspaceRole };
 
 export type PublicProfile = {
   id: string;
@@ -33,12 +39,66 @@ export type PublicProfile = {
     clearAt: string | null;
   } | null;
   teams: SharedTeam[];
+  /** The workspaces we are both in. Missing in copies saved before it was read. */
+  workspaces?: SharedWorkspace[];
   /** Unfinished cards assigned to them on boards I can open. Only read for a
    *  person in one workspace. */
   openCards: OpenCard[];
 };
 
 const UUID = /^[0-9a-f-]{36}$/i;
+
+/** Unfinished cards assigned to a team (a person is one too). RLS keeps this
+ *  to boards I can open. */
+async function cardsOf(
+  supabase: ReturnType<typeof createSupabaseRequestClient>,
+  teamId: string,
+): Promise<OpenCard[]> {
+  const { data, error } = await supabase
+    .from('card_assignees')
+    .select(
+      'cards!inner(id, number, title, priority, updated_at, lists(name), boards!inner(id, name, retired_at))',
+    )
+    .eq('team_id', teamId)
+    .is('cards.resolved_at', null)
+    .is('cards.boards.retired_at', null)
+    .order('cards(updated_at)', { ascending: false })
+    .limit(50);
+  // Never "no open cards" (and never cached as that) for a failed read.
+  if (error) throw new Error('Could not read the open cards');
+  return (data ?? []).map((row) => {
+    const card = row.cards as unknown as {
+      id: string;
+      number: number | null;
+      title: string;
+      priority: string | null;
+      lists: { name: string } | null;
+      boards: { id: string; name: string };
+    };
+    return {
+      id: card.id,
+      number: card.number,
+      title: card.title,
+      boardId: card.boards.id,
+      boardName: card.boards.name,
+      listName: card.lists?.name ?? null,
+      priority: card.priority,
+    };
+  });
+}
+
+export async function readTeamCards(teamId: string): Promise<OpenCard[]> {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  if (!UUID.test(teamId)) return [];
+  if (!(await requireUser(supabase))) throw new AuthRequiredError();
+  return cardsOf(supabase, teamId);
+}
+
+/** A team's open cards. A failure with nothing saved rejects: "none" is only
+ *  ever the server's word. */
+export const teamCards = (teamId: string) =>
+  offlineRead<OpenCard[]>(`team-cards:${teamId}`, () => readTeamCards(teamId), []);
 
 export async function readUserProfile(
   userId: string,
@@ -128,35 +188,18 @@ export async function readUserProfile(
   } catch {
     // teams are decoration on the profile — never fatal
   }
-  // RLS keeps this to boards I can open; a person team is per workspace.
-  let openCards: OpenCard[] = [];
-  if (personId && UUID.test(personId)) {
-    const { data: assigned, error } = await supabase
-      .from('card_assignees')
-      .select('cards!inner(id, number, title, updated_at, boards!inner(id, name, retired_at))')
-      .eq('team_id', personId)
-      .is('cards.resolved_at', null)
-      .is('cards.boards.retired_at', null)
-      .order('cards(updated_at)', { ascending: false })
-      .limit(50);
-    // Never "no open cards" (and never cached as that) for a failed read.
-    if (error) throw new Error('Could not read the open cards');
-    openCards = (assigned ?? []).map((row) => {
-      const card = row.cards as unknown as {
-        id: string;
-        number: number | null;
-        title: string;
-        boards: { id: string; name: string };
-      };
-      return {
-        id: card.id,
-        number: card.number,
-        title: card.title,
-        boardId: card.boards.id,
-        boardName: card.boards.name,
-      };
-    });
-  }
+  // Both of us: RLS shows only rows of workspaces I am in.
+  const { data: places } = await supabase
+    .from('workspace_members')
+    .select('workspace_id, role, workspaces(name)')
+    .eq('user_id', userId);
+  const workspaces = (places ?? []).map((row) => ({
+    id: row.workspace_id as string,
+    name: (row.workspaces as unknown as { name: string | null } | null)?.name ?? '',
+    role: row.role as WorkspaceRole,
+  }));
+  // A person team is per workspace.
+  const openCards = personId && UUID.test(personId) ? await cardsOf(supabase, personId) : [];
   return {
     id: profile.id,
     display_name: profile.display_name ?? null,
@@ -164,6 +207,7 @@ export async function readUserProfile(
     avatar_url: profile.avatar_url ?? null,
     status,
     teams: teams.sort((a, b) => a.teamName.localeCompare(b.teamName)),
+    workspaces: workspaces.sort((a, b) => a.name.localeCompare(b.name)),
     openCards,
   };
 }

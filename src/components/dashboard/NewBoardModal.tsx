@@ -3,12 +3,12 @@
 // (name, description, team target) stay in the route, beside the op
 // that submits them; the team picker shows only for team admins
 // creating in someone else's workspace.
-import { For, Show } from 'solid-js';
+import { Show } from 'solid-js';
 
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import { Field, Input, Textarea } from '../ui/Input';
-import { CONTROL } from '../ui/styles';
+import { Select } from '../ui/Select';
 
 export function NewBoardModal(props: {
   /** Stays mounted while closed, so focus returns to what opened it. */
@@ -37,17 +37,14 @@ export function NewBoardModal(props: {
       >
         <Show when={props.showTeamPicker}>
           <Field label="Team (its members get access)">
-            <select
-              data-orb=""
-              class={[CONTROL, 'h-(--orb-control-md) border-orb-line-2']}
+            <Select
               value={props.teamId()}
-              onChange={(event) => props.onTeamId(event.currentTarget.value)}
-            >
-              <option value="">Just me — no team</option>
-              <For each={props.myTeams()}>
-                {(team) => <option value={team.id}>@{team.name}</option>}
-              </For>
-            </select>
+              options={[
+                { value: '', label: 'Just me, no team' },
+                ...props.myTeams().map((team) => ({ value: team.id, label: `@${team.name}` })),
+              ]}
+              onChange={props.onTeamId}
+            />
           </Field>
         </Show>
         <Field label="Name">
