@@ -1,7 +1,7 @@
 import { useNavigate, useSearchParams, useSubmissions } from '@solidjs/router';
 import { Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
 
-import { AuthTabs, ClosedNote, OrLine, ProviderButtons } from '../../components/auth/AuthForms';
+import { AuthTabs, OrLine, ProviderButtons } from '../../components/auth/AuthForms';
 import { createDoors } from '../../components/auth/create-doors';
 import { Alert, InboxPanel } from '../../components/auth/InboxPanel';
 import { OfflineNote } from '../../components/OfflineNote';
@@ -11,7 +11,6 @@ import { Surface } from '../../components/ui/Surface';
 import { CONTROL } from '../../components/ui/styles';
 import { getMe, signIn, signInWithProvider } from '../../lib/auth';
 import { brand } from '../../lib/brand';
-import { closedCountry } from '../../lib/closed-country';
 import { OPEN, PRIVACY, TERMS } from '../../lib/nav/addresses';
 import { safeNext } from '../../lib/next-path';
 import { readSentTo, writeSentTo } from '../../lib/signin-sent';
@@ -51,8 +50,6 @@ export default function SignIn() {
   // Two forms on one page. The address says which, so both work without
   // JavaScript and Back goes from one to the other.
   const creating = () => search.form === 'create';
-  // Where Orbit is not open, people can still sign in, to take their data.
-  const closed = closedCountry();
   createEffect(
     () => me()?.id,
     (id) => {
@@ -138,108 +135,104 @@ export default function SignIn() {
               }}
             />
 
-            <Show when={!(creating() && closed)} fallback={<ClosedNote country={closed} />}>
-              <p class="mt-orb-3 text-orb-md text-orb-text-2">
-                {creating()
-                  ? 'Pick how you want to sign in. There is no password.'
-                  : 'Welcome back. There is no password.'}
-              </p>
+            <p class="mt-orb-3 text-orb-md text-orb-text-2">
+              {creating()
+                ? 'Pick how you want to sign in. There is no password.'
+                : 'Welcome back. There is no password.'}
+            </p>
 
-              <form
-                action={signIn}
-                method="post"
-                class="mt-orb-4 flex flex-col gap-orb-2 aria-busy:pointer-events-none aria-busy:opacity-70"
-                onSubmit={(event) => {
-                  autofill.stop();
-                  clearRefusals();
-                  const data = new FormData(event.currentTarget);
-                  writeSentTo({
-                    email: String(data.get('email') ?? '').trim(),
-                    next: nextPath() === OPEN ? null : nextPath(),
-                  });
-                }}
-              >
-                <input type="hidden" name="form" value={creating() ? 'create' : 'sign_in'} />
-                <label class="text-orb-md font-medium" for="email">
-                  Email
-                </label>
-                <input
-                  // The `webauthn` hint token is what lets the browser attach
-                  // passkeys to this field's autofill (card #110): the
-                  // conditional request below runs while the person types,
-                  // and browsers without Conditional UI offer nothing here —
-                  // the passkey door stays the button below for them.
-                  autocomplete={creating() ? 'email' : 'username webauthn'}
-                  data-orb=""
-                  ref={prefill}
-                  id="email"
-                  name="email"
-                  type="email"
-                  required
-                  placeholder="you@example.com"
-                  class={[CONTROL, 'h-(--orb-control-lg) border-orb-line-2']}
-                  onFocus={autofill.markFieldEngaged}
-                  onInput={autofill.markFieldEngaged}
-                />
-                <Show when={search.error || notice() || linkError()}>
-                  <Alert text={search.error || notice() || linkError()!} />
-                </Show>
-                <Show when={nextPath() !== OPEN}>
-                  <input type="hidden" name="next" value={nextPath()} />
-                </Show>
-                {/* The form's own submit is the whole email-link flow — the
+            <form
+              action={signIn}
+              method="post"
+              class="mt-orb-4 flex flex-col gap-orb-2 aria-busy:pointer-events-none aria-busy:opacity-70"
+              onSubmit={(event) => {
+                autofill.stop();
+                clearRefusals();
+                const data = new FormData(event.currentTarget);
+                writeSentTo({
+                  email: String(data.get('email') ?? '').trim(),
+                  next: nextPath() === OPEN ? null : nextPath(),
+                });
+              }}
+            >
+              <input type="hidden" name="form" value={creating() ? 'create' : 'sign_in'} />
+              <label class="text-orb-md font-medium" for="email">
+                Email
+              </label>
+              <input
+                // The `webauthn` hint token is what lets the browser attach
+                // passkeys to this field's autofill (card #110): the
+                // conditional request below runs while the person types,
+                // and browsers without Conditional UI offer nothing here —
+                // the passkey door stays the button below for them.
+                autocomplete={creating() ? 'email' : 'username webauthn'}
+                data-orb=""
+                ref={prefill}
+                id="email"
+                name="email"
+                type="email"
+                required
+                placeholder="you@example.com"
+                class={[CONTROL, 'h-(--orb-control-lg) border-orb-line-2']}
+                onFocus={autofill.markFieldEngaged}
+                onInput={autofill.markFieldEngaged}
+              />
+              <Show when={search.error || notice() || linkError()}>
+                <Alert text={search.error || notice() || linkError()!} />
+              </Show>
+              <Show when={nextPath() !== OPEN}>
+                <input type="hidden" name="next" value={nextPath()} />
+              </Show>
+              {/* The form's own submit is the whole email-link flow — the
                   same request with or without JavaScript. While it is in
                   flight the router's `aria-busy` dims the form and stops
                   further clicks. */}
-                <Button type="submit" size="lg" disabled={busy() !== false || offline()}>
-                  {creating() ? 'Create account with email' : 'Email me a sign-in link'}
-                </Button>
-              </form>
+              <Button type="submit" size="lg" disabled={busy() !== false || offline()}>
+                {creating() ? 'Create account with email' : 'Email me a sign-in link'}
+              </Button>
+            </form>
 
-              <OrLine />
+            <OrLine />
 
-              <div class="flex flex-col gap-orb-2">
-                {/* A passkey belongs to an account, so a new one has none yet. */}
-                <Show when={!creating()}>
-                  <Button
-                    variant="secondary"
-                    size="lg"
-                    busy={busy() === 'passkey' || busy() === 'signed-in'}
-                    disabled={busy() !== false || offline()}
-                    onClick={() => void usePasskey()}
-                  >
-                    <Show
-                      when={busy() !== 'passkey' && busy() !== 'signed-in'}
-                      fallback={
-                        busy() === 'passkey'
-                          ? 'Waiting for your passkey…'
-                          : `Opening ${brand.name}…`
-                      }
-                    >
-                      <Icon name="lock" />
-                      Sign in with a passkey
-                    </Show>
-                  </Button>
-                </Show>
-                <Show when={cancelled()}>
-                  <p role="status" class="text-orb-sm text-orb-text-2">
-                    Cancelled — nothing was signed in. Try again, or use the email link.
-                  </p>
-                </Show>
-
-                <ProviderButtons
-                  action={signInWithProvider}
-                  creating={creating()}
-                  next={nextPath()}
+            <div class="flex flex-col gap-orb-2">
+              {/* A passkey belongs to an account, so a new one has none yet. */}
+              <Show when={!creating()}>
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  busy={busy() === 'passkey' || busy() === 'signed-in'}
                   disabled={busy() !== false || offline()}
-                  going={going()}
-                  onSubmit={(provider) => {
-                    autofill.stop();
-                    nowBusy(provider);
-                  }}
-                />
-              </div>
-            </Show>
+                  onClick={() => void usePasskey()}
+                >
+                  <Show
+                    when={busy() !== 'passkey' && busy() !== 'signed-in'}
+                    fallback={
+                      busy() === 'passkey' ? 'Waiting for your passkey…' : `Opening ${brand.name}…`
+                    }
+                  >
+                    <Icon name="lock" />
+                    Sign in with a passkey
+                  </Show>
+                </Button>
+              </Show>
+              <Show when={cancelled()}>
+                <p role="status" class="text-orb-sm text-orb-text-2">
+                  Cancelled — nothing was signed in. Try again, or use the email link.
+                </p>
+              </Show>
+
+              <ProviderButtons
+                action={signInWithProvider}
+                creating={creating()}
+                next={nextPath()}
+                disabled={busy() !== false || offline()}
+                going={going()}
+                onSubmit={(provider) => {
+                  autofill.stop();
+                  nowBusy(provider);
+                }}
+              />
+            </div>
           </Show>
           <div class="mt-orb-2 empty:hidden">
             <OfflineNote label="You’re offline. Signing in needs a connection." />

@@ -154,18 +154,6 @@ describe('the sign-in screen', () => {
     expect(stubs.signIn.mock.calls[0]![0].get('next')).toBe('/invite/tok');
   });
 
-  it('creates no account where Orbit is not open, and still signs in', () => {
-    document.documentElement.dataset.closed = 'DE';
-    at('/auth?form=create');
-    const create = renderSignIn();
-    expect(create.getByText(/isn’t open in Germany yet/)).toBeInTheDocument();
-    expect(create.queryByLabelText('Email')).toBeNull();
-    cleanup();
-    at('/auth');
-    expect(renderSignIn().getByLabelText('Email')).toBeInTheDocument();
-    delete document.documentElement.dataset.closed;
-  });
-
   it('shows the "check your inbox" panel once the link is requested (?sent=1)', () => {
     at('/auth?sent=1');
     const screen = renderSignIn();

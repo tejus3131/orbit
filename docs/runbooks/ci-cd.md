@@ -59,7 +59,7 @@ worker and manifest, the MCP discovery documents, and an unauthenticated
 MCP call's refusal — before the release step: a red smoke blocks the
 tag, so the next deploy diffs from the last successful tag and re-ships
 the change that failed. The probe comes from wherever GitHub runs it: from a
-country Orbit is not open in, `/` answers a redirect to `/unavailable` and the
+country Orbit is not open in, `/` answers 403 and the
 smoke is red. Run the job again, or open that country
 ([posthog.md](posthog.md)). CI's browser coverage is the Playwright suite
 in two places (#277/#303): every PR runs the full suite sharded

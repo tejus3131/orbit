@@ -210,15 +210,9 @@ export const signIn = formAction(async (formData: FormData) => {
 
   const { error } = await supabase.auth.signInWithOtp({
     email,
-    options: {
-      emailRedirectTo: `${origin}/auth/confirm`,
-      // Where Orbit is not open nobody new joins. The page says the same as
-      // always, so it never tells whether an address has an account.
-      shouldCreateUser: !getRequestEvent()?.locals.closedCountry,
-    },
+    options: { emailRedirectTo: `${origin}/auth/confirm` },
   });
-  if (error && !(error.code === 'otp_disabled' || error.code === 'signup_disabled'))
-    throw friendlyError(providerError(error));
+  if (error) throw friendlyError(providerError(error));
   sendEvents([signInRequested('email', formData)]);
 
   throw redirect('/auth?sent=1');

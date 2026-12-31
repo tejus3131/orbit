@@ -4,6 +4,9 @@
 import * as serverFunctions from '@solidjs/web/server-functions';
 import { createSignal } from 'solid-js';
 
+import { CLOSED_HEADER } from './closed-country';
+import { functionName } from './function-name';
+
 /** What the mark in the top bar shows; names of the mark's own states. */
 export type Progress = 'loading' | 'success' | 'issue';
 
@@ -17,10 +20,8 @@ export const FAILED_MS = 2_500;
 /** Reading, or noting what was seen: over without a word. */
 const QUIET = /^(get|read|fetch|preview|recap|mark|push|touch|statusOf|mcpAuth)/;
 
-/** The function's own name, as a build writes it: `getBoards-1a2b3c`. */
 export function changesSomething(address: string): boolean {
-  const last = decodeURIComponent(address.split('?')[0]!.split('/').at(-1) ?? '');
-  return !QUIET.test(last.split('#').at(-1)!);
+  return !QUIET.test(functionName(address));
 }
 
 /** A change that was refused is no success either. A page that may not be read
@@ -117,6 +118,8 @@ export function followActivity(activity: Activity): () => void {
       try {
         const response = await fetch(address, init);
         end(outcomeOf(response, changes));
+        // Opened at home, still open abroad: the server shows what is left there.
+        if (response.headers.has(CLOSED_HEADER)) window.location.reload();
         return response;
       } catch (cause) {
         // Leaving the page, or a newer question, ends a call on purpose.

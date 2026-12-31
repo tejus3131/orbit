@@ -9,7 +9,6 @@ export function routeNameOf(pathname: string): string {
   if (pathname === '/' || pathname === '') return 'landing';
   if (pathname === '/auth') return 'sign-in';
   if (pathname === '/welcome') return 'welcome';
-  if (pathname === '/unavailable') return 'unavailable';
   if (pathname === '/home') return 'home';
   if (pathname.startsWith('/home/agents/')) return 'connection';
   if (pathname.startsWith('/home/')) return 'profile';

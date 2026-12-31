@@ -13,17 +13,11 @@ import {
 } from 'solid-js';
 import type { StatusVariant } from './lib/errors/status-variant';
 import { Router } from './router';
-import {
-  forwardAddress,
-  isAppPath,
-  needsTerms,
-  opensAnywhere,
-  welcomeHref,
-} from './lib/nav/addresses';
+import { forwardAddress, isAppPath, needsTerms, welcomeHref } from './lib/nav/addresses';
 import { installHistory } from './lib/nav/history';
 import { forgetPlaces } from './lib/nav/places';
 import { PublicHeader } from './components/PublicHeader';
-import { endServerSession, getMe } from './lib/auth';
+import { endServerSession, getMe, signOut } from './lib/auth';
 import { isAuthRequired } from './lib/auth-required';
 import { clearSentTo } from './lib/signin-sent';
 import { closedCountry } from './lib/closed-country';
@@ -85,6 +79,9 @@ import './app.css';
 
 // Before the router writes its first entry (ADR-0036).
 installHistory();
+
+// Instead of everything below, where Orbit is not open. Nobody else loads it.
+const ClosedApp = lazy(() => import('./components/closed/ClosedApp'));
 
 // The frame is its own chunk: public pages do not pay for it.
 const Frame = lazy(() => import('./components/frame/Frame'));
@@ -152,6 +149,18 @@ export default function App() {
         // Router context — App's body is outside it.
         const me = createMemo(() => getMe());
         const location = useLocation();
+        // Where Orbit is not open (ADR-0046) nothing below exists: the router
+        // makes a page, and starts its reads, only when `props.children` is
+        // drawn. Decided once: the document says it and it never changes.
+        if (closedCountry()) {
+          return (
+            <Loading fallback={<PageLoading />}>
+              <ClosedApp me={me} signOut={signOut}>
+                {props.children}
+              </ClosedApp>
+            </Loading>
+          );
+        }
         // The app's one entity store (L2): every surface reads entities
         // through its selectors. Created here — once per app on the
         // client, once per request on the server (module state would leak
@@ -318,14 +327,6 @@ export default function App() {
           () => needsTerms(location.pathname) && mustAcceptTerms(me()),
           (first) => {
             if (first) window.location.replace(welcomeHref(location.pathname + location.search));
-          },
-        );
-        // Where Orbit is not open, the server decides about page loads; moving
-        // inside the app has to ask it too.
-        createEffect(
-          () => closedCountry() !== null && !opensAnywhere(location.pathname),
-          (ask) => {
-            if (ask) window.location.assign(location.pathname + location.search);
           },
         );
         const page = () => (
