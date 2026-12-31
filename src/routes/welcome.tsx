@@ -41,13 +41,18 @@ export default function Welcome() {
   const me = createMemo(() => getMe());
   const next = () => safeNext(search.next) ?? OPEN;
   // Also how Continue leaves: once the account says yes, there is nothing to ask.
+  // Nothing to ask from the start: this page is still hydrating, and only a page
+  // load clears it away (see App.tsx).
+  let asked = false;
   createEffect(
     () => {
       const profile = me();
       return profile !== null && !mustAcceptTerms(profile);
     },
     (done) => {
-      if (done) navigate(next(), { replace: true });
+      if (!done) asked = true;
+      else if (asked) navigate(next(), { replace: true });
+      else window.location.replace(next());
     },
   );
   return (
