@@ -14,6 +14,7 @@ import { IconGallery } from '../../components/playground/IconGallery';
 import { InputGallery } from '../../components/playground/InputGallery';
 import { MotionGallery } from '../../components/playground/MotionGallery';
 import { NavigationGallery } from '../../components/playground/NavigationGallery';
+import { OrbitMarkGallery } from '../../components/playground/OrbitMarkGallery';
 import { OverlayGallery } from '../../components/playground/OverlayGallery';
 import { StatusPagesGallery } from '../../components/playground/StatusPagesGallery';
 import { SurfaceGallery } from '../../components/playground/SurfaceGallery';
@@ -61,6 +62,11 @@ export const PAGES: Record<string, PlaygroundPage> = {
     title: 'Elevation and motion',
     status: 'candidate',
     render: () => <MotionGallery />,
+  },
+  mark: {
+    title: 'The mark, loading and consent',
+    status: 'candidate',
+    render: () => <OrbitMarkGallery />,
   },
   button: {
     title: 'Button',

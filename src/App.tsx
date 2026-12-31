@@ -300,6 +300,8 @@ export default function App() {
         // Signed-in pages live in the frame; the offline shell holds no
         // route, so it only decides once it has hydrated.
         const framed = () => routeReady() && isAppPath(location.pathname);
+        // On a phone these cards cover the consent page's Allow button.
+        const asking = () => location.pathname === '/mcp/authorize';
         // Old addresses forward (the server does it for page loads).
         const moved = () => forwardAddress(location.pathname, location.search);
         createEffect(
@@ -394,7 +396,7 @@ export default function App() {
                 <Loading fallback={null}>
                   <Show when={me()}>
                     <NotificationFeed />
-                    <PushSetup />
+                    <PushSetup quiet={asking()} />
                     {/* The offline predownload (#259): quiet save-ahead,
                       mounted with its session-gated siblings. The session
                       is read inside its own effect compute, never here. */}
@@ -421,7 +423,7 @@ export default function App() {
                 {/* The install affordance — its lazy chunk loads only when
                   the gate can actually show something (an armed prompt,
                   or iOS instructions), never on a cold public-page visit. */}
-                <Show when={mounted() && installCard() && !trackingNoticeOpen()}>
+                <Show when={mounted() && installCard() && !trackingNoticeOpen() && !asking()}>
                   <InstallCard />
                 </Show>
                 {/* The perf debug panel (?perf=1) — a devtool, mounted app-wide. */}

@@ -5,6 +5,7 @@
 // is surfaced — the bug class is silent breakage, so silence is the
 // failing state. The service worker and Notification globals are fakes
 // shaped like the browser's (jsdom ships neither).
+import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 
@@ -61,6 +62,20 @@ afterEach(() => {
   localStorage.clear();
   Reflect.deleteProperty(navigator, 'brave');
   vi.restoreAllMocks();
+});
+
+it('asks for notifications, but not on a page with its own question', async () => {
+  installBrowser({ pushManager: {} });
+  Object.defineProperty(globalThis, 'Notification', {
+    configurable: true,
+    value: { permission: 'default', requestPermission: vi.fn() },
+  });
+  localStorage.clear();
+  const [quiet, setQuiet] = createSignal(false);
+  render(() => <PushSetup quiet={quiet()} />);
+  expect(await screen.findByText('Stay in the loop')).toBeInTheDocument();
+  setQuiet(true);
+  await waitFor(() => expect(screen.queryByText('Stay in the loop')).toBeNull());
 });
 
 describe('PushSetup renewal (#225)', () => {
