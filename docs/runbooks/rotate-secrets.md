@@ -62,15 +62,16 @@ production (top level of `wrangler.jsonc`). `orbit-preview` is
 `env.preview`. Set with `wrangler secret put <NAME>` (prod) or
 `wrangler secret put <NAME> --env preview`.
 
-| Name                                     | Required?                | What breaks without it                                                                            | Cadence                              |
-| ---------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| `SUPABASE_SECRET_KEY`                    | yes (`env.ts`)           | Server admin client (`src/server/supabase.ts`) fails, and the Worker fails env validation at boot | Yearly, or on suspicion              |
-| `SUPABASE_PUBLISHABLE_KEY`               | yes (`env.ts`)           | Every server fn's Supabase client                                                                 | With the project's publishable key   |
-| `RESEND_API_KEY`                         | optional                 | Invite emails fall back to a copyable link                                                        | Yearly                               |
-| `RESEND_FROM`                            | optional                 | Same                                                                                              | n/a (not a secret)                   |
-| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | optional                 | Web push off (in-app notifications still work)                                                    | **Only on compromise** (see below)   |
-| `VAPID_SUBJECT`                          | optional (has a default) | n/a                                                                                               | n/a                                  |
-| `POSTHOG_KEY`                            | optional                 | Server-side flag evaluation falls back to registry defaults                                       | n/a (public-by-design project token) |
+| Name                                     | Required?                | What breaks without it                                                                            | Cadence                                                         |
+| ---------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `SUPABASE_SECRET_KEY`                    | yes (`env.ts`)           | Server admin client (`src/server/supabase.ts`) fails, and the Worker fails env validation at boot | Yearly, or on suspicion                                         |
+| `SUPABASE_PUBLISHABLE_KEY`               | yes (`env.ts`)           | Every server fn's Supabase client                                                                 | With the project's publishable key                              |
+| `RESEND_API_KEY`                         | optional                 | Invite emails fall back to a copyable link                                                        | Yearly                                                          |
+| `RESEND_FROM`                            | optional                 | Same                                                                                              | n/a (not a secret)                                              |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | optional                 | Web push off (in-app notifications still work)                                                    | **Only on compromise** (see below)                              |
+| `VAPID_SUBJECT`                          | optional (has a default) | n/a                                                                                               | n/a                                                             |
+| `POSTHOG_KEY`                            | optional                 | Server-side flag evaluation falls back to registry defaults                                       | n/a (public-by-design project token)                            |
+| `POSTHOG_ERASE_KEY`                      | optional                 | Analytics of deleted accounts are not erased; they wait in the database until the key is back     | a new personal key with `person:write`, then delete the old one |
 
 `SUPABASE_URL`, `SUPABASE_REGION` and `POSTHOG_HOST` are plain `vars` in
 `wrangler.jsonc`. The region is where that project's database is (Supabase →

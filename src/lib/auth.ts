@@ -8,6 +8,7 @@ import { formAction } from '@solidjs/router';
 import { getRequestEvent, redirect } from '@solidjs/web';
 import { parseCookie, stringifySetCookie } from 'cookie';
 
+import { consentOf, type Consent, type ConsentRow } from './consent-rules';
 import { safeNext } from './next-path';
 import { friendlyError } from '../server/friendly';
 import { providerError, startProviderSignIn } from '../server/auth-provider';
@@ -18,6 +19,7 @@ import {
   SIGN_IN_EMAIL_LIMIT,
   takeKeyedLimit,
 } from '../server/rate-limit';
+import { rememberRecorded } from '../server/recorded';
 import { refreshSettingDefaults } from '../server/setting-defaults';
 import {
   createSupabaseDetachedClient,
@@ -38,20 +40,31 @@ export type MeProfile = Pick<
   priority_colors: boolean;
   /** The defaults a flag gave this person, for settings they never chose. */
   given_defaults: GivenDefaults;
+  /** Missing only on a profile an older version saved on this device. */
+  consent?: Consent;
 };
 
 const PROFILE =
   'id, email, display_name, avatar_url, has_passkey, theme, priority_colors, created_at, ' +
-  'setting_defaults(key, value), status_settings(agent_notices)';
+  'setting_defaults(key, value), status_settings(agent_notices), ' +
+  'account_consents(terms_version, tracking, tracking_answered_at, tracking_refusals)';
 
-type ProfileRow = Omit<MeProfile, 'priority_colors' | 'given_defaults'> & {
+type ProfileRow = Omit<MeProfile, 'priority_colors' | 'given_defaults' | 'consent'> & {
   priority_colors: boolean | null;
   setting_defaults: { key: string; value: unknown }[];
   status_settings: { agent_notices: boolean | null } | null;
+  account_consents: ConsentRow | null;
 };
 
 function profileOf(row: ProfileRow): MeProfile {
-  const { setting_defaults: given, status_settings: status, priority_colors: colors, ...me } = row;
+  const {
+    setting_defaults: given,
+    status_settings: status,
+    priority_colors: colors,
+    account_consents: consents,
+    ...me
+  } = row;
+  const country = getRequestEvent()?.request.headers.get('cf-ipcountry') ?? null;
   const chosen: Record<string, unknown> = {
     agent_notices: status?.agent_notices,
     priority_colors: colors,
@@ -63,6 +76,7 @@ function profileOf(row: ProfileRow): MeProfile {
     ...me,
     priority_colors: colors ?? defaults.priority_colors ?? false,
     given_defaults: defaults,
+    consent: consentOf(consents, country, Date.now()),
   };
 }
 
@@ -95,6 +109,7 @@ const readMe = GET(async (): Promise<MeProfile | null> => {
   };
   let row = await read();
   if (row && (await refreshSettingDefaults(row))) row = await read();
+  if (row) rememberRecorded(user.id, row.account_consents?.tracking === true);
   // The profiles trigger mirrors every new auth user; the fallback covers
   // a user that predates it.
   return (
@@ -107,6 +122,7 @@ const readMe = GET(async (): Promise<MeProfile | null> => {
       theme: 'system',
       priority_colors: false,
       given_defaults: {},
+      consent: consentOf(null, null, 0),
       created_at: user.created_at ?? new Date().toISOString(),
     }
   );

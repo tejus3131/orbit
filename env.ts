@@ -45,6 +45,12 @@ export default {
     // is the public evaluation API and returns nothing sensitive), but
     // kept out of the repo like the Supabase publishable key.
     POSTHOG_KEY: v.optional(v.pipe(v.string(), v.minLength(20))),
+    // Optional: a personal PostHog key with the one scope person:write, and
+    // the project it is for. They erase the analytics of a deleted account
+    // (src/server/analytics-erasure.ts); without them the requests wait.
+    POSTHOG_ERASE_KEY: v.optional(v.string()),
+    POSTHOG_PROJECT_ID: v.optional(v.string()),
+    POSTHOG_APP_HOST: v.optional(v.pipe(v.string(), v.url())),
   },
   client: {
     VITE_APP_NAME: v.optional(v.pipe(v.string(), v.minLength(1)), 'Orbit'),
