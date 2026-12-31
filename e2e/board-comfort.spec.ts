@@ -125,3 +125,37 @@ test('the pane stays closed, a full card is made in one go, priorities take a co
     await undone;
   });
 });
+
+test('a name with brackets stays whole: in the menu, sent, and edited again', async ({ page }) => {
+  const run = Date.now().toString(36);
+  const name = `[Q1] Plan ]x (UK) ${run}`;
+  await openWorkspace(page);
+  await page.getByRole('button', { name: '+ New board' }).click();
+  await page.getByPlaceholder('Q4 launch, Bug triage…').fill(name);
+  await page.getByRole('button', { name: 'Create board' }).click();
+  await page.locator('[data-boards]').getByRole('link', { name }).click();
+  await expect(column(page, 'To do')).toBeVisible();
+  await page.getByTitle('Board chat').filter({ visible: true }).click();
+
+  const composer = page.locator('[data-placeholder^="Message the board"]');
+  await composer.click();
+  await page.keyboard.type(`look at #${run}`);
+  await page.getByRole('button', { name: `${name} · board` }).click();
+  await expect(composer.locator('.orb-chip')).toHaveText(name);
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  const row = page.locator('[data-msg-id]').filter({ hasText: 'look at' });
+  await expect(row.locator('.orb-board-ref')).toHaveText(name);
+
+  await row.getByTitle('Edit message').click();
+  const edit = page.locator('[data-placeholder="Edit message…"]');
+  await expect(edit.locator('.orb-chip')).toHaveText(name);
+  // At the start: a caret beside a chip lands differently per platform.
+  await edit.click({ position: { x: 16, y: 16 } });
+  await page.keyboard.press('Home');
+  await page.keyboard.type('today ');
+  await expect(edit).toContainText('today look at');
+  await page.locator('[data-msg-id]').getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(row.getByText('(edited)')).toBeVisible();
+  await expect(row.locator('.orb-board-ref')).toHaveText(name);
+  await expect(row).toContainText('today');
+});
