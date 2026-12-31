@@ -28,6 +28,11 @@ points at an id, and the label is resolved at render time:
 | `[Board](board:<uuid>)`    | board backlink: a message in the cited board's chat (`0066`). Needs `edit` there; skipped if self-referencing |
 | `[tag](tag:<uuid>)`        | appears on the tag's page (`0064`)                                                                            |
 
+- **Names with special characters:** a bracket would end the link early, so
+  the editor and the backlinks save `[ ] \ < |` and the backtick as HTML
+  entities (`[&#91;Q1&#93; Plan](board:…)`): `src/lib/reference-label.ts`, and
+  `md_label` in SQL (`0176`). Readers also take `[[Q1] Plan](…)` and
+  `[\[Q1\] Plan](…)`, which older messages and agents write.
 - **Where mentions work:** board chat, card comments, card descriptions.
 - **Who is notified:** only people who can see the board.
   `notify_chat_mentions` (`0113`, the audience resolver both write

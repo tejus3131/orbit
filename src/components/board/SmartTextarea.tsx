@@ -7,6 +7,7 @@ import { type CardView, type CrossCard } from '../../lib/boards';
 import { renderMarkdown } from '../../lib/markdown';
 import { createMarkdownContext } from '../../lib/markdown-context';
 import { format, type Format } from '../../lib/markdown-format';
+import { LABEL, decodeLabel, encodeLabel } from '../../lib/reference-label';
 
 import { type Member, type TeamView } from '../../lib/workspaces';
 import { MarkdownFrame } from './MarkdownFrame';
@@ -21,6 +22,11 @@ import { MarkdownFrame } from './MarkdownFrame';
  * (MarkdownFrame).
  */
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const REFERENCE = () =>
+  new RegExp(
+    String.raw`\[(${LABEL}+)\]\((team|tag|card|board|all):([0-9a-f-]{36}|everyone)\)`,
+    'g',
+  );
 export function SmartTextarea(props: {
   value: string;
   onInput: (value: string) => void;
@@ -90,11 +96,11 @@ export function SmartTextarea(props: {
       const board = el.getAttribute('data-board');
       // A last <br> only holds an empty line open; it is not a line of its own.
       if (el.tagName === 'BR') return void (el.nextSibling && add('\n'));
-      if (mention) return void add(`[${label.replace(/^@/, '')}](${mention})`);
+      if (mention) return void add(`[${encodeLabel(label.replace(/^@/, ''))}](${mention})`);
       if (cite !== null) return void add(`#${cite}`);
-      if (tag) return void add(`[#${label.replace(/^#/, '')}](tag:${tag})`);
-      if (cross) return void add(`[${label}](card:${cross})`);
-      if (board) return void add(`[${label.trim()}](board:${board})`);
+      if (tag) return void add(`[#${encodeLabel(label.replace(/^#/, ''))}](tag:${tag})`);
+      if (cross) return void add(`[${encodeLabel(label)}](card:${cross})`);
+      if (board) return void add(`[${encodeLabel(label.trim())}](board:${board})`);
       // Browsers put a line into a <div> of its own.
       if (el.tagName === 'DIV' && el.previousSibling) add('\n');
       for (const child of el.childNodes) walk(child);
@@ -184,7 +190,7 @@ export function SmartTextarea(props: {
   const renderValue = (value: string) => {
     if (!root) return;
     root.textContent = '';
-    const pattern = /\[([^\]\n]+)\]\((team|tag|card|board|all):([0-9a-f-]{36}|everyone)\)/g;
+    const pattern = REFERENCE();
     let last = 0;
     let match: RegExpExecArray | null;
     const appendText = (text: string) => {
@@ -193,6 +199,7 @@ export function SmartTextarea(props: {
     };
     while ((match = pattern.exec(value)) !== null) {
       appendText(value.slice(last, match.index));
+      const name = decodeLabel(match[1]);
       const kind = match[2];
       const id = match[3];
       const chip = document.createElement('span');
@@ -213,7 +220,7 @@ export function SmartTextarea(props: {
       // so only prefix when it's missing — otherwise a re-edit doubles
       // it into ##name. People and teams take @; cards and boards
       // render bare (the board chip names the board itself).
-      chip.textContent = `${kind === 'tag' ? (match[1].startsWith('#') ? '' : '#') : kind === 'team' || kind === 'all' ? '@' : ''}${match[1]}`;
+      chip.textContent = `${kind === 'tag' ? (name.startsWith('#') ? '' : '#') : kind === 'team' || kind === 'all' ? '@' : ''}${name}`;
       root.appendChild(chip);
       last = pattern.lastIndex;
     }
@@ -272,7 +279,7 @@ export function SmartTextarea(props: {
         })
         .slice(0, 6)
         .map((member) => {
-          const label = (member.display_name ?? member.email ?? 'member').replace(/[\]([]/g, '');
+          const label = member.display_name ?? member.email ?? 'member';
           return {
             key: member.person_id,
             label,
@@ -307,7 +314,7 @@ export function SmartTextarea(props: {
         .filter((team) => !q || team.name.toLowerCase().includes(q))
         .slice(0, 3)
         .map((team) => {
-          const label = team.name.replace(/[\]([]/g, '');
+          const label = team.name;
           return {
             key: `team:${team.id}`,
             label: `${label} · team`,

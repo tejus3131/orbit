@@ -6,6 +6,8 @@
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 
+import { LABEL } from './reference-label';
+
 marked.setOptions({ gfm: true, breaks: true });
 
 /** Only real UUIDs may become board references — anything else stays
@@ -37,6 +39,9 @@ function videoEmbed(url: string): string | null {
   return `<iframe src="${embed(id)}" allowfullscreen loading="lazy" sandbox="allow-scripts allow-same-origin allow-presentation" style="aspect-ratio:16/9;width:100%;height:auto;border:0;border-radius:8px"></iframe>`;
 }
 
+const OLD_MENTION = new RegExp(String.raw`@\[(${LABEL}+)\]\(team:([0-9a-f-]{36})\)`, 'g');
+const LINK = new RegExp(String.raw`\[${LABEL}*\]\([^)\n]*\)`, 'g');
+
 /** Reference pre-pass: #12 citations become links the drawer delegates
  *  (data-card-ref carries the number; the click opens that card), and old
  *  @-prefixed mentions ([@Name](team:…) written before the chip carried
@@ -54,9 +59,9 @@ function withReferences(markdown: string, cardNumbers?: number[]): string {
   };
   const protectedText = markdown
     // Old @-prefixed mentions lose the stray @ first (the chip carries it).
-    .replace(/@\[([^\]\n]+)\]\(team:([0-9a-f-]{36})\)/g, '[$1](team:$2)')
+    .replace(OLD_MENTION, '[$1](team:$2)')
     // Then protect every existing link span.
-    .replace(/\[([^\]\n]*)\]\(([^)\n]*)\)/g, (all) => stash(all));
+    .replace(LINK, (all) => stash(all));
 
   const converted = protectedText.replace(
     // Don't touch URLs (#/path fragments) or code spans.
@@ -75,8 +80,13 @@ function withReferences(markdown: string, cardNumbers?: number[]): string {
 interface LinkToken {
   href: string;
   title?: string | null;
-  tokens?: { text?: string; raw?: string }[];
+  tokens?: { type?: string; text?: string; raw?: string }[];
 }
+/** The label as written, but `\[` shows as `[`. */
+const labelOf = (tokens: LinkToken['tokens']): string =>
+  (tokens ?? [])
+    .map((t) => (t.type === 'escape' ? `&#${t.text?.charCodeAt(0)};` : (t.raw ?? t.text ?? '')))
+    .join('');
 interface ImageToken {
   href: string;
   title?: string | null;
@@ -93,7 +103,7 @@ const renderer = {
     // ?m=<message-id> so the click can land ON the citing message.
     if (href.startsWith('board:')) {
       const [boardId, query] = href.replace('board:', '').split('?');
-      const label = (tokens ?? []).map((t) => t.raw ?? t.text ?? '').join('') || 'board';
+      const label = labelOf(tokens) || 'board';
       if (!UUID.test(boardId)) return label;
       const anchor = new URLSearchParams(query ?? '').get('m');
       return `<a href="#board-${boardId}" data-board-id="${boardId}"${anchor ? ` data-message-id="${anchor}"` : ''}>${label}</a>`;
@@ -104,7 +114,7 @@ const renderer = {
     // comment / description event.
     if (href.startsWith('card:')) {
       const [cardId, query] = href.replace('card:', '').split('?');
-      const label = (tokens ?? []).map((t) => t.raw ?? t.text ?? '').join('') || 'card';
+      const label = labelOf(tokens) || 'card';
       if (!UUID.test(cardId)) return label;
       const params = new URLSearchParams(query ?? '');
       const attrs = [
@@ -116,14 +126,14 @@ const renderer = {
     // Tag references travel as tag:<uuid> — the chip links to search.
     if (href.startsWith('tag:')) {
       const tagId = href.replace('tag:', '');
-      const label = (tokens ?? []).map((t) => t.raw ?? t.text ?? '').join('') || 'tag';
+      const label = labelOf(tokens) || 'tag';
       return `<a href="#tag-${tagId}" data-tag-id="${tagId}">${label}</a>`;
     }
     // Team mentions travel as team:<uuid> — the chip shows the team's
     // current name (like member mentions, with the @ GitHub-style).
     if (href.startsWith('team:')) {
       const teamId = href.replace('team:', '');
-      const label = (tokens ?? []).map((t) => t.raw ?? t.text ?? '').join('') || 'team';
+      const label = labelOf(tokens) || 'team';
       return `<a href="#team-${teamId}" data-team-id="${teamId}">${label}</a>`;
     }
     // @all travels as all:everyone — the broadcast chip.
@@ -132,7 +142,7 @@ const renderer = {
     }
     const embed = videoEmbed(href);
     if (embed) return embed;
-    const label = (tokens ?? []).map((t) => t.raw ?? t.text ?? '').join('');
+    const label = labelOf(tokens);
     return `<a href="${href}" rel="noopener noreferrer"${title ? ` title="${title}"` : ''}>${label}</a>`;
   },
   image({ href, title }: ImageToken) {
