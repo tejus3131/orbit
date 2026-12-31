@@ -39,7 +39,10 @@ const store = (key: string, on: boolean): void => {
  *  setting of its own is on. Only the browser itself can say it is Brave. */
 const isBrave = () => typeof navigator !== 'undefined' && 'brave' in navigator;
 
-export function PushSetup() {
+export function PushSetup(props: {
+  /** Keep the cards away: this page has one question of its own. */
+  quiet?: boolean;
+}) {
   // #255 — subscribing saves through the server: offline the chip's
   // Turn on waits (disabled, with the why), Not now stays available.
   const offline = useOffline();
@@ -162,7 +165,7 @@ export function PushSetup() {
 
   return (
     <>
-      <Show when={prompting() && !trackingNoticeOpen()}>
+      <Show when={prompting() && !trackingNoticeOpen() && !props.quiet}>
         <div class="fixed bottom-4 left-4 z-[60] flex w-72 flex-col gap-2 rounded-xl border border-neutral-200 bg-white p-3 text-xs shadow-2xl dark:border-neutral-700 dark:bg-neutral-900">
           <p class="flex items-center gap-1.5 font-semibold">
             <Icon name="bell" />
@@ -197,7 +200,7 @@ export function PushSetup() {
       {/* #225 — the chip only exists while permission is undecided; an
       already-granted browser whose renewal failed would otherwise stay
       silent. Same spot, same voice as the chip's notices. */}
-      <Show when={syncFailed() && !prompting()}>
+      <Show when={syncFailed() && !prompting() && !props.quiet}>
         <div
           role="status"
           class="fixed bottom-4 left-4 z-[60] flex w-72 flex-col gap-2 rounded-xl border border-neutral-200 bg-white p-3 text-xs shadow-2xl dark:border-neutral-700 dark:bg-neutral-900"

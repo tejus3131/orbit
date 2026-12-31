@@ -5,6 +5,7 @@ import { useSearchParams } from '@solidjs/router';
 
 import { PublicFooter } from '../components/PublicFooter';
 import { buttonClass } from '../components/ui/Button';
+import { PageMark } from '../components/ui/Feedback';
 import { closedCountry, countryName } from '../lib/closed-country';
 import { brand } from '../lib/brand';
 import { accountPath, CONTACT } from '../lib/nav/addresses';
@@ -19,7 +20,8 @@ export default function Unavailable() {
         Not available in {country()} - {brand.name}
       </Title>
       <main class="mx-auto flex min-h-[70vh] w-full max-w-xl flex-col items-center justify-center px-orb-4 py-16 text-center text-orb-text">
-        <h1 class="text-3xl font-semibold tracking-tight text-balance">
+        <PageMark state="locked" size={88} />
+        <h1 class="mt-orb-3 text-3xl font-semibold tracking-tight text-balance">
           {brand.name} isn’t available in {country()} yet
         </h1>
         <p class="mt-orb-3 text-base leading-relaxed text-orb-text-2">

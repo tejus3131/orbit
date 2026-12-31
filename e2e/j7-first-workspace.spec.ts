@@ -66,7 +66,9 @@ test('a failed create shows the error, keeps the typed name, and succeeds on ret
 
   // Not silence: the card says the create failed (the #235 symptom was
   // "no error" — this assertion is the regression line for it).
-  await expect(page.getByRole('alert').filter({ hasText: /failed/i })).toBeVisible();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Could not create the workspace' }),
+  ).toBeVisible();
   // The form keeps what was typed — the person may edit and retry, not
   // retype.
   await expect(page.getByPlaceholder('e.g. Acme')).toHaveValue(name);
@@ -106,6 +108,8 @@ test('the create button shows pending and a second submit sends no second reques
   const pending = page.getByRole('button', { name: 'Creating…' });
   await expect(pending).toBeVisible();
   await expect(pending).toBeDisabled();
+  const mark = page.locator('[data-activity] .orb-mark');
+  await expect(mark).toHaveAttribute('data-state', 'loading');
 
   // Hammer it: a click on the disabled button and Enter in the input
   // are both form submits the busy guard must swallow.
@@ -117,6 +121,7 @@ test('the create button shows pending and a second submit sends no second reques
   // Let the held create land: it succeeds, and only its own dashboard
   // appears.
   for (const route of held) await route.continue();
+  await expect(mark).toHaveAttribute('data-state', 'success');
   await page.unroute(pattern);
   await expect(page.getByPlaceholder('Search boards…')).toBeVisible();
   await expect(page.getByText('No boards in this workspace yet')).toBeVisible();

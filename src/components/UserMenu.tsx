@@ -14,6 +14,7 @@ import { currentPushEndpoint, releaseLocalPushSubscription } from '../lib/push-r
 import { removePushSubscription } from '../lib/push';
 import { armSignOut } from '../lib/session-events';
 import { addPasskey } from '../lib/passkey';
+import { showToast } from '../lib/toasts';
 import type { Theme } from '../lib/theme';
 import { chooseTheme, themeChoice } from '../lib/theme-choice';
 import { dndActive, myStatus, refreshMyStatus } from '../lib/status';
@@ -77,7 +78,12 @@ export function UserMenu(props: {
     setPasskeyBusy(true);
     const result = await addPasskey();
     setPasskeyBusy(false);
-    if (result.ok) revalidate('me');
+    if (result.ok) {
+      revalidate('me');
+      showToast({ message: 'Passkey added' });
+    } else if (!result.cancelled) {
+      showToast({ message: result.error ?? 'Could not add the passkey', tone: 'danger' });
+    }
   };
 
   // #254 — the offline sign-out: the POST can never reach the server, so
@@ -231,6 +237,7 @@ export function UserMenu(props: {
               type="button"
               role="menuitem"
               disabled={passkeyBusy()}
+              aria-busy={passkeyBusy() ? 'true' : undefined}
               class="flex w-full items-center gap-2 rounded-xl px-2 py-2 text-left text-sm font-medium text-orb-accent-text hover:bg-orb-bg-2 disabled:opacity-60"
               onClick={() => void addPass()}
             >

@@ -212,7 +212,7 @@ export function LeftPane(props: {
         />
       </span>
       <div class="min-h-0 flex-1 overflow-y-auto p-orb-2" data-scroll-area="left">
-        <Loading fallback={<p class={SECTION}>Loading…</p>}>
+        <Loading fallback={<p class={`${SECTION} orb-wait`}>Loading…</p>}>
           <Show
             when={props.me()}
             fallback={

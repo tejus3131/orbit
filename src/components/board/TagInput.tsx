@@ -147,6 +147,7 @@ export function TagInput(props: {
                     <button
                       type="submit"
                       disabled={busy()}
+                      aria-busy={busy() ? 'true' : undefined}
                       class="rounded-md bg-orb-accent px-2 py-1 text-orb-xs font-semibold text-orb-on-accent hover:bg-orb-accent-hover disabled:opacity-50"
                     >
                       {busy() ? 'Creating…' : 'Create & add'}

@@ -9,6 +9,7 @@ import { Show, createEffect } from 'solid-js';
 import { teamPlace, type Place } from '../../lib/nav/resolve';
 import { BlockFailure, createBlockRead } from '../home/Block';
 import { StatusPage } from '../StatusPage';
+import { PageLoading } from '../ui/Feedback';
 import { Page } from './Page';
 
 export function ByAddress(props: {
@@ -43,9 +44,7 @@ export function ByAddress(props: {
                   when={found.settled()}
                   fallback={
                     <Page>
-                      <p role="status" class="text-sm text-neutral-500">
-                        Loading…
-                      </p>
+                      <PageLoading />
                     </Page>
                   }
                 >

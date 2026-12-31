@@ -89,6 +89,11 @@ subject team, body and link in `detail`, `agent`). `push_subscriptions`, `channe
 
 ## Web surface
 
+- **Unread shows where Orbit is only an icon** (`src/lib/unread-mark.ts`): the
+  browser tab's icon gets a blue dot, and the installed app its count where the
+  system draws one. Both go when everything is read or the person signs out.
+- **The notification and install cards stay away from the consent page**
+  (`quiet` on `PushSetup`): on a phone they covered its Allow button.
 - The bell (`NotificationBell.tsx`) opens the inbox as a panel on the right
   (`src/components/inbox/`): **Unread · All**, a kind filter, and one item
   per card or board. An item expands where it is (which reads it), with

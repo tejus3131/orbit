@@ -190,7 +190,7 @@ function WelcomeForm(props: { profile: () => MeProfile; next: string }) {
                 {error()}
               </p>
             </Show>
-            <Button type="submit" size="lg" disabled={saving() || offline()}>
+            <Button type="submit" size="lg" busy={saving()} disabled={offline()}>
               {saving() ? 'Saving…' : 'Continue'}
             </Button>
             <OfflineNote label="You’re offline. This needs a connection." />

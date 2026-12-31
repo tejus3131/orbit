@@ -52,16 +52,20 @@ export function AuthTabs(props: { creating: boolean; next: string; onSwitch: () 
 }
 
 const PROVIDERS = [
-  { id: 'google', label: 'Continue with Google' },
-  { id: 'github', label: 'Continue with GitHub' },
+  { id: 'google', label: 'Continue with Google', going: 'Opening Google…' },
+  { id: 'github', label: 'Continue with GitHub', going: 'Opening GitHub…' },
 ] as const;
+
+export type Provider = (typeof PROVIDERS)[number]['id'];
 
 export function ProviderButtons(props: {
   action: JSX.FormHTMLAttributes<HTMLFormElement>['action'];
   creating: boolean;
   next: string;
   disabled: boolean;
-  onSubmit: () => void;
+  /** The one that was pressed: its page is on the way. */
+  going: Provider | null;
+  onSubmit: (provider: Provider) => void;
 }) {
   return (
     <For each={PROVIDERS}>
@@ -70,15 +74,21 @@ export function ProviderButtons(props: {
           action={props.action}
           method="post"
           class="flex flex-col"
-          onSubmit={() => props.onSubmit()}
+          onSubmit={() => props.onSubmit(provider.id)}
         >
           <input type="hidden" name="provider" value={provider.id} />
           <input type="hidden" name="form" value={props.creating ? 'create' : 'sign_in'} />
           <Show when={props.next !== OPEN}>
             <input type="hidden" name="next" value={props.next} />
           </Show>
-          <Button type="submit" variant="secondary" size="lg" disabled={props.disabled}>
-            {provider.label}
+          <Button
+            type="submit"
+            variant="secondary"
+            size="lg"
+            busy={props.going === provider.id}
+            disabled={props.disabled}
+          >
+            {props.going === provider.id ? provider.going : provider.label}
           </Button>
         </form>
       )}

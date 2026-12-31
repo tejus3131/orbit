@@ -7,6 +7,7 @@ import { track } from './telemetry';
 
 export type ToastData = {
   message: string;
+  /** Without one it worked, and shows the tick. `plain` is only news. */
   tone?: 'plain' | 'danger';
   action?: { label: string; run: () => void };
 };

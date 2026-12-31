@@ -2,6 +2,7 @@
 import { Show, createSignal, onSettled } from 'solid-js';
 
 import { Button } from '../ui/Button';
+import { PageMark } from '../ui/Feedback';
 import type { signIn } from '../../lib/auth';
 import { AUTH } from '../../lib/nav/addresses';
 import { signInHref } from '../../lib/next-path';
@@ -51,7 +52,8 @@ export function InboxPanel(props: {
   return (
     <div class="mt-orb-3 flex flex-col gap-orb-3 text-orb-md">
       <div>
-        <h2 ref={heading} tabindex="-1" class="text-orb-lg font-semibold outline-none">
+        <PageMark state="success" size={56} />
+        <h2 ref={heading} tabindex="-1" class="mt-orb-2 text-orb-lg font-semibold outline-none">
           Check your inbox
         </h2>
         <p class="mt-orb-1 text-orb-text-2">
@@ -69,7 +71,7 @@ export function InboxPanel(props: {
       </div>
 
       <Show when={props.error}>{(error) => <Alert text={error()} />}</Show>
-      <p role="status" class="text-orb-text-2 empty:hidden">
+      <p role="status" class={['text-orb-text-2 empty:hidden', { 'orb-done': resent() }]}>
         {resent() ? 'Sent again. Only the newest link works.' : ''}
       </p>
 

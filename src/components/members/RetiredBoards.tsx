@@ -57,7 +57,8 @@ export function RetiredBoards(props: {
                   <Button
                     variant="secondary"
                     size="sm"
-                    disabled={offline() || reviving() === board.id}
+                    busy={reviving() === board.id}
+                    disabled={offline()}
                     onClick={() => void revive(board)}
                   >
                     {reviving() === board.id ? 'Reviving…' : 'Revive'}

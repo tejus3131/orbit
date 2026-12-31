@@ -129,7 +129,7 @@ export function TeamHeader(props: {
             </p>
           </Show>
           <div class="flex justify-end">
-            <Button type="submit" disabled={offline() || busy()}>
+            <Button type="submit" busy={busy()} disabled={offline()}>
               Save
             </Button>
           </div>

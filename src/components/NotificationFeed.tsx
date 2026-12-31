@@ -291,10 +291,11 @@ export function NotificationFeed() {
                   <button
                     type="button"
                     disabled={toast.busy}
+                    aria-busy={toast.busy ? 'true' : undefined}
                     class="rounded-md bg-orb-accent px-2 py-1 text-[11px] font-semibold text-orb-on-accent hover:bg-orb-accent-hover disabled:opacity-50"
                     onClick={() => void resolve(toast, true)}
                   >
-                    {toast.busy ? '…' : 'Grant access'}
+                    Grant access
                   </button>
                   <button
                     type="button"

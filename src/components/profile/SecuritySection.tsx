@@ -74,7 +74,12 @@ export function SecuritySection() {
               }}
             >
               <input type="hidden" name="push_endpoint" value={pushEndpoint()} />
-              <Button type="submit" variant="danger" disabled={signingOutEverywhere() || offline()}>
+              <Button
+                type="submit"
+                variant="danger"
+                busy={signingOutEverywhere()}
+                disabled={offline()}
+              >
                 {signingOutEverywhere() ? 'Signing out…' : 'Sign out everywhere'}
               </Button>
               <Button variant="ghost" onClick={() => setConfirmSignOutEverywhere('idle')}>

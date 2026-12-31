@@ -72,7 +72,7 @@ export function InviteActions(props: {
         <span
           class={[
             'shrink-0 rounded-orb-xs bg-orb-bg-2 px-2 py-1 text-orb-sm font-medium',
-            done() === 'accepted' ? 'text-orb-success' : 'text-orb-text-3',
+            done() === 'accepted' ? 'orb-done text-orb-success' : 'text-orb-text-3',
           ]}
         >
           {done() === 'accepted' ? 'Accepted' : 'Declined'}
@@ -80,8 +80,8 @@ export function InviteActions(props: {
       }
     >
       <span class="flex flex-wrap items-center gap-orb-2">
-        <Button size="sm" disabled={busy()} onClick={() => void accept()}>
-          {busy() ? '…' : 'Accept'}
+        <Button size="sm" busy={busy()} onClick={() => void accept()}>
+          Accept
         </Button>
         <Button variant="secondary" size="sm" disabled={busy()} onClick={decline}>
           Deny
@@ -97,12 +97,12 @@ export function InviteActions(props: {
 }
 
 export function AccessRequestActions(props: { row: NotificationRow }) {
-  const [busy, setBusy] = createSignal(false);
+  const [busy, setBusy] = createSignal<'grant' | 'deny' | null>(null);
   const [error, setError] = createSignal<string | null>(null);
 
   const act = async (grant: boolean) => {
     if (busy() || refusedOffline()) return;
-    setBusy(true);
+    setBusy(grant ? 'grant' : 'deny');
     setError(null);
     try {
       await resolveAccessRequest({
@@ -116,16 +116,27 @@ export function AccessRequestActions(props: { row: NotificationRow }) {
     } catch (cause) {
       setError(errorMessage(cause, 'Something went wrong'));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
   return (
     <span class="flex flex-wrap items-center gap-orb-2">
-      <Button size="sm" disabled={busy()} onClick={() => void act(true)}>
-        {busy() ? '…' : 'Grant'}
+      <Button
+        size="sm"
+        busy={busy() === 'grant'}
+        disabled={busy() !== null}
+        onClick={() => void act(true)}
+      >
+        Grant
       </Button>
-      <Button variant="secondary" size="sm" disabled={busy()} onClick={() => void act(false)}>
+      <Button
+        variant="secondary"
+        size="sm"
+        busy={busy() === 'deny'}
+        disabled={busy() !== null}
+        onClick={() => void act(false)}
+      >
         Deny
       </Button>
       <Show when={error()}>

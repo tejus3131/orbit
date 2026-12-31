@@ -86,7 +86,7 @@ function Article(props: { post: Post }) {
                 <PostMeta post={props.post} />
               </p>
             </header>
-            <Loading fallback={<p class="text-base text-orb-text-3">Loading…</p>}>
+            <Loading fallback={<p class="orb-wait text-base text-orb-text-3">Loading…</p>}>
               {/* The repo's own Markdown, turned into HTML at build time. */}
               {/* eslint-disable solid/no-innerhtml */}
               <div

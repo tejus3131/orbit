@@ -12,6 +12,7 @@ import { boardIn } from '../../lib/nav/panel';
 import { canShare, copyShareLink } from '../../lib/nav/share-link';
 import { parentOf } from '../../lib/nav/up';
 import { NotificationBell } from '../NotificationBell';
+import { ActivityMark } from './ActivityMark';
 import { useBoards } from './boards-context';
 import { OpFailuresTray } from '../OpFailuresTray';
 import { IconButton } from '../ui/Button';
@@ -92,6 +93,7 @@ export function TopBar(props: {
           </For>
         </ol>
       </nav>
+      <ActivityMark />
       <Show when={canShare(location.pathname, location.search)}>
         <IconButton
           icon="link"

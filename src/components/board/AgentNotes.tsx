@@ -83,7 +83,7 @@ export function AgentNotes(props: { subject: NotesSubject; canEdit: boolean }) {
           when={notes()}
           fallback={
             <Show when={!problem()}>
-              <p class="text-orb-text-3">Loading…</p>
+              <p class="orb-wait text-orb-text-3">Loading…</p>
             </Show>
           }
         >
@@ -133,7 +133,7 @@ export function AgentNotes(props: { subject: NotesSubject; canEdit: boolean }) {
               >
                 Cancel
               </Button>
-              <Button size="sm" disabled={saving() || offline()} onClick={() => void save()}>
+              <Button size="sm" busy={saving()} disabled={offline()} onClick={() => void save()}>
                 Save
               </Button>
             </div>

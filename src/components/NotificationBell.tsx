@@ -1,15 +1,6 @@
 // The bell: the count, the live inbox behind it, and what each action in the
 // panel does. The panel itself is a lazy chunk (inbox/InboxPanel).
-import {
-  Loading,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  lazy,
-  onCleanup,
-  onSettled,
-} from 'solid-js';
+import { Show, createEffect, createMemo, createSignal, lazy, onCleanup, onSettled } from 'solid-js';
 import { useLocation, useNavigate } from '@solidjs/router';
 
 import {
@@ -27,12 +18,15 @@ import type { InboxGroup } from '../lib/inbox-groups';
 import { inviteTokenOf } from '../lib/invite-link';
 import { openGlance, type Glance } from '../lib/nav/glance';
 import { cachedStream, type CancellableStream } from '../lib/cache';
+import { showUnread } from '../lib/unread-mark';
 import { useOffline } from '../lib/use-offline';
 import { getMe } from '../lib/auth';
 import { captureNotificationClicked } from '../lib/telemetry';
 import { armNotifCardJourney } from '../lib/notif-journey';
 import type { InboxActions } from './inbox/InboxItem';
 import type { InboxView } from './inbox/InboxPanel';
+import { LazyPanel, PanelWaiting } from './LazyPanel';
+import { INBOX_FRAME } from './inbox/frame';
 import { Icon } from './ui/Icon';
 import { FOCUS } from './ui/styles';
 
@@ -184,6 +178,13 @@ export function NotificationBell() {
 
   const unread = () => allRows().filter((row) => !isChatRow(row) && !isRowSeen(row));
 
+  // The tab and the installed app's icon, for when Orbit is not in front.
+  createEffect(
+    () => unread().length,
+    (count) => showUnread(count),
+  );
+  onCleanup(() => showUnread(0));
+
   // The badge's exact visible text (it caps at "9+"). The accessible name
   // must contain it: with a count showing, the button's visible text is
   // human-interpretable, so axe's label-content-name-mismatch demands the
@@ -296,7 +297,17 @@ export function NotificationBell() {
       </button>
 
       <Show when={open()}>
-        <Loading fallback={null}>
+        <LazyPanel
+          name="inbox"
+          route="app"
+          what="your notifications"
+          onFail={close}
+          waiting={
+            <aside aria-label="Notifications" class={INBOX_FRAME}>
+              <PanelWaiting />
+            </aside>
+          }
+        >
           <InboxPanel
             rows={allRows()}
             ready={ready()}
@@ -314,7 +325,7 @@ export function NotificationBell() {
               load: () => void loadMore(),
             }}
           />
-        </Loading>
+        </LazyPanel>
       </Show>
     </div>
   );

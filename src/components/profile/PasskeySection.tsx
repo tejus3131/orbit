@@ -6,6 +6,7 @@ import { For, Show, createEffect, createSignal, flush } from 'solid-js';
 
 import type { MeProfile } from '../../lib/auth';
 import { addPasskey, listPasskeys, removePasskey, type Passkey } from '../../lib/passkey';
+import { showToast } from '../../lib/toasts';
 import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
 import { Button } from '../ui/Button';
@@ -58,6 +59,7 @@ export function PasskeySection(props: { profile: () => MeProfile }) {
       setError(result.error ?? 'Passkey registration failed — try again.');
       return;
     }
+    showToast({ message: 'Passkey added' });
     revalidate('me'); // client-side-only change; the flag lives in the DB
     await load();
   };
@@ -115,7 +117,8 @@ export function PasskeySection(props: { profile: () => MeProfile }) {
                   <Button
                     variant="danger"
                     size="sm"
-                    disabled={adding() || removing() || offline()}
+                    busy={removing()}
+                    disabled={adding() || offline()}
                     onClick={(event) => void remove(event.currentTarget.closest('li')!, passkey.id)}
                   >
                     Remove passkey
@@ -141,11 +144,11 @@ export function PasskeySection(props: { profile: () => MeProfile }) {
           {listFailed() ? ' The list could not be loaded just now.' : ''}
         </p>
       </Show>
-      <p role="status" class="mt-orb-2 text-orb-text-2 empty:hidden">
+      <p role="status" class={['mt-orb-2 text-orb-text-2 empty:hidden', { 'orb-done': removed() }]}>
         {removed() ? 'Passkey removed.' : ''}
       </p>
       <div ref={addRow} class="mt-orb-3 flex items-center gap-orb-2">
-        <Button variant="secondary" disabled={adding() || offline()} onClick={() => void add()}>
+        <Button variant="secondary" busy={adding()} disabled={offline()} onClick={() => void add()}>
           {adding() ? 'Working…' : 'Add a passkey'}
         </Button>
         <OfflineNote />

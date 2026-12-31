@@ -27,6 +27,7 @@ export function SwUpdateChip() {
           type="button"
           class="rounded-lg bg-orb-accent px-2.5 py-1 font-semibold text-orb-on-accent hover:bg-orb-accent-hover disabled:opacity-60"
           disabled={applying()}
+          aria-busy={applying() ? 'true' : undefined}
           onClick={updateNow}
         >
           {applying() ? 'Updating…' : 'Update now'}

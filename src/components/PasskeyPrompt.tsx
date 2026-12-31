@@ -9,6 +9,7 @@ import {
   passkeyPromptDismissed,
   passkeysSupported,
 } from '../lib/passkey';
+import { showToast } from '../lib/toasts';
 import { useOffline } from '../lib/use-offline';
 import { OfflineNote } from './OfflineNote';
 import { Button } from './ui/Button';
@@ -58,6 +59,7 @@ export function PasskeyPrompt(props: { profile: () => MeProfile }) {
     // so every consumer (this prompt included) sees it immediately.
     revalidate('me');
     setDone(true);
+    showToast({ message: 'Passkey added. It signs you in from now on.' });
   };
 
   const hide = () => {
@@ -103,7 +105,8 @@ export function PasskeyPrompt(props: { profile: () => MeProfile }) {
           <div class="flex items-center gap-orb-2">
             <Button
               variant="secondary"
-              disabled={busy() || offline()}
+              busy={busy()}
+              disabled={offline()}
               onClick={() => void register()}
             >
               {busy() ? 'Waiting for your device…' : 'Add passkey'}

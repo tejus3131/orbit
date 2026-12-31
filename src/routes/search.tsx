@@ -243,7 +243,7 @@ export default function SearchPage() {
               <Show when={offline()}>Offline: searching the cards saved on this device. </Show>
               <Show
                 when={current()}
-                fallback={<Show when={!failed() && !unreadable()}>Searching…</Show>}
+                fallback={!failed() && !unreadable() && <span class="orb-wait">Searching…</span>}
               >
                 {count()}
               </Show>

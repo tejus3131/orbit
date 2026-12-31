@@ -126,14 +126,14 @@ export function WorkHoursSection() {
             </For>
           </span>
           <span class="ml-auto">
-            <Button disabled={busy() || offline()} onClick={() => void save()}>
+            <Button busy={busy()} disabled={offline()} onClick={() => void save()}>
               {busy() ? 'Saving…' : 'Save hours'}
             </Button>
           </span>
           <OfflineNote />
         </div>
         <Show when={saved()}>
-          <p role="status" class="mt-orb-2 text-orb-success">
+          <p role="status" class="orb-done mt-orb-2 text-orb-success">
             Saved
           </p>
         </Show>

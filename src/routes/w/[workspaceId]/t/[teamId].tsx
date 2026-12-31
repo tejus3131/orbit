@@ -20,6 +20,7 @@ import {
 import { mergeWorkspaceDetail } from '../../../../lib/workspace-ops';
 import { deleteTeam, reinstateTeam, updateTeam } from '../../../../lib/teams';
 import { showToast } from '../../../../lib/toasts';
+import { PageLoading } from '../../../../components/ui/Feedback';
 import { Tabs } from '../../../../components/ui/Tabs';
 import { errorMessage } from '../../../../lib/error-message';
 import { cachePut } from '../../../../lib/cache';
@@ -184,10 +185,7 @@ function TeamPage(props: { params: { workspaceId: string; teamId: string } }) {
       <Show
         when={exists()}
         fallback={
-          <Show
-            when={detail() && !verifyingMissing()}
-            fallback={<p class="text-orb-md text-orb-text-2">Loading…</p>}
-          >
+          <Show when={detail() && !verifyingMissing()} fallback={<PageLoading />}>
             <p class="text-orb-md text-orb-text-2">
               This team doesn't exist in this workspace.{' '}
               <a href={`/w/${props.params.workspaceId}/people?tab=teams`} class="underline">

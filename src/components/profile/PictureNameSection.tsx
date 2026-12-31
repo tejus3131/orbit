@@ -86,12 +86,12 @@ export function PictureNameSection(props: { profile: () => MeProfile }) {
           </span>
         </label>
         <div class="flex items-center gap-orb-3">
-          <Button type="submit" disabled={saving() || offline()}>
+          <Button type="submit" busy={saving()} disabled={offline()}>
             {saving() ? 'Saving…' : 'Save changes'}
           </Button>
           <OfflineNote />
           <Show when={saved() && !saveError()}>
-            <span role="status" class="text-orb-success">
+            <span role="status" class="orb-done text-orb-success">
               Saved
             </span>
           </Show>

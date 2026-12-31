@@ -101,7 +101,8 @@ export function InviteAllowlist(props: {
           <Button
             type="submit"
             variant="secondary"
-            disabled={!draft().trim() || busy() || offline()}
+            busy={busy()}
+            disabled={!draft().trim() || offline()}
           >
             Add domain
           </Button>

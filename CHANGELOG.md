@@ -14,9 +14,19 @@ fixes bumps the patch.
   chat and a board's description. Buttons add headings, bold text, lists and links
 - An email now and then with the new blog posts. The same switch in Notifications turns
   it off
+- Orbit's logo shows what a page is doing: it turns while loading, fills while saving,
+  gets a tick when it worked, and breaks or goes dull when something is wrong
+- The button you press shows that it is working, also when you sign in with Google,
+  GitHub, a passkey or email. A small logo at the top turns for anything else that takes
+  time, and says whether it worked
+- Every error page has its own picture: not found, no access, too fast, broken, offline
+- A blue dot on the browser tab, and a count on the installed app's icon, while you have
+  unread notifications
 
 ### Changed
 
+- After you allow or deny an agent, the page says so and stays that way. If a desktop app
+  opened, it tells you that you can close the tab, with a button in case the app didn't open
 - The title bar of the installed app is dark or light like the page, not yellow
 
 ### Removed
@@ -25,6 +35,13 @@ fixes bumps the patch.
 
 ### Fixed
 
+- When something can't be saved, the message says what, not a status number
+- On a phone, the notification card no longer covers **Allow access**
+- A board you open for the first time shows its shape while it loads, not an empty board
+  marked "View only"
+- When a panel can't be downloaded, only that panel stays closed. The rest keeps working,
+  and opening it again tries again
+- Signing in to allow an agent no longer shows "invalid request" for a moment
 - The notice about notifications that can't be set up has a **Close** button and stays
   closed. In Brave it names the setting that blocks them
 - New lines typed with **Enter** in a description, or pasted, are kept

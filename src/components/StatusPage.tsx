@@ -21,6 +21,8 @@ import { Show, createEffect, createSignal, onSettled } from 'solid-js';
 import { brand } from '../lib/brand';
 import type { StatusVariant } from '../lib/errors/status-variant';
 import { Button } from './ui/Button';
+import { PageMark } from './ui/Feedback';
+import type { OrbitMarkState } from './ui/OrbitMark';
 
 /** One next step: href renders a link (primary renders it as the button),
  *  onClick renders a real button. */
@@ -135,6 +137,18 @@ const PRESETS: Record<
   },
 };
 
+/** Each reason looks different: only a breakdown is broken. */
+const MARKS: Record<StatusVariant, OrbitMarkState> = {
+  '401': 'locked',
+  '403': 'locked',
+  '404': 'missing',
+  '410': 'missing',
+  '429': 'waiting',
+  '500': 'issue',
+  '503': 'waiting',
+  offline: 'offline',
+};
+
 /** The primary action rendered as a link, wearing the Button primitive's
  *  primary classes (the same --orb-* token mapping — kept in step with
  *  components/ui/Button.tsx; a link cannot be a <button>). */
@@ -195,7 +209,8 @@ function RequestAccessAction(props: { onClick: () => void | Promise<void> }) {
   } as const;
   return (
     <Button
-      disabled={state() === 'pending' || state() === 'sent'}
+      busy={state() === 'pending'}
+      disabled={state() === 'sent'}
       onClick={() => {
         if (state() === 'pending' || state() === 'sent') return;
         setState('pending');
@@ -290,6 +305,7 @@ export function StatusPage(props: StatusPageProps) {
       <Title>
         {title()} - {brand.name}
       </Title>
+      <PageMark state={MARKS[props.variant] ?? 'missing'} size={88} />
       <p
         aria-hidden="true"
         class="text-orb-xs font-semibold uppercase tracking-wider text-orb-text-3"

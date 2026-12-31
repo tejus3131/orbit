@@ -28,7 +28,8 @@ export function ConnectionRevoke(props: { busy: boolean; offline: boolean; onRev
               <div class="flex items-center gap-orb-2">
                 <Button
                   variant="danger"
-                  disabled={props.busy || props.offline}
+                  busy={props.busy}
+                  disabled={props.offline}
                   onClick={() => props.onRevoke()}
                 >
                   {props.busy ? 'Revoking…' : 'Yes, revoke it'}

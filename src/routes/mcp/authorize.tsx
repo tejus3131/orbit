@@ -6,9 +6,9 @@
 //
 // Split into ../../components/authorize/ (card #137): a panel is its own
 // module so the route stays a wiring file (L5 rule 6). This entry keeps
-// the request accessors and the allow/deny actions — the pieces beside
-// it are a hook (the consent session: sign-in probe + workspace load)
-// and render-only panels it composes.
+// the request accessors — the pieces beside it are two hooks (the
+// session: sign-in probe + workspace load; the answer: allow or deny and
+// what follows) and render-only panels it composes.
 import { Title } from '@solidjs/meta';
 import { useLocation, useSearchParams } from '@solidjs/router';
 import { Show, createSignal } from 'solid-js';
@@ -18,6 +18,7 @@ import { PanelBoundary } from '../../components/PanelBoundary';
 import { AuthorizeActions } from '../../components/authorize/AuthorizeActions';
 import {
   allEverythingSelection,
+  appNameOf,
   isLoopbackRedirect,
   redirectHostOf,
   stateParam,
@@ -25,7 +26,9 @@ import {
   trimmedParam,
 } from '../../components/authorize/authorize-request';
 import { ConsentCard } from '../../components/authorize/ConsentCard';
+import { ConsentOutcome } from '../../components/authorize/ConsentOutcome';
 import { createAuthorizeSession } from '../../components/authorize/createAuthorizeSession';
+import { createConsent } from '../../components/authorize/createConsent';
 import { SignInGate } from '../../components/authorize/SignInGate';
 import { approveMcpClient } from '../../lib/mcp-auth';
 import { brand } from '../../lib/brand';
@@ -37,9 +40,6 @@ export default function McpAuthorizePage() {
   // Signing in must come back HERE with the full OAuth request intact
   // (client_id, PKCE challenge, state…) or the MCP client's flow is lost.
   const signInUrl = () => signInHref(location.pathname + location.search);
-  const [busy, setBusy] = createSignal(false);
-  const [error, setError] = createSignal<string | null>(null);
-  const [denied, setDenied] = createSignal(false);
   const [hostConfirm, setHostConfirm] = createSignal('');
   // Non-loopback callbacks are a phishing surface (an attacker can start
   // a flow with their own redirect_uri); the user must TYPE the host to
@@ -70,12 +70,10 @@ export default function McpAuthorizePage() {
   const [name, setName] = createSignal('');
   const session = createAuthorizeSession({ valid });
 
-  const allow = async () => {
-    if (busy() || !valid() || !hostConfirmed()) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const { redirectTo } = await approveMcpClient({
+  const consent = createConsent({
+    request: () => (valid() ? codeChallenge() : ''),
+    approve: () =>
+      approveMcpClient({
         connectionName: name().trim() || suggestName(),
         clientId: clientId(),
         redirectUri: redirectUri(),
@@ -85,90 +83,80 @@ export default function McpAuthorizePage() {
         permissions: session.grantAll()
           ? allEverythingSelection(Object.keys(session.permissions().workspaces))
           : session.permissions(),
-      });
-      window.location.href = redirectTo;
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong');
-      setBusy(false);
-    }
-  };
-
-  const deny = () => {
-    setDenied(true);
-    // No code is ever minted: the client's own timeout handles a denied
-    // request. (OAuth spec allows error=access_denied on the callback,
-    // but only when we can trust the redirect target — an explicit code
-    // mint is safer than honoring arbitrary redirect_uri's with errors.)
-    // The tab then goes back to the app — to the page the user came from
-    // when this tab has app history (VS Code opens a fresh one, so
-    // usually the dashboard).
-    setTimeout(() => {
-      if (window.history.length > 1 && document.referrer.startsWith(window.location.origin)) {
-        window.history.back();
-      } else {
-        window.location.href = '/home';
-      }
-    }, 1200);
-  };
+      }),
+  });
 
   return (
     <main class="mx-auto max-w-xl px-4 py-orb-6 text-orb-text">
       <MembershipWatch />
       <Title>Authorize agent — {brand.name}</Title>
-      <p class="text-orb-sm text-orb-text-3">Connect your AI agent</p>
-      <h1 class="mt-orb-1 text-orb-xl font-semibold break-words">
-        <span class="font-orb-mono">{clientId() || 'Unknown client'}</span> wants access
-      </h1>
-
-      {/* Per-panel error boundaries (card #118): a thrown error in one
-          panel collapses only that panel, not the whole consent page. */}
-      <PanelBoundary name="sign-in-gate" route="authorize">
-        <SignInGate valid={valid()} signedIn={session.signedIn()} signInUrl={signInUrl()} />
-      </PanelBoundary>
       <Show
-        when={valid() && session.signedIn() === true}
+        when={!consent.phase()}
         fallback={
-          <p role="alert" class="mt-orb-4 rounded-orb-md bg-orb-danger-tint p-orb-3 text-orb-md">
-            This authorization request is incomplete or invalid. Ask the client to restart the
-            connection.
-          </p>
+          <ConsentOutcome
+            phase={consent.phase() ?? 'answered'}
+            app={appNameOf(redirectUri())}
+            returnTo={consent.returnTo()}
+          />
         }
       >
-        <PanelBoundary name="consent" route="authorize">
-          <ConsentCard
-            callbackHost={redirectHost()}
-            connectionName={name()}
-            suggestedName={suggestName()}
-            onNameInput={setName}
-            grantAll={session.grantAll()}
-            onGrantAll={session.setGrantAll}
-            permissions={session.permissions()}
-            workspaces={session.workspaces()}
-            onPermissionsChange={session.setPermissions}
-          />
-        </PanelBoundary>
-        <PanelBoundary name="actions" route="authorize">
-          <AuthorizeActions
-            callbackHost={redirectHost()}
-            loopback={loopback()}
-            confirmValue={hostConfirm()}
-            onConfirmInput={setHostConfirm}
-            error={error()}
-            signInUrl={signInUrl()}
-            denied={denied()}
-            busy={busy()}
-            hostConfirmed={hostConfirmed()}
-            onAllow={() => void allow()}
-            onDeny={deny}
-          />
-        </PanelBoundary>
-      </Show>
+        <p class="text-orb-sm text-orb-text-3">Connect your AI agent</p>
+        <h1 class="mt-orb-1 text-orb-xl font-semibold break-words">
+          <span class="font-orb-mono">{clientId() || 'Unknown client'}</span> wants access
+        </h1>
 
-      <p class="mt-orb-6 text-orb-sm text-orb-text-3">
-        {brand.name} authorizes MCP clients with the OAuth flow (PKCE S256): the code this page
-        issues only works once, and the token it becomes is stored hashed, exactly like a personal
-        access token.
-      </p>
+        {/* Per-panel error boundaries (card #118): a thrown error in one
+          panel collapses only that panel, not the whole consent page. */}
+        <PanelBoundary name="sign-in-gate" route="authorize">
+          <SignInGate valid={valid()} signedIn={session.signedIn()} signInUrl={signInUrl()} />
+        </PanelBoundary>
+        <Show
+          when={valid()}
+          fallback={
+            <p role="alert" class="mt-orb-4 rounded-orb-md bg-orb-danger-tint p-orb-3 text-orb-md">
+              This authorization request is incomplete or invalid. Ask the client to restart the
+              connection.
+            </p>
+          }
+        >
+          <Show when={session.signedIn() === true}>
+            <PanelBoundary name="consent" route="authorize">
+              <ConsentCard
+                callbackHost={redirectHost()}
+                connectionName={name()}
+                suggestedName={suggestName()}
+                onNameInput={setName}
+                grantAll={session.grantAll()}
+                onGrantAll={session.setGrantAll}
+                permissions={session.permissions()}
+                workspaces={session.workspaces()}
+                onPermissionsChange={session.setPermissions}
+              />
+            </PanelBoundary>
+            <PanelBoundary name="actions" route="authorize">
+              <AuthorizeActions
+                callbackHost={redirectHost()}
+                loopback={loopback()}
+                confirmValue={hostConfirm()}
+                onConfirmInput={setHostConfirm}
+                error={consent.error()}
+                signInUrl={signInUrl()}
+                hostConfirmed={hostConfirmed()}
+                onAllow={() => {
+                  if (hostConfirmed()) void consent.allow();
+                }}
+                onDeny={consent.deny}
+              />
+            </PanelBoundary>
+          </Show>
+        </Show>
+
+        <p class="mt-orb-6 text-orb-sm text-orb-text-3">
+          {brand.name} authorizes MCP clients with the OAuth flow (PKCE S256): the code this page
+          issues only works once, and the token it becomes is stored hashed, exactly like a personal
+          access token.
+        </p>
+      </Show>
     </main>
   );
 }

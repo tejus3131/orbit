@@ -53,20 +53,12 @@ export function AccessPanel(props: {
             <Show
               when={props.accessDelegation || props.isWsAdmin}
               fallback={
-                <Button
-                  size="sm"
-                  disabled={props.accessBusy}
-                  onClick={() => void props.askAdmins()}
-                >
+                <Button size="sm" busy={props.accessBusy} onClick={() => void props.askAdmins()}>
                   {props.accessBusy ? 'Asking…' : 'Ask admins to grant access'}
                 </Button>
               }
             >
-              <Button
-                size="sm"
-                disabled={props.accessBusy}
-                onClick={() => void props.grantAccess()}
-              >
+              <Button size="sm" busy={props.accessBusy} onClick={() => void props.grantAccess()}>
                 {props.accessBusy ? 'Granting…' : 'Give access & notify'}
               </Button>
             </Show>

@@ -61,6 +61,7 @@ import { SwUpdateChip } from './components/SwUpdateChip';
 import { ConnectionBanner } from './components/ConnectionBanner';
 import { QueuePanel } from './components/QueuePanel';
 import { OfflineToast, showOfflineToast } from './components/OfflineToast';
+import { PageLoading } from './components/ui/Feedback';
 import { installOfflineBoardGuard } from './lib/offline-board-guard';
 import { createInstallCardGate } from './components/InstallCard';
 // The perf debug panel (?perf=1) — a devtool, so it ships as its own
@@ -131,14 +132,6 @@ function AppBoundaryError(props: {
         copyErrorId
       />
     </Show>
-  );
-}
-
-function RouteLoading() {
-  return (
-    <div role="status" class="p-6 text-sm text-neutral-500 dark:text-neutral-400">
-      Loading…
-    </div>
   );
 }
 
@@ -307,6 +300,8 @@ export default function App() {
         // Signed-in pages live in the frame; the offline shell holds no
         // route, so it only decides once it has hydrated.
         const framed = () => routeReady() && isAppPath(location.pathname);
+        // On a phone these cards cover the consent page's Allow button.
+        const asking = () => location.pathname === '/mcp/authorize';
         // Old addresses forward (the server does it for page loads).
         const moved = () => forwardAddress(location.pathname, location.search);
         createEffect(
@@ -334,8 +329,8 @@ export default function App() {
           },
         );
         const page = () => (
-          <Loading fallback={<RouteLoading />}>
-            <Show when={routeReady() && !moved()} fallback={<RouteLoading />}>
+          <Loading fallback={<PageLoading />}>
+            <Show when={routeReady() && !moved()} fallback={<PageLoading />}>
               {/* The route boundary (card #118's tier 2): a route error
                 renders the branded page with Retry / Go back / Copy error
                 ID, the frame around it stays interactive. */}
@@ -390,7 +385,7 @@ export default function App() {
                     </div>
                   }
                 >
-                  <Loading fallback={<RouteLoading />}>
+                  <Loading fallback={<PageLoading />}>
                     <Frame me={me}>{page()}</Frame>
                   </Loading>
                 </Show>
@@ -401,7 +396,7 @@ export default function App() {
                 <Loading fallback={null}>
                   <Show when={me()}>
                     <NotificationFeed />
-                    <PushSetup />
+                    <PushSetup quiet={asking()} />
                     {/* The offline predownload (#259): quiet save-ahead,
                       mounted with its session-gated siblings. The session
                       is read inside its own effect compute, never here. */}
@@ -428,7 +423,7 @@ export default function App() {
                 {/* The install affordance — its lazy chunk loads only when
                   the gate can actually show something (an armed prompt,
                   or iOS instructions), never on a cold public-page visit. */}
-                <Show when={mounted() && installCard() && !trackingNoticeOpen()}>
+                <Show when={mounted() && installCard() && !trackingNoticeOpen() && !asking()}>
                   <InstallCard />
                 </Show>
                 {/* The perf debug panel (?perf=1) — a devtool, mounted app-wide. */}
