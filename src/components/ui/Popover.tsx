@@ -65,6 +65,10 @@ export function Popover(props: TriggerProps & { children: JSX.Element }) {
 
 export type MenuItem = {
   label: string;
+  /** A quiet line under the label. */
+  hint?: string;
+  /** For a menu that chooses one of several: this is the one. */
+  checked?: boolean;
   icon?: IconName;
   shortcut?: string;
   danger?: boolean;
@@ -75,7 +79,7 @@ export type MenuItem = {
 const STEP: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
 
 function moveFocus(menu: HTMLElement, key: string): boolean {
-  const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')];
+  const items = [...menu.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]:not(:disabled)')];
   if (items.length === 0) return false;
   const at = items.indexOf(document.activeElement as HTMLButtonElement);
   let next: number;
@@ -87,7 +91,14 @@ function moveFocus(menu: HTMLElement, key: string): boolean {
   return true;
 }
 
-export function Menu(props: TriggerProps & { items: readonly MenuItem[] }) {
+export function Menu(
+  props: TriggerProps & {
+    items: readonly MenuItem[];
+    /** Words above and below the items. */
+    title?: string;
+    note?: string;
+  },
+) {
   const id = createUniqueId();
   let button!: HTMLButtonElement;
   let menu!: HTMLDivElement;
@@ -113,7 +124,7 @@ export function Menu(props: TriggerProps & { items: readonly MenuItem[] }) {
         id={id}
         popover="auto"
         role="menu"
-        class={[POPUP, 'min-w-48 p-orb-1']}
+        class={[POPUP, 'max-w-72 min-w-48 p-orb-1']}
         onToggle={() => {
           if (!menu.matches(':popover-open')) return;
           place(button, menu);
@@ -124,28 +135,45 @@ export function Menu(props: TriggerProps & { items: readonly MenuItem[] }) {
           if (event.key === 'Tab') menu.hidePopover?.();
         }}
       >
+        <Show when={props.title}>
+          <p class="px-orb-2 py-orb-1 text-orb-sm text-orb-text-2">{props.title}</p>
+        </Show>
         <For each={props.items}>
           {(item) => (
             <button
               type="button"
-              role="menuitem"
+              role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+              aria-checked={
+                item.checked === undefined ? undefined : item.checked ? 'true' : 'false'
+              }
               tabindex={-1}
               disabled={item.disabled}
               onClick={() => choose(item)}
               class={[
-                'flex h-(--orb-control-md) w-full items-center gap-orb-2 rounded-orb-sm px-orb-2 text-left text-orb-md outline-none',
+                'flex min-h-(--orb-control-md) w-full items-center gap-orb-2 rounded-orb-sm px-orb-2 text-left text-orb-md outline-none',
                 'hover:bg-orb-bg-2 focus-visible:bg-orb-sel disabled:opacity-50 pointer-coarse:min-h-11',
                 item.danger ? 'text-orb-danger' : 'text-orb-text',
               ]}
             >
               <Show when={item.icon}>{(name) => <Icon name={name()} />}</Show>
-              <span class="flex-1">{item.label}</span>
+              <span class="flex-1">
+                {item.label}
+                <Show when={item.hint}>
+                  <span class="block pb-orb-1 text-orb-sm text-orb-text-2">{item.hint}</span>
+                </Show>
+              </span>
+              <Show when={item.checked}>
+                <Icon name="check" />
+              </Show>
               <Show when={item.shortcut}>
                 <kbd class="font-orb text-orb-xs text-orb-text-3">{item.shortcut}</kbd>
               </Show>
             </button>
           )}
         </For>
+        <Show when={props.note}>
+          <p class="px-orb-2 py-orb-1 text-orb-sm text-orb-text-2">{props.note}</p>
+        </Show>
       </div>
     </>
   );

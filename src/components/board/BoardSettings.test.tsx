@@ -3,7 +3,7 @@
 // keep the switch exactly as it was. The server function (updateBoard) and
 // MCP update_board enforce the same rule — this pins the UI half.
 import { describe, expect, it, vi } from 'vitest';
-import { render } from '@solidjs/testing-library';
+import { fireEvent, render } from '@solidjs/testing-library';
 import { flush } from 'solid-js';
 
 import { closeQuestion, question } from '../../lib/confirm';
@@ -114,7 +114,7 @@ describe('BoardSettings mention access — workspace admin', () => {
     flush();
 
     const toggle = utils.getByRole('switch');
-    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(toggle).toBeChecked();
     expect(utils.container.textContent).toContain('Anyone with access can grant board access');
     expect(utils.container.textContent).toContain('the author can let them in directly');
   });
@@ -135,6 +135,9 @@ describe('BoardSettings mention access — workspace admin', () => {
 
 // ── taking access away asks first (ADR-0047) ──────────────────────────────
 
+const take = (utils: ReturnType<typeof harness>['utils']) =>
+  fireEvent.change(utils.getByLabelText('Access for Morgan Member'), { target: { value: '' } });
+
 describe('BoardSettings access — None', () => {
   it('asks before it takes access away', () => {
     const { utils, onChangeAccess } = harness({
@@ -142,10 +145,12 @@ describe('BoardSettings access — None', () => {
       accessDelegation: true,
       access: 'edit',
     });
-    utils.getByRole('button', { name: 'None' }).click();
+    take(utils);
     flush();
     expect(onChangeAccess).not.toHaveBeenCalled();
     expect(question()?.action).toBe('Remove access');
+    // Not taken yet, so the list still says what they have.
+    expect(utils.getByLabelText('Access for Morgan Member')).toHaveValue('edit');
     void question()?.run();
     expect(onChangeAccess).toHaveBeenCalledWith(MEMBER_ID, null);
     closeQuestion();
@@ -158,7 +163,7 @@ describe('BoardSettings access — None', () => {
       accessDelegation: true,
       access: null,
     });
-    utils.getByRole('button', { name: 'None' }).click();
+    take(utils);
     flush();
     expect(onChangeAccess).not.toHaveBeenCalled();
     expect(question()).toBeNull();

@@ -87,18 +87,8 @@ export function CardDrawer(props: CardDrawerProps) {
   document.addEventListener('keydown', onDrawerKey);
   onCleanup(() => document.removeEventListener('keydown', onDrawerKey));
 
-  // The assignee picker closes on click-away (document-level listener;
-  // the picker's own subtree stops propagation).
-  const onPickerAway = (event: MouseEvent) => {
-    const target = event.target as HTMLElement | null;
-    if (pickerOpen() && !target?.closest?.('[data-assign-picker]')) setPickerOpen(false);
-  };
-  document.addEventListener('mousedown', onPickerAway);
-  onCleanup(() => document.removeEventListener('mousedown', onPickerAway));
-
   // Description: rendered markdown by default, textarea when editing.
   const [editingBody, setEditingBody] = createSignal(false);
-  const [pickerOpen, setPickerOpen] = createSignal(false);
 
   // The tab is in the address, so back, refresh and a link keep it; changing
   // it replaces the history step.
@@ -316,11 +306,20 @@ export function CardDrawer(props: CardDrawerProps) {
         ]}
         value={tab()}
         onChange={(id) => setTab(id as CardTab)}
+        actions={
+          <Show
+            when={tab() === 'comments'}
+            fallback={
+              <Show when={tab() === 'details'}>
+                <OfflineNote label="Offline · read only" />
+              </Show>
+            }
+          >
+            <ChatPrefMenu scopeType="card" scopeId={cardIdNow()} />
+          </Show>
+        }
       >
         <Show when={tab() === 'details'}>
-          <div class="flex shrink-0 justify-end px-5 pt-1 empty:hidden">
-            <OfflineNote label="Offline · read only" />
-          </div>
           <DetailsPanel
             card={card()}
             canEdit={props.canEdit}
@@ -334,8 +333,6 @@ export function CardDrawer(props: CardDrawerProps) {
             workspaceTags={props.workspaceTags}
             lists={props.lists}
             onMove={(listId) => props.onMove(cardIdNow(), listId)}
-            pickerOpen={pickerOpen()}
-            setPickerOpen={setPickerOpen}
             editingBody={editingBody()}
             startEditing={drafts.startEditing}
             saveBody={drafts.saveBody}
@@ -366,9 +363,6 @@ export function CardDrawer(props: CardDrawerProps) {
         </Show>
 
         <Show when={tab() === 'comments'}>
-          <div class="flex shrink-0 justify-end px-5 pt-1">
-            <ChatPrefMenu scopeType="card" scopeId={cardIdNow()} />
-          </div>
           <ChatPanel
             card={card()}
             canEdit={props.canEdit}

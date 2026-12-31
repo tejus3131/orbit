@@ -1,12 +1,16 @@
 // The card's Details tab: list, people, priority, tags, who made it and the
 // description. Render-only: every signal stays with the drawer (props in,
 // events out) so tab switches never reset a draft or an open editor.
-import { For, Show } from 'solid-js';
+import { Show } from 'solid-js';
 
-import { PriorityPill } from '../../PriorityPill';
-import { TagChip } from '../../TagChip';
+import { Button } from '../../ui/Button';
+import { Icon } from '../../ui/Icon';
+import { Property, PropertyList } from '../../ui/Property';
+import { SectionTitle } from '../../ui/SectionTitle';
+import { Select } from '../../ui/Select';
 import { SmartTextarea } from '../SmartTextarea';
 import { AssignPicker } from '../AssignPicker';
+import { PrioritySelect } from '../PrioritySelect';
 import { TagInput } from '../TagInput';
 import { renderMarkdown, type MarkdownContext } from '../../../lib/markdown';
 import type { CardView, CrossCard, ListRow } from '../../../lib/boards';
@@ -29,8 +33,6 @@ export function DetailsPanel(props: {
   workspaceTags: { id: string; name: string }[];
   lists: ListRow[];
   onMove: (listId: string) => void;
-  pickerOpen: boolean;
-  setPickerOpen: (open: boolean) => void;
   editingBody: boolean;
   startEditing: () => void;
   /** `explicit` is a Save press or ⌘↵: it may replace a teammate's text. */
@@ -46,144 +48,70 @@ export function DetailsPanel(props: {
   onBodyClick: (event: MouseEvent) => void;
   onBodyHover: (event: MouseEvent) => void;
 }) {
+  const editDescription = () => (
+    <Button variant="ghost" size="sm" data-start-edit="true" onClick={props.startEditing}>
+      Edit
+    </Button>
+  );
   return (
     <div
       data-scroll-area="card"
-      class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-3"
+      class="flex min-h-0 flex-1 flex-col gap-orb-5 overflow-y-auto p-orb-4"
     >
-      {/* assignment block */}
-      <div class="flex flex-col gap-2">
-        <div class="flex flex-wrap items-center gap-1.5">
-          <span class="w-16 shrink-0 text-xs font-medium text-neutral-400">List</span>
-          <Show
-            when={props.canEdit && !props.card?.resolved_at}
-            fallback={
-              <span class="text-xs text-neutral-500 dark:text-neutral-300">
-                {props.lists.find((list) => list.id === props.card?.list_id)?.name ?? '…'}
-              </span>
-            }
-          >
-            <select
-              aria-label="List"
-              class="max-w-48 py-1 text-xs"
-              value={props.card?.list_id ?? ''}
-              onChange={(event) => props.onMove(event.currentTarget.value)}
+      {/* Names here open the same hover card as in text. */}
+      <div onClick={props.onBodyClick} onMouseOver={props.onBodyHover}>
+        <PropertyList>
+          <Property label="List">
+            <Show
+              when={props.canEdit && !props.card?.resolved_at}
+              fallback={props.lists.find((list) => list.id === props.card?.list_id)?.name ?? '…'}
             >
-              <For each={props.lists}>
-                {(list) => (
-                  <option value={list.id} selected={list.id === props.card?.list_id}>
-                    {list.name}
-                  </option>
-                )}
-              </For>
-            </select>
-          </Show>
-        </div>
-        <div class="flex flex-wrap items-center gap-1.5">
-          <span class="w-16 shrink-0 text-xs font-medium text-neutral-400">Assigned</span>
-          <AssignPicker
-            assignees={props.card?.assignees ?? []}
-            members={props.members}
-            canEdit={props.canEdit}
-            open={props.pickerOpen}
-            setOpen={props.setPickerOpen}
-            onChange={(assignees) => props.onUpdate({ assignees })}
-          />
-        </div>
-
-        <div class="flex flex-wrap items-center gap-1.5">
-          <span class="w-16 shrink-0 text-xs font-medium text-neutral-400">Priority</span>
-          <Show
-            when={props.canEdit}
-            fallback={
-              <Show
-                when={props.card?.priority}
-                fallback={<span class="text-xs text-neutral-400">None</span>}
-              >
-                {(priority) => <PriorityPill priority={priority()} />}
-              </Show>
-            }
-          >
-            <select
-              aria-label="Priority"
-              class="w-28 py-1 text-xs"
+              <Select
+                quiet
+                aria-label="List"
+                value={props.card?.list_id ?? ''}
+                options={props.lists.map((list) => ({ value: list.id, label: list.name }))}
+                onChange={props.onMove}
+              />
+            </Show>
+          </Property>
+          <Property label="Assigned">
+            <AssignPicker
+              links
+              assignees={props.card?.assignees ?? []}
+              members={props.members}
+              canEdit={props.canEdit}
+              onChange={(assignees) => props.onUpdate({ assignees })}
+            />
+          </Property>
+          <Property label="Priority">
+            <PrioritySelect
               value={props.card?.priority ?? ''}
-              onChange={(event) =>
-                props.onUpdate({
-                  priority: (event.currentTarget.value || null) as string | null,
-                })
-              }
-            >
-              <option value="">None</option>
-              <option value="urgent">Urgent</option>
-              <option value="high">High</option>
-              <option value="medium">Medium</option>
-              <option value="low">Low</option>
-            </select>
-          </Show>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-1.5">
-          <span class="w-16 shrink-0 text-xs font-medium text-neutral-400">Tags</span>
-          <For each={props.card?.tags ?? []}>
-            {(tag) => (
-              <TagChip tagId={tag.id} fallbackName={tag.name} variant="drawer">
-                <Show when={props.canEdit}>
-                  <button
-                    type="button"
-                    class="text-sky-400 hover:text-sky-700 dark:hover:text-sky-100"
-                    title={`Remove #${tag.name}`}
-                    onClick={() =>
-                      props.onUpdate({
-                        tags: (props.card?.tags ?? []).filter((t) => t.id !== tag.id),
-                      })
-                    }
-                  >
-                    ×
-                  </button>
-                </Show>
-              </TagChip>
-            )}
-          </For>
-          <Show when={props.canEdit}>
+              canEdit={props.canEdit}
+              onChange={(priority) => props.onUpdate({ priority: priority || null })}
+            />
+          </Property>
+          <Property label="Tags">
             <TagInput
+              links
+              tags={props.card?.tags ?? []}
               workspaceTags={props.workspaceTags}
               workspaceId={props.workspaceId}
-              onAdd={(tag) => {
-                if (!(props.card?.tags ?? []).some((t) => t.id === tag.id))
-                  props.onUpdate({ tags: [...(props.card?.tags ?? []), tag] });
-              }}
+              canEdit={props.canEdit}
+              onChange={(tags) => props.onUpdate({ tags })}
             />
-          </Show>
-        </div>
-        <CardLinksRow
-          card={props.card}
-          cards={props.cards}
-          canEdit={props.canEdit}
-          onMark={props.onMark}
-        />
+          </Property>
+          <CardLinksRow
+            card={props.card}
+            cards={props.cards}
+            canEdit={props.canEdit}
+            onMark={props.onMark}
+          />
+        </PropertyList>
       </div>
 
-      {/* provenance: who created the card and when */}
-      <p class="text-[11px] text-neutral-400">
-        Created by{' '}
-        <span class="font-medium text-neutral-500 dark:text-neutral-300">
-          {props.members.find((m) => m.person_id === props.card?.created_by)?.display_name ??
-            'a former member'}
-        </span>
-        <Show when={props.card?.created_at}>
-          {' '}
-          ·{' '}
-          {new Date(props.card!.created_at).toLocaleDateString(undefined, {
-            month: 'short',
-            day: 'numeric',
-          })}
-        </Show>
-      </p>
-
       {/* description — saves on leaving the editor, or ⌘↵ */}
-      <div
-        class="flex flex-col gap-1.5"
+      <section
         onFocusOut={(event) => {
           // Opening the editor removes the focused Edit button, which also
           // fires focusout; that is not leaving the editor.
@@ -194,55 +122,49 @@ export function DetailsPanel(props: {
           if (!next || !event.currentTarget.contains(next)) props.saveBody();
         }}
       >
-        <div class="flex items-center justify-between">
-          <label class="text-xs font-semibold uppercase tracking-wider text-neutral-400">
+        <Show
+          when={props.editingBody || props.card?.description || !props.canEdit}
+          fallback={
+            <span class="-ml-orb-2 block">
+              <Button variant="ghost" data-start-edit="true" onClick={props.startEditing}>
+                <Icon name="plus" />
+                Add a description
+              </Button>
+            </span>
+          }
+        >
+          <SectionTitle
+            actions={<Show when={props.canEdit && !props.editingBody}>{editDescription()}</Show>}
+          >
             Description
-          </label>
+          </SectionTitle>
           <Show
-            when={!props.editingBody}
+            when={props.editingBody}
             fallback={
-              <span class="flex gap-2 text-xs">
-                <button
-                  type="button"
-                  class="rounded-md px-2 py-0.5 font-medium text-orb-accent-text hover:bg-orb-bg-2"
-                  // A press must not blur the editor first (that saves).
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => props.saveBody(true)}
-                >
-                  Save
-                </button>
-                <button
-                  type="button"
-                  class="rounded-md px-2 py-0.5 font-medium text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => props.cancelBody()}
-                >
-                  Cancel
-                </button>
-              </span>
+              <Show
+                when={props.card?.description}
+                fallback={<p class="text-orb-md text-orb-text-2">No description</p>}
+              >
+                <div
+                  // markdown-rendered card body; clicks on #citations open that card
+                  class="prose-card text-orb-base"
+                  onClick={props.onBodyClick}
+                  onMouseOver={props.onBodyHover}
+                  // oxlint-disable-next-line solid/no-innerhtml -- renderMarkdown() sanitizes (DOMPurify) and re-whitelists iframe hosts
+                  innerHTML={renderMarkdown(props.card?.description ?? '', props.markdownContext())}
+                />
+              </Show>
             }
           >
-            <Show when={props.canEdit}>
-              <button
-                type="button"
-                class="rounded-md px-2 py-0.5 font-medium text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
-                data-start-edit="true"
-                onClick={props.startEditing}
+            <Show when={props.bodyConflict}>
+              <p
+                role="alert"
+                class="mb-orb-2 rounded-orb-sm bg-orb-warning-tint p-orb-2 text-orb-sm text-orb-text"
               >
-                {props.card?.description ? 'Edit' : 'Add description'}
-              </button>
+                Someone else changed the description while you were editing. Save replaces theirs;
+                Cancel keeps it.
+              </p>
             </Show>
-          </Show>
-        </div>
-        <Show when={props.editingBody && props.bodyConflict}>
-          <p role="alert" class="rounded-lg bg-orb-warning-tint p-2 text-sm text-orb-text">
-            Someone else changed the description while you were editing. Save replaces theirs;
-            Cancel keeps it.
-          </p>
-        </Show>
-        <Show
-          when={!props.editingBody}
-          fallback={
             <SmartTextarea
               value={props.bodyDraft}
               onInput={props.setBodyDraft}
@@ -262,31 +184,39 @@ export function DetailsPanel(props: {
                 'Describe the task — **markdown**, image links, #12 references, @name mentions'
               }
             />
-          }
-        >
-          <Show
-            when={props.card?.description}
-            fallback={
-              <p class="rounded-lg border border-dashed border-neutral-200 p-3 text-sm text-neutral-400 dark:border-neutral-700">
-                No description yet — that's the full task: markdown, images, video links, #12
-                citations.
-              </p>
-            }
-          >
+            {/* A press must not blur the editor first (that saves). */}
             <div
-              // markdown-rendered card body; clicks on #citations open that card
-              class="prose-card text-sm leading-relaxed"
-              onClick={props.onBodyClick}
-              onMouseOver={props.onBodyHover}
-              // oxlint-disable-next-line solid/no-innerhtml -- renderMarkdown() sanitizes (DOMPurify) and re-whitelists iframe hosts
-              innerHTML={renderMarkdown(props.card?.description ?? '', props.markdownContext())}
-            />
+              class="flex justify-end gap-orb-2 pt-orb-2"
+              onMouseDown={(event) => event.preventDefault()}
+            >
+              <Button variant="ghost" size="sm" onClick={() => props.cancelBody()}>
+                Cancel
+              </Button>
+              <Button size="sm" onClick={() => props.saveBody(true)}>
+                Save
+              </Button>
+            </div>
           </Show>
         </Show>
-      </div>
+      </section>
+
       <Show when={props.card?.number ? props.card.id : null}>
         {(id) => <AgentNotes subject={{ card_id: id() }} canEdit={props.canEdit} />}
       </Show>
+
+      <p class="text-orb-sm text-orb-text-3">
+        Created by{' '}
+        {props.members.find((m) => m.person_id === props.card?.created_by)?.display_name ??
+          'a former member'}
+        <Show when={props.card?.created_at}>
+          {' on '}
+          {new Date(props.card!.created_at).toLocaleDateString(undefined, {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+          })}
+        </Show>
+      </p>
     </div>
   );
 }

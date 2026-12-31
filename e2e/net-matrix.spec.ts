@@ -336,7 +336,7 @@ test('flaky: a 503 add-list auto-retries and lands once', async ({ browser }) =>
       { timeout: 30_000 },
     );
 
-    await page.getByRole('button', { name: '+ Add list' }).click();
+    await page.getByRole('button', { name: 'Add list', exact: true }).click();
     await page.getByPlaceholder('List name…').fill(listName);
     await page.getByRole('button', { name: 'Add list', exact: true }).click();
     await expect(column(page, listName)).toBeVisible();

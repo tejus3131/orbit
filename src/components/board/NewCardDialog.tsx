@@ -1,31 +1,25 @@
 // A new card with everything on it, made in one go. What is typed is kept per
 // board for this tab, so closing the form by accident loses nothing.
-import { For, Show, createSignal, onCleanup, untrack } from 'solid-js';
+import { createSignal, onCleanup, untrack } from 'solid-js';
 
 import type { NewCardExtra } from '../../lib/board-ops';
 import type { CardView, CrossCard, ListRow } from '../../lib/boards';
 import { linkKey } from '../../lib/card-links';
 import { track } from '../../lib/telemetry';
 import type { Member, TeamView } from '../../lib/workspaces';
-import { TagChip } from '../TagChip';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import { Field, Input } from '../ui/Input';
+import { Property, PropertyList } from '../ui/Property';
 import { Select } from '../ui/Select';
 import { AssignPicker } from './AssignPicker';
-import { LinkChip } from './CardMarks';
+import { LinkPicker, linkProblem } from './LinkPicker';
+import { PrioritySelect } from './PrioritySelect';
 import { SmartTextarea } from './SmartTextarea';
 import { TagInput } from './TagInput';
 
 type Draft = Required<NewCardExtra> & { listId: string; title: string };
 
-const PRIORITIES = [
-  { value: '', label: 'None' },
-  { value: 'urgent', label: 'Urgent' },
-  { value: 'high', label: 'High' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'low', label: 'Low' },
-];
 const EMPTY: Draft = {
   listId: '',
   title: '',
@@ -35,7 +29,6 @@ const EMPTY: Draft = {
   assignees: [],
   links: [],
 };
-const LABEL = 'w-16 shrink-0 text-orb-xs font-medium text-orb-text-2';
 
 const draftKey = (boardId: string) => `orb-draft:new-card:${boardId}`;
 
@@ -81,10 +74,9 @@ export function NewCardDialog(props: {
     return props.listId ? { ...kept, listId: props.listId } : kept;
   });
   const [draft, setDraft] = createSignal(now);
-  const [picking, setPicking] = createSignal(false);
-  const [link, setLink] = createSignal('');
-  const [problem, setProblem] = createSignal<string | null>(null);
-  let typedLink = '';
+  /** The address last typed was refused: the next press says so instead of
+   *  leaving it out unseen. */
+  let linkRefused = false;
   let sent = false;
 
   const change = (patch: Partial<Draft>) => {
@@ -92,32 +84,15 @@ export function NewCardDialog(props: {
     setDraft(now);
     keepDraft(boardId, now);
   };
-  const typeLink = (text: string) => {
-    typedLink = text;
-    setLink(text);
-    setProblem(null);
-  };
   // The list a draft was for may be gone.
   const listId = () =>
     (props.lists.find((list) => list.id === draft().listId) ?? props.lists[0])?.id ?? '';
 
-  /** Take the typed address in. False when it cannot be a link here. */
-  const addLink = (): boolean => {
-    const url = typedLink.trim();
-    if (!url) return true;
-    const key = linkKey(url);
-    const other = props.cards.find(
-      (card) => !card.resolved_at && card.links?.some((entry) => entry.key === key),
-    );
-    if (!key) setProblem('Paste a web address that starts with https://');
-    else if (other) setProblem(`This link is already on #${other.number} “${other.title}”.`);
-    else {
-      if (!now.links.some((entry) => linkKey(entry) === key))
-        change({ links: [...now.links, url] });
-      typeLink('');
-      return true;
-    }
-    return false;
+  const addLink = (url: string): string | null => {
+    const problem = linkProblem(url, props.cards);
+    linkRefused = problem !== null;
+    if (!problem) change({ links: [...now.links, url] });
+    return problem;
   };
 
   // How often a card is started and left, and how long one takes.
@@ -132,7 +107,11 @@ export function NewCardDialog(props: {
 
   const add = () => {
     const title = now.title.trim();
-    if (sent || !props.canEdit || !title || !listId() || !addLink()) return;
+    if (sent || !props.canEdit || !title || !listId()) return;
+    if (linkRefused) {
+      linkRefused = false;
+      return;
+    }
     sent = true;
     keepDraft(boardId, null);
     const { description, priority, tags, assignees, links } = now;
@@ -165,9 +144,6 @@ export function NewCardDialog(props: {
             add();
           }
         }}
-        onClick={(event) => {
-          if (!event.target.closest('[data-assign-picker]')) setPicking(false);
-        }}
       >
         <Field label="Title">
           <Input
@@ -185,98 +161,51 @@ export function NewCardDialog(props: {
             }}
           />
         </Field>
-        <div class="grid grid-cols-2 gap-orb-3">
-          <Field label="List">
+        <PropertyList>
+          <Property label="List">
             <Select
+              quiet
+              aria-label="List"
               value={listId()}
               options={props.lists.map((list) => ({ value: list.id, label: list.name }))}
               onChange={(value) => change({ listId: value })}
             />
-          </Field>
-          <Field label="Priority">
-            <Select
+          </Property>
+          <Property label="Assigned">
+            <AssignPicker
+              assignees={draft().assignees}
+              members={props.members}
+              canEdit
+              onChange={(assignees) => change({ assignees })}
+            />
+          </Property>
+          <Property label="Priority">
+            <PrioritySelect
               value={draft().priority}
-              options={PRIORITIES}
+              canEdit
               onChange={(priority) => change({ priority })}
             />
-          </Field>
-        </div>
-        <div class="flex flex-wrap items-center gap-1.5">
-          <span class={LABEL}>Assigned</span>
-          <AssignPicker
-            assignees={draft().assignees}
-            members={props.members}
-            canEdit
-            open={picking()}
-            setOpen={setPicking}
-            onChange={(assignees) => change({ assignees })}
-          />
-        </div>
-        <div class="flex flex-wrap items-center gap-1.5">
-          <span class={LABEL}>Tags</span>
-          <For each={draft().tags}>
-            {(tag) => (
-              <TagChip tagId={tag.id} fallbackName={tag.name} variant="drawer">
-                <button
-                  type="button"
-                  class="text-orb-text-3 hover:text-orb-text"
-                  aria-label={`Remove #${tag.name}`}
-                  onClick={() => change({ tags: now.tags.filter((t) => t.id !== tag.id) })}
-                >
-                  ×
-                </button>
-              </TagChip>
-            )}
-          </For>
-          <TagInput
-            workspaceTags={props.workspaceTags}
-            workspaceId={props.workspaceId}
-            onAdd={({ id, name }) => {
-              if (!now.tags.some((t) => t.id === id)) change({ tags: [...now.tags, { id, name }] });
-            }}
-          />
-        </div>
-        <div class="flex flex-wrap items-center gap-1.5">
-          <span class={LABEL}>Links</span>
-          <For each={draft().links}>
-            {(url) => (
-              <LinkChip link={{ url, key: linkKey(url) ?? url }}>
-                <button
-                  type="button"
-                  class="text-orb-text-3 hover:text-orb-text"
-                  aria-label={`Remove link ${url}`}
-                  onClick={() => change({ links: now.links.filter((other) => other !== url) })}
-                >
-                  ×
-                </button>
-              </LinkChip>
-            )}
-          </For>
-          <span class="min-w-40 flex-1">
-            <Input
-              inputmode="url"
-              autocomplete="off"
-              aria-label="Link address"
-              placeholder="https://…"
-              invalid={!!problem()}
-              value={link()}
-              onInput={typeLink}
-              onBlur={() => void addLink()}
-              onKeyDown={(event) => {
-                if (event.key !== 'Enter' || event.metaKey || event.ctrlKey) return;
-                event.preventDefault();
-                addLink();
-              }}
+          </Property>
+          <Property label="Tags">
+            <TagInput
+              tags={draft().tags}
+              workspaceTags={props.workspaceTags}
+              workspaceId={props.workspaceId}
+              canEdit
+              onChange={(tags) => change({ tags })}
             />
-          </span>
-          <Show when={problem()}>
-            <p role="alert" class="w-full text-orb-xs text-orb-danger">
-              {problem()}
-            </p>
-          </Show>
-        </div>
+          </Property>
+          <Property label="Links">
+            <LinkPicker
+              links={draft().links.map((url) => ({ url, key: linkKey(url) ?? url }))}
+              canEdit
+              onAdd={addLink}
+              onRemove={(url) => change({ links: now.links.filter((other) => other !== url) })}
+            />
+          </Property>
+        </PropertyList>
         <div>
-          <span class="mb-1 block text-orb-xs font-medium text-orb-text-2">Description</span>
+          <span class="mb-1 block text-orb-sm font-medium text-orb-text-2">Description</span>
           <SmartTextarea
             value={draft().description}
             onInput={(description) => change({ description })}

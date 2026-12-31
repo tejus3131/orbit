@@ -1,7 +1,10 @@
 // The filter controls in the board header, and the chips row under it that
 // says what is being filtered (W3).
-import { For, Show } from 'solid-js';
+import { For, Match, Show, Switch } from 'solid-js';
 
+import { Avatar } from '../../Avatar';
+import { PRIORITIES, PriorityPill } from '../../PriorityPill';
+import { TagChip } from '../../TagChip';
 import { Button } from '../../ui/Button';
 import { Checkbox } from '../../ui/Choice';
 import { Icon } from '../../ui/Icon';
@@ -11,9 +14,7 @@ import type { FilterKind } from '../../../lib/board-filters';
 import type { BoardActions } from './create-board-actions';
 import type { BoardFilterState } from './create-board-filters';
 
-const PRIORITIES = ['urgent', 'high', 'medium', 'low'];
-
-type Option = { kind: FilterKind; value: string; label: string };
+type Option = { kind: FilterKind; value: string; label: string; src?: string | null };
 
 function options(detail: ReturnType<BoardActions['detail']>): [string, Option[]][] {
   return [
@@ -24,6 +25,7 @@ function options(detail: ReturnType<BoardActions['detail']>): [string, Option[]]
           kind: 'people' as const,
           value: member.person_id,
           label: member.display_name ?? member.email ?? 'member',
+          src: member.avatar_url,
         })),
         ...detail.teams.map((team) => ({
           kind: 'people' as const,
@@ -45,6 +47,24 @@ function options(detail: ReturnType<BoardActions['detail']>): [string, Option[]]
       })),
     ],
   ];
+}
+
+/** A person, tag or priority as it looks on a card. */
+function Label(props: { option: Option }) {
+  return (
+    <Switch>
+      <Match when={props.option.kind === 'people'}>
+        <Avatar src={props.option.src} name={props.option.label} size="xs" />
+        <span class="min-w-0 truncate">{props.option.label}</span>
+      </Match>
+      <Match when={props.option.kind === 'tags'}>
+        <TagChip tagId={props.option.value} fallbackName={props.option.label.slice(1)} />
+      </Match>
+      <Match when={props.option.kind === 'priorities'}>
+        <PriorityPill priority={props.option.value} size="md" />
+      </Match>
+    </Switch>
+  );
 }
 
 export function FilterButtons(props: { state: BoardFilterState; detail: BoardActions['detail'] }) {
@@ -84,11 +104,11 @@ export function FilterButtons(props: { state: BoardFilterState; detail: BoardAct
             {([title, list]) => (
               <Show when={list.length > 0}>
                 <fieldset class="flex flex-col items-start gap-orb-1">
-                  <legend class="text-orb-xs font-medium text-orb-text-3">{title}</legend>
+                  <legend class="text-orb-sm text-orb-text-2">{title}</legend>
                   <For each={list}>
                     {(option) => (
                       <Checkbox
-                        label={option.label}
+                        label={<Label option={option} />}
                         checked={props.state.filters()[option.kind].includes(option.value)}
                         onChange={() => props.state.toggle(option.kind, option.value)}
                       />

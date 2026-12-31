@@ -49,9 +49,13 @@ test('the pane stays closed, a full card is made in one go, priorities take a co
     await form.getByLabel('Title').fill(title);
     await form.getByLabel('List').selectOption({ label: 'In progress' });
     await form.getByLabel('Priority').selectOption('urgent');
-    await form.getByRole('button', { name: '+ Assign' }).click();
-    await form.getByRole('button', { name: 'Olivia Owner' }).click();
-    await form.getByLabel('Link address').fill(`https://example.com/${run}`);
+    await form.getByRole('button', { name: 'Add people' }).click();
+    await form.getByRole('option', { name: 'Olivia Owner' }).click();
+    await page.keyboard.press('Escape');
+    await expect(form.getByRole('button', { name: 'Add people' })).toBeFocused();
+    // Not sent with Enter: leaving the field takes the address in.
+    await form.getByRole('button', { name: 'Add a link' }).click();
+    await form.getByPlaceholder('Paste a link…').fill(`https://example.com/${run}`);
     // Enter, a paste, the buttons and undo, all as a person does them.
     const text = form.locator('[contenteditable]');
     await text.click();

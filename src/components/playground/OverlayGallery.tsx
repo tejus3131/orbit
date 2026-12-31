@@ -31,6 +31,14 @@ export function OverlayGallery() {
             { label: 'Delete', icon: 'trash', danger: true, onSelect: () => say('Deleted') },
           ]}
         />
+        <Menu
+          button="Notify me"
+          title="Notify me about"
+          items={[
+            { label: 'Everything', hint: 'Each message', checked: false, onSelect: () => {} },
+            { label: 'Mentions', hint: 'You or your teams', checked: true, onSelect: () => {} },
+          ]}
+        />
         <Popover button="Who can see this?">Everyone in the workspace.</Popover>
         <EmojiPicker value={emoji()} onPick={setEmoji} />
         <span class="w-40">

@@ -1,5 +1,5 @@
-// Tabs: a grey selection with an accent bar, arrow keys between them, and no
-// motion when switching.
+// Tabs: words on the same left edge as what is below them, an accent bar under
+// the chosen one, arrow keys between them, and no motion when switching.
 import type { JSX } from '@solidjs/web';
 import { For, Show, createUniqueId } from 'solid-js';
 
@@ -15,6 +15,8 @@ export function Tabs(props: {
   children: JSX.Element;
   /** Take the parent's height; the panel then scrolls its own content. */
   fill?: boolean;
+  /** What else belongs to the row, at its right end. */
+  actions?: JSX.Element;
 }) {
   const base = createUniqueId();
   const tabId = (id: string) => `${base}-tab-${id}`;
@@ -29,39 +31,47 @@ export function Tabs(props: {
   return (
     <div class={{ 'flex min-h-0 flex-1 flex-col': props.fill }}>
       <div
-        role="tablist"
-        aria-label={props.label}
-        class={['flex gap-orb-1 border-b border-orb-line', { 'px-orb-3': props.fill }]}
-        onKeyDown={(event) => {
-          if (event.key === 'ArrowRight') step(event, 1);
-          if (event.key === 'ArrowLeft') step(event, -1);
-        }}
+        class={[
+          'flex shrink-0 items-center justify-between gap-orb-3 border-b border-orb-line',
+          { 'px-orb-4': props.fill },
+        ]}
       >
-        <For each={props.tabs}>
-          {(tab) => (
-            <button
-              type="button"
-              role="tab"
-              id={tabId(tab.id)}
-              aria-selected={props.value === tab.id ? 'true' : 'false'}
-              aria-controls={`${base}-panel`}
-              tabindex={props.value === tab.id ? 0 : -1}
-              onClick={() => props.onChange(tab.id)}
-              class={[
-                'inline-flex h-(--orb-control-md) items-center gap-orb-2 rounded-t-orb-sm border-b-2 px-orb-3 text-orb-md font-medium pointer-coarse:min-h-11',
-                props.value === tab.id
-                  ? 'border-orb-accent-strong bg-orb-sel text-orb-text'
-                  : 'border-transparent text-orb-text-2 hover:bg-orb-bg-2',
-                FOCUS,
-              ]}
-            >
-              {tab.label}
-              <Show when={tab.count !== undefined}>
-                <span class="text-orb-xs tabular-nums text-orb-text-3">{tab.count}</span>
-              </Show>
-            </button>
-          )}
-        </For>
+        <div
+          role="tablist"
+          aria-label={props.label}
+          class="-mb-px flex min-w-0 gap-orb-4"
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowRight') step(event, 1);
+            if (event.key === 'ArrowLeft') step(event, -1);
+          }}
+        >
+          <For each={props.tabs}>
+            {(tab) => (
+              <button
+                type="button"
+                role="tab"
+                id={tabId(tab.id)}
+                aria-selected={props.value === tab.id ? 'true' : 'false'}
+                aria-controls={`${base}-panel`}
+                tabindex={props.value === tab.id ? 0 : -1}
+                onClick={() => props.onChange(tab.id)}
+                class={[
+                  'inline-flex h-9 items-center justify-center gap-orb-1 border-b-2 text-orb-md font-medium whitespace-nowrap pointer-coarse:min-h-11 pointer-coarse:min-w-11',
+                  props.value === tab.id
+                    ? 'border-orb-accent-strong text-orb-text'
+                    : 'border-transparent text-orb-text-2 hover:text-orb-text',
+                  FOCUS,
+                ]}
+              >
+                {tab.label}
+                <Show when={tab.count !== undefined}>
+                  <span class="text-orb-xs tabular-nums text-orb-text-3">{tab.count}</span>
+                </Show>
+              </button>
+            )}
+          </For>
+        </div>
+        <div class="flex shrink-0 items-center gap-orb-1 empty:hidden">{props.actions}</div>
       </div>
       <div
         role="tabpanel"

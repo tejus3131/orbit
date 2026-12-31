@@ -41,7 +41,7 @@ neutrals from `--orb-hue`; the accent roles are written out.
 
 Rules:
 
-- Selection is `sel` **and** an accent bar, border or check.
+- Selection is `sel` **and** an accent bar, border or check. `Tabs` need only the bar.
 - The accent fill is pale: it always carries a label or an icon.
 - Links in text are the text colour, underlined.
 - `src/styles/tokens.test.tsx` checks the contrast floors.
@@ -161,22 +161,23 @@ person starts, without anything to write. Only the button that was pressed is
 All in `src/components/ui/`, with no data of their own. Build on these
 before writing a new one.
 
-| Need                      | Use                                               |
-| ------------------------- | ------------------------------------------------- |
-| act                       | `Button`, `IconButton`                            |
-| enter                     | `Input`, `Textarea`, `Field`, `Select`            |
-| a fact and its control    | `PropertyList`, `Property`, `Select quiet`        |
-| head a part of a page     | `SectionTitle`                                    |
-| choose                    | `Checkbox`, `Radio`, `Switch`                     |
-| choose a day or a time    | `DatePicker`, `TimePicker`                        |
-| show who or what          | `EntityChip`, `Avatar`, `Badge`, `Icon`           |
-| float                     | `Menu`, `Popover`, `Tooltip`, `Dialog`, `Sheet`   |
-| ask before it is gone     | `askFirst` (draws `ConfirmDialog`), nothing else  |
-| answer                    | `ToastRegion`                                     |
-| switch views              | `Tabs`                                            |
-| wait, nothing, or failure | `Spinner`, `Skeleton`, `EmptyState`, `ErrorState` |
-| a whole page waiting      | `PageLoading`, `OrbitMark`                        |
-| a card or well            | `Surface`                                         |
+| Need                      | Use                                                 |
+| ------------------------- | --------------------------------------------------- |
+| act                       | `Button`, `IconButton`                              |
+| enter                     | `Input`, `Textarea`, `Field`, `Select`              |
+| a fact and its control    | `PropertyList`, `Property`, `Select quiet`          |
+| head a part of a page     | `SectionTitle`                                      |
+| choose                    | `Checkbox`, `Radio`, `Switch`, a `Menu`'s `checked` |
+| pick several, or add one  | `Picker`, with `ChipRemove` in each chip            |
+| choose a day or a time    | `DatePicker`, `TimePicker`                          |
+| show who or what          | `EntityChip`, `Avatar`, `Badge`, `Icon`             |
+| float                     | `Menu`, `Popover`, `Tooltip`, `Dialog`, `Sheet`     |
+| ask before it is gone     | `askFirst` (draws `ConfirmDialog`), nothing else    |
+| answer                    | `ToastRegion`                                       |
+| switch views              | `Tabs`                                              |
+| wait, nothing, or failure | `Spinner`, `Skeleton`, `EmptyState`, `ErrorState`   |
+| a whole page waiting      | `PageLoading`, `OrbitMark`                          |
+| a card or well            | `Surface`                                           |
 
 Interaction states are the same everywhere: hover is `bg-2` (or the accent
 hover on fills), pressed one step stronger, keyboard focus a 2px

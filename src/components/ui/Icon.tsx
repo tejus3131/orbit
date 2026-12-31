@@ -3,7 +3,7 @@
 // the icon is decoration and hidden from screen readers.
 import { ICON_PATHS, type IconName } from './icon-paths';
 
-export function Icon(props: { name: IconName; size?: 16 | 20 | 32; label?: string }) {
+export function Icon(props: { name: IconName; size?: 12 | 16 | 20 | 32; label?: string }) {
   return (
     <svg
       viewBox="0 0 256 256"

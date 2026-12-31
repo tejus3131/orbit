@@ -3,6 +3,8 @@
 import { For, Show } from 'solid-js';
 
 import { opReason, opSummary, retryCanHelp } from '../../lib/op-failures';
+import { Button, IconButton } from '../ui/Button';
+import { Icon } from '../ui/Icon';
 import type { PendingOp } from '../../lib/sync';
 
 /** Bottom-right stack of failed writes — the engine's error surface.
@@ -25,31 +27,29 @@ export function FailureToasts(props: {
   onDismiss: (id: string) => void;
 }) {
   return (
-    <div class="fixed bottom-4 right-4 z-50 flex w-80 flex-col gap-2">
+    <div class="fixed inset-x-orb-4 bottom-orb-4 z-(--orb-z-toast) ml-auto flex max-w-sm flex-col gap-orb-2">
       <For each={props.failures}>
         {(failure) => (
-          <div class="flex items-start gap-3 rounded-xl border border-red-200 bg-white p-3 text-sm shadow-lg dark:border-red-900 dark:bg-neutral-900">
-            <div class="flex-1">
-              <p class="font-medium">Couldn’t {opSummary(failure)}</p>
-              <p class="mt-0.5 text-xs text-neutral-400">{opReason(failure, props.kept)}</p>
+          <div class="flex items-start gap-orb-2 rounded-orb-md border border-orb-line bg-orb-surface-2 p-orb-3 text-orb-md text-orb-text shadow-orb-2">
+            <span class="mt-0.5 text-orb-danger">
+              <Icon name="warning-circle" />
+            </span>
+            <div class="min-w-0 flex-1">
+              <p class="font-medium break-words">Couldn’t {opSummary(failure)}</p>
+              <p class="text-orb-sm text-orb-text-2">{opReason(failure, props.kept)}</p>
             </div>
             <Show when={retryCanHelp(failure)}>
-              <button
-                type="button"
-                class="rounded-md bg-orb-accent px-2 py-1 text-xs font-semibold text-orb-on-accent hover:bg-orb-accent-hover"
-                onClick={() => props.onRetry(failure.id)}
-              >
+              <Button variant="secondary" size="sm" onClick={() => props.onRetry(failure.id)}>
                 Retry
-              </button>
+              </Button>
             </Show>
-            <button
-              type="button"
-              class="rounded-md px-1.5 py-1 text-xs text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
+            <IconButton
+              icon="x"
+              size="sm"
+              label="Dismiss"
               title="Dismiss"
               onClick={() => props.onDismiss(failure.id)}
-            >
-              ×
-            </button>
+            />
           </div>
         )}
       </For>

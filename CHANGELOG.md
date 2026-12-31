@@ -29,6 +29,8 @@ fixes bumps the patch.
 
 ### Changed
 
+- An open card, a new card and the board's settings have one calm look. People, tags and
+  links are picked from the same list, with a search field on top and the chosen ones ticked
 - Phones use their whole width: the strip at the side is gone, and a button at the top
   opens the left pane
 - The path at the top names the team, person, tag or connection you are looking at, and so

@@ -91,7 +91,7 @@ test('grant → a private board chip becomes a live chip in <1s, no refresh', as
       await expect(row).toBeVisible();
       // The clock: the criterion measures from the GRANT itself.
       grantStart = Date.now();
-      await row.getByRole('button', { name: 'View', exact: true }).click();
+      await row.getByRole('combobox').selectOption('view');
     });
 
     await test.step('Vic’s chip unlocks in <1s, no refresh', async () => {
@@ -119,10 +119,7 @@ test('grant → a private board chip becomes a live chip in <1s, no refresh', as
       await takeAccess(page, row);
       await openBoardSettings(page, BOARDS.private);
       await expect(row).toBeVisible();
-      await expect(row.getByRole('button', { name: 'None', exact: true })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      );
+      await expect(row.getByRole('combobox')).toHaveValue('');
     } catch (restoreError) {
       if (!failed) throw restoreError;
       // oxlint-disable-next-line no-console -- e2e runs in Node, not the app (j5's pattern).
@@ -187,13 +184,10 @@ test('revoke while viewing → the 403 face in-frame, the unsent draft saved loc
       await openBoardSettings(page, BOARDS.private);
       const row = accessRow(page, ROLES.member.name);
       await expect(row).toBeVisible();
-      await row.getByRole('button', { name: 'Write', exact: true }).click();
+      await row.getByRole('combobox').selectOption('edit');
       await openBoardSettings(page, BOARDS.private);
       await expect(row).toBeVisible();
-      await expect(row.getByRole('button', { name: 'Write', exact: true })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      );
+      await expect(row.getByRole('combobox')).toHaveValue('edit');
     } catch (restoreError) {
       if (!failed) throw restoreError;
       // oxlint-disable-next-line no-console -- e2e runs in Node, not the app (j5's pattern).

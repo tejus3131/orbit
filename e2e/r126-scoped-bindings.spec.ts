@@ -539,8 +539,8 @@ test('a teammate’s untag and unassign land live on the open board', async ({ p
     await test.step('the assign lands live (card_assignees, board_id filter)', async () => {
       const fetched = collectRefetches(page);
       const before = envelopes('card_assignee');
-      await actorDrawer.getByRole('button', { name: '+ Assign' }).click();
-      await actorDrawer.getByRole('button', { name: /Mia Member/ }).click();
+      await actorDrawer.getByRole('button', { name: 'Add people' }).click();
+      await actorDrawer.getByRole('option', { name: 'Mia Member' }).click();
       await expect(actorDrawer.getByTitle('Unassign Mia Member')).toBeVisible();
       // The avatar's title carries the member's name — the fold applied
       // on the viewer's side, in place, no navigation.
@@ -557,12 +557,13 @@ test('a teammate’s untag and unassign land live on the open board', async ({ p
     await test.step('the tag lands live (card_tags, board_id filter)', async () => {
       const fetched = collectRefetches(page);
       const before = envelopes('card_tag');
-      // Close the assign picker first — its dropdown overlays the rows
-      // below it while open.
-      await actorDrawer.getByRole('button', { name: '+ Assign' }).click();
-      const tagInput = actorDrawer.getByPlaceholder('+ tag…');
+      // Close the people first: the list lies over the rows below it.
+      await olivia.keyboard.press('Escape');
+      await actorDrawer.getByRole('button', { name: 'Add a tag' }).click();
+      const tagInput = actorDrawer.getByPlaceholder('Find or create a tag…');
       await tagInput.fill('bug');
       await tagInput.press('Enter');
+      await tagInput.press('Escape');
       await expect(actorDrawer.getByTitle('Remove #bug')).toBeVisible();
       await expect(card(page, 'Seed card 5').getByText('#bug', { exact: true })).toBeVisible();
       await holdFor(page, 1_500);
