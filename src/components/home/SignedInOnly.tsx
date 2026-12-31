@@ -9,11 +9,12 @@ import type { MeProfile } from '../../lib/auth';
 import { signInHref } from '../../lib/next-path';
 import { OfflineFallback } from '../OfflineFallback';
 import { StatusPage } from '../StatusPage';
+import { PageLoading } from '../ui/Feedback';
 
 export function SignedInOnly(props: { me: () => MeProfile | null; children: JSX.Element }) {
   const location = useLocation();
   return (
-    <Loading fallback={<span />}>
+    <Loading fallback={<PageLoading />}>
       <Show
         when={props.me()}
         fallback={

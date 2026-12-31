@@ -14,6 +14,8 @@ fixes bumps the patch.
   chat and a board's description. Buttons add headings, bold text, lists and links
 - An email now and then with the new blog posts. The same switch in Notifications turns
   it off
+- Orbit's logo shows what a page is doing: it turns while loading, fills while saving,
+  gets a tick when it worked, and breaks or goes dull when something is wrong
 
 ### Changed
 

@@ -1,0 +1,138 @@
+/* The mark's states (ADR-0044). Everything turns on the empty centre of the
+   mark, and each rule's resting value is its end state: with reduced motion
+   tokens.css makes every step instant, and what is left still says it. */
+
+.orb-mark {
+  display: block;
+  flex-shrink: 0;
+  overflow: visible;
+}
+.orb-mark g {
+  transform-box: view-box;
+  /* 812,527 in the artwork, measured from the view box's corner. */
+  transform-origin: 640px 640px;
+}
+.orb-mark-body {
+  transition: opacity var(--orb-dur-4) var(--orb-ease-out);
+}
+
+/* Loading: one lap, a rest as the true mark, and again. */
+.orb-mark[data-state='loading'] .orb-mark-body {
+  animation: orb-mark-lap 1.8s infinite;
+}
+.orb-mark[data-state='loading'] .orb-mark-top {
+  --orb-part: -55px -38px;
+  animation: orb-mark-part 1.8s infinite;
+}
+.orb-mark[data-state='loading'] .orb-mark-bottom {
+  --orb-part: 55px 38px;
+  animation: orb-mark-part 1.8s infinite;
+}
+@keyframes orb-mark-lap {
+  from {
+    animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
+  }
+  92%,
+  to {
+    rotate: 360deg;
+  }
+}
+@keyframes orb-mark-part {
+  46% {
+    translate: var(--orb-part);
+  }
+  92%,
+  to {
+    translate: 0 0;
+  }
+}
+
+/* Saving: fills most of the way and waits there. Only success fills it. */
+.orb-mark[data-state='saving'] .orb-mark-body {
+  opacity: 0.3;
+}
+.orb-mark-fill {
+  clip-path: inset(0);
+  transition: clip-path var(--orb-dur-4) var(--orb-ease-out);
+}
+.orb-mark[data-state='saving'] .orb-mark-fill {
+  clip-path: inset(18% 0 0 0);
+  transition: clip-path 3s var(--orb-ease-out);
+}
+@starting-style {
+  .orb-mark[data-state='saving'] .orb-mark-fill {
+    clip-path: inset(100% 0 0 0);
+  }
+}
+
+/* Success and issue: once, and they stay. */
+.orb-mark .orb-mark-badge {
+  transform-box: fill-box;
+  transform-origin: center;
+  stroke: var(--orb-on-solid);
+  stroke-width: 30;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  animation: orb-mark-pop var(--orb-dur-4) var(--orb-ease-spring) 150ms backwards;
+}
+.orb-mark-badge circle {
+  fill: var(--orb-mark-done);
+  stroke: none;
+}
+.orb-mark[data-state='success'] .orb-mark-badge path {
+  stroke-dasharray: 1;
+  animation: orb-mark-draw var(--orb-dur-4) var(--orb-ease-out) 350ms backwards;
+}
+@keyframes orb-mark-pop {
+  from {
+    scale: 0;
+  }
+}
+@keyframes orb-mark-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+.orb-mark[data-state='issue'] .orb-mark-badge circle {
+  fill: var(--orb-danger-solid);
+}
+.orb-mark[data-state='issue'] .orb-mark-body {
+  animation: orb-mark-shake 500ms ease-out;
+}
+.orb-mark[data-state='issue'] .orb-mark-top {
+  translate: -90px -62px;
+  rotate: -9deg;
+  animation: orb-mark-whole 200ms var(--orb-ease-out) 400ms backwards;
+}
+.orb-mark[data-state='issue'] .orb-mark-bottom {
+  translate: 90px 62px;
+  rotate: 7deg;
+  animation: orb-mark-whole 200ms var(--orb-ease-out) 400ms backwards;
+}
+@keyframes orb-mark-shake {
+  15%,
+  45%,
+  75% {
+    translate: -45px 0;
+  }
+  30%,
+  60%,
+  90% {
+    translate: 30px 0;
+  }
+}
+@keyframes orb-mark-whole {
+  from {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+}
+
+/* Offline: the same mark with the light off. Nothing is happening, so
+   nothing moves. */
+.orb-mark[data-state='offline'] .orb-mark-body {
+  opacity: 0.4;
+  filter: saturate(0.45);
+}

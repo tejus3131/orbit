@@ -21,6 +21,8 @@ import { Show, createEffect, createSignal, onSettled } from 'solid-js';
 import { brand } from '../lib/brand';
 import type { StatusVariant } from '../lib/errors/status-variant';
 import { Button } from './ui/Button';
+import { PageMark } from './ui/Feedback';
+import type { OrbitMarkState } from './ui/OrbitMark';
 
 /** One next step: href renders a link (primary renders it as the button),
  *  onClick renders a real button. */
@@ -133,6 +135,13 @@ const PRESETS: Record<
       'This page needs the network. Boards you\u2019ve already opened stay readable until you\u2019re back online.',
     primary: { label: 'Try again', onClick: RELOAD },
   },
+};
+
+/** Only where Orbit itself stopped: a wrong address or a missing right is not
+ *  a breakdown, and must not look like one. */
+const MARKS: Partial<Record<StatusVariant, OrbitMarkState>> = {
+  '500': 'issue',
+  offline: 'offline',
 };
 
 /** The primary action rendered as a link, wearing the Button primitive's
@@ -290,6 +299,7 @@ export function StatusPage(props: StatusPageProps) {
       <Title>
         {title()} - {brand.name}
       </Title>
+      <Show when={MARKS[props.variant]}>{(state) => <PageMark state={state()} size={88} />}</Show>
       <p
         aria-hidden="true"
         class="text-orb-xs font-semibold uppercase tracking-wider text-orb-text-3"

@@ -44,7 +44,7 @@ export function BadgeGallery() {
         <Avatar name="Ben Okafor" />
         <Avatar name="Mei" size={32} />
       </Row>
-      <Row label="Waiting — spinner after a second, skeleton on a cold load">
+      <Row label="Waiting — skeleton after 200 ms, spinner after a second">
         <Spinner />
         <div class="grid w-64 gap-2">
           <Skeleton />

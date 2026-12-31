@@ -69,6 +69,7 @@ decision as ADR-000N below.
 | [0041](./0041-older-tabs-keep-saving.md)                   | Older tabs keep saving after a release                                                                       | Accepted                                            | done                                       |
 | [0042](./0042-emails-need-an-approval.md)                  | Release and policy emails go out after their own approval                                                    | Accepted                                            | done                                       |
 | [0043](./0043-one-colour-butter.md)                        | Orbit has one colour                                                                                         | Accepted                                            | partial                                    |
+| [0044](./0044-the-mark-shows-state.md)                     | The mark shows what a page is doing, and an answered consent page ends                                       | Accepted                                            | done                                       |
 
 ## Adding a decision
 
