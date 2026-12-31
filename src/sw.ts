@@ -194,7 +194,6 @@ async function handleNavigation(request: Request): Promise<Response> {
     if (
       path.startsWith('/auth') ||
       path.startsWith('/welcome') ||
-      path.startsWith('/unavailable') ||
       path.startsWith('/usage-data') ||
       path.startsWith('/invite') ||
       path.startsWith('/api/') ||

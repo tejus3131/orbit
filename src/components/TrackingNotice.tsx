@@ -8,7 +8,7 @@ import { Loading, Show, createEffect, createMemo, createSignal, lazy, onSettled 
 
 import type { MeProfile } from '../lib/auth';
 import { mustAcceptTerms } from '../lib/consent-rules';
-import { accountPath, AUTH, UNAVAILABLE, USAGE_DATA, WELCOME } from '../lib/nav/addresses';
+import { accountPath, AUTH, USAGE_DATA, WELCOME } from '../lib/nav/addresses';
 import { trackingAvailable } from '../lib/telemetry';
 import {
   chooseTracking,
@@ -18,9 +18,9 @@ import {
   trackingChoice,
 } from '../lib/tracking-choice';
 
-/** Signing up, where the welcome page asks; the pages that have the
- *  switch; and the page for people who cannot come in. */
-const QUIET = [AUTH, WELCOME, USAGE_DATA, UNAVAILABLE, accountPath('data')];
+/** Signing up, where the welcome page asks, and the pages that have the
+ *  switch. */
+const QUIET = [AUTH, WELCOME, USAGE_DATA, accountPath('data')];
 
 const View = lazy(() =>
   import('./TrackingNoticeView').then((m) => ({ default: m.TrackingNoticeView })),

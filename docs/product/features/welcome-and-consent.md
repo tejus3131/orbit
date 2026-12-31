@@ -77,11 +77,19 @@ flowchart TD
 - **More, without a release:** the PostHog flag `open-in-country`, with a release
   condition on the person property `country` (two letters, such as `CA`). An answer is
   kept for five minutes.
-- **Everywhere else** pages lead to `/unavailable`. It opens from anywhere:
-  `/unavailable?country=DE` shows how it reads in Germany.
-- **Works from everywhere:** signing in, `/home/data`, the terms, the policy,
-  `/usage-data`, contact, unsubscribe and connected agents. No new account by email; one
-  made with Google or GitHub cannot get past the closed pages.
+- **Everywhere else** every address stays what it is, answers 403 and shows the closed
+  screen (`components/closed`): why, a way to write to us, and for somebody signed in
+  sign out, export and delete. No header, no footer, no link that would not open
+  ([ADR-0046](../../decisions/0046-a-closed-country-replaces-the-app.md)).
+- **Two parts do it.** `App.tsx`, the router's root, draws the closed screen in place of
+  the app, so the page is never made and reads nothing. `countryGate` refuses every
+  server function that is not in its short list, a new one too. An app that was open
+  before the trip reloads at the first refusal.
+- **Works from everywhere:** `/auth` (sign in only), unsubscribe, the export, and
+  agents that are already connected. No new account by email; one made with Google or
+  GitHub sees the closed screen.
+- **Trying it on preview:** add `?country=DE` to any address. It lasts an hour, or until
+  `?country=IN`. It can only close, never open.
 - **No country** (local, CI) is open. Unknown and Tor are closed.
 
 ## Events

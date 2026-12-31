@@ -157,12 +157,11 @@ describe('the sign-in screen', () => {
   it('creates no account where Orbit is not open, and still signs in', () => {
     document.documentElement.dataset.closed = 'DE';
     at('/auth?form=create');
-    const create = renderSignIn();
-    expect(create.getByText(/isn’t open in Germany yet/)).toBeInTheDocument();
-    expect(create.queryByLabelText('Email')).toBeNull();
-    cleanup();
-    at('/auth');
-    expect(renderSignIn().getByLabelText('Email')).toBeInTheDocument();
+    const screen = renderSignIn();
+    expect(screen.getByText(/isn’t open in Germany/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Email me a sign-in link' })).toBeInTheDocument();
+    // No form for new people, and no link to a page that would not open.
+    expect(screen.queryAllByRole('link')).toEqual([]);
     delete document.documentElement.dataset.closed;
   });
 

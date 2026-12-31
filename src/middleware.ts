@@ -39,7 +39,6 @@ import { shellRoute } from './server/shell';
 // titles into SERPs if indexed.
 const NOINDEX_PREFIXES = [
   '/welcome',
-  '/unavailable',
   '/invite/',
   '/unsubscribe/',
   '/mcp/authorize',

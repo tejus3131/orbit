@@ -255,12 +255,6 @@ declare module "virtual:file-routes" {
       $$route?: undefined;
     },
     {
-      path: "/unavailable";
-      page: true;
-      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/unavailable"), Extract<"default", keyof typeof import("./src/routes/unavailable")>>>;
-      $$route?: undefined;
-    },
-    {
       path: "/unsubscribe/:id";
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/unsubscribe/[id]"), Extract<"default", keyof typeof import("./src/routes/unsubscribe/[id]")>>>;
@@ -510,14 +504,6 @@ declare module "virtual:file-routes" {
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/playground/index"), Extract<"default", keyof typeof import("./src/routes/playground/index")>>>;
       $$route: FileRouteEagerRef<Pick<typeof import("./src/routes/playground/index"), Extract<"route", keyof typeof import("./src/routes/playground/index")>>>;
-      children?: undefined;
-    },
-    {
-      path: "/unavailable";
-      id: "/unavailable";
-      page: true;
-      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/unavailable"), Extract<"default", keyof typeof import("./src/routes/unavailable")>>>;
-      $$route?: undefined;
       children?: undefined;
     },
     {

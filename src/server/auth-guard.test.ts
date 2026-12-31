@@ -20,7 +20,7 @@ vi.mock('../lib/require-user', () => ({
 
 const SESSION = 'sb-abcdefgh-auth-token=base64-eyJhY2Nlc3NfdG9rZW4iOiJ4In0';
 
-async function run(path: string, init: { cookie?: string; method?: string } = {}) {
+async function run(path: string, init: { cookie?: string; method?: string; closed?: string } = {}) {
   const request = new Request(`https://orbit.test${path}`, {
     method: init.method ?? 'GET',
     headers: init.cookie ? { cookie: init.cookie } : {},
@@ -31,6 +31,7 @@ async function run(path: string, init: { cookie?: string; method?: string } = {}
   const event = {
     request,
     response: { headers: new Headers() },
+    locals: { closedCountry: init.closed },
   } as unknown as Parameters<typeof authGuard>[0];
   const response = await authGuard(event, next);
   return { response, passed: response === downstream };
@@ -129,6 +130,12 @@ describe('authGuard — signed in', () => {
 
   it('accepts a chunked session cookie', () => {
     expect(hasSessionCookie('theme=dark; sb-abcdefgh-auth-token.0=part1')).toBe(true);
+  });
+});
+
+describe('authGuard — where Orbit is closed', () => {
+  it('keeps the address, so the closed screen shows there', async () => {
+    expect((await run('/b/board-1', { closed: 'DE' })).passed).toBe(true);
   });
 });
 

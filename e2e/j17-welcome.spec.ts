@@ -7,7 +7,7 @@ import { expect, test } from './support/test';
 
 import { signInWithMagicLink } from './support/auth';
 import { gotoHydrated } from './support/board';
-import { authFile, WORKSPACE_ALPHA } from './support/seed';
+import { authFile, BEA, WORKSPACE_ALPHA } from './support/seed';
 import { stackQuery, stackSql } from './support/stack';
 
 const RUN = Date.now().toString(36);
@@ -141,40 +141,61 @@ test('someone from before agrees once, on whatever page they open', async ({ pag
 });
 
 test.describe('in a country Orbit is not open in', () => {
-  test.use({ extraHTTPHeaders: { 'cf-ipcountry': 'DE' }, storageState: authFile('owner') });
+  test.use({ extraHTTPHeaders: { 'cf-ipcountry': 'DE' }, serviceWorkers: 'block' });
+  const closed = (page: Page) =>
+    page.getByRole('heading', { name: 'Orbit isn’t available in Germany yet' });
 
-  test('the app is closed by name, and your data is not', async ({ page }) => {
-    for (const path of ['/', '/home', `/w/${WORKSPACE_ALPHA}`]) {
-      await page.goto(path);
-      await expect(page).toHaveURL('/unavailable');
-    }
-    await expect(
-      page.getByRole('heading', { name: 'Orbit isn’t available in Germany yet' }),
-    ).toBeVisible();
-    await gotoHydrated(page, '/home/data');
-    await expect(page.getByRole('heading', { name: 'Your data', level: 1 })).toBeVisible();
-    // Moving inside the app asks the server too.
-    await page.getByRole('link', { name: 'Home', exact: true }).first().click();
-    await expect(page).toHaveURL('/unavailable');
-  });
-});
+  test.describe('signed in', () => {
+    test.use({ storageState: authFile('owner') });
 
-test('the policy is readable from anywhere', async ({ browser }) => {
-  const context = await browser.newContext({
-    extraHTTPHeaders: { 'cf-ipcountry': 'FR' },
-    serviceWorkers: 'block',
+    test('every address is the closed screen, and none of its page is loaded', async ({ page }) => {
+      const asked: string[] = [];
+      page.on('request', (request) => {
+        const name = /\/_server\/(?:data\/)?([A-Za-z]+)/.exec(request.url())?.[1];
+        if (name) asked.push(name);
+      });
+      for (const path of ['/', '/home', `/w/${WORKSPACE_ALPHA}`, '/blog', '/privacy', '/nope']) {
+        const response = await page.goto(path);
+        expect(response?.status(), path).toBe(403);
+        await expect(page).toHaveURL(path);
+        await expect(closed(page)).toBeVisible();
+        expect(await response!.text(), path).not.toContain('Seed Alpha');
+      }
+      expect(asked.filter((name) => !['readMe', 'readFlagSnapshot'].includes(name))).toEqual([]);
+      // Nothing to go to: the only link takes the data away.
+      const links = await page
+        .getByRole('link')
+        .evaluateAll((all) => all.map((link) => link.getAttribute('href')));
+      expect(links.filter((href) => !href?.startsWith('mailto:'))).toEqual(['/api/account/export']);
+      await expect(page.getByRole('button', { name: 'Delete account…' })).toBeVisible();
+    });
+
+    test('the data can be taken away', async ({ page }) => {
+      await gotoHydrated(page, '/home');
+      const file = page.waitForEvent('download');
+      await page.getByRole('link', { name: 'Export my data' }).click();
+      expect((await file).suggestedFilename()).toMatch(/\.json$/);
+    });
+
+    test('a call of the app is refused, whoever makes it', async ({ page, request }) => {
+      await page.goto('/home');
+      const refused = await request.get('/_server/data/getWorkspaces-1a2b', {
+        headers: { 'cf-ipcountry': 'DE' },
+      });
+      expect(refused.status()).toBe(403);
+    });
   });
-  const page = await context.newPage();
-  for (const [path, heading] of [
-    ['/usage-data', 'What we record, and why'],
-    ['/privacy', 'Privacy Policy'],
-    ['/terms', 'Terms of Service'],
-  ] as const) {
-    await page.goto(path);
-    await expect(page).toHaveURL(path);
-    await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
-  }
-  await page.goto('/auth?form=create');
-  await expect(page.getByText(/isn’t open in France yet/)).toBeVisible();
-  await context.close();
+
+  test('signed out it offers to sign in, and signing out ends there', async ({ page }) => {
+    await gotoHydrated(page, '/w/anything');
+    await expect(closed(page)).toBeVisible();
+    await page.getByRole('link', { name: 'Sign in' }).click();
+    await expect(page).toHaveURL('/auth');
+    await expect(page.getByText(/isn’t open in Germany/)).toBeVisible();
+    await expect(page.getByRole('link')).toHaveCount(0);
+    await signInWithMagicLink(page, BEA.email, { stopAtWelcome: true });
+    await expect(closed(page)).toBeVisible();
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
+  });
 });

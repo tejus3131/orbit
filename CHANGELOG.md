@@ -20,6 +20,8 @@ fixes bumps the patch.
   GitHub, a passkey or email. A small logo at the top turns for anything else that takes
   time, and says whether it worked
 - Every error page has its own picture: not found, no access, too fast, broken, offline
+- Where Orbit is not open, every address says so and offers the way to your data, instead of
+  sending you to another page
 - A blue dot on the browser tab, and a count on the installed app's icon, while you have
   unread notifications
 

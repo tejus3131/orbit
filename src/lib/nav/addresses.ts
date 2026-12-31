@@ -29,8 +29,6 @@ export const TERMS = '/terms';
 export const PRIVACY = '/privacy';
 /** What we record and why, in plain words. */
 export const USAGE_DATA = '/usage-data';
-/** What people see in a country Orbit is not open in. */
-export const UNAVAILABLE = '/unavailable';
 export const CONTACT = '/contact';
 export const MCP_DOCS = '/docs/mcp';
 export const BLOG = '/blog';
@@ -73,14 +71,11 @@ export const needsTerms = (pathname: string): boolean =>
 export const welcomeHref = (path: string): string =>
   safeNext(path) ? `${WELCOME}?next=${encodeURIComponent(path)}` : WELCOME;
 
-/** Pages that open everywhere, also where Orbit itself does not: reading what we
- *  promise, reaching us, and taking your data or your account away. */
-const OPEN_ANYWHERE = [UNAVAILABLE, AUTH, TERMS, PRIVACY, USAGE_DATA, CONTACT, accountPath('data')];
+/** The only pages that open where Orbit does not: signing in, to take your data
+ *  or your account away, and leaving the emails. Every other address shows the
+ *  closed screen (components/closed). */
 export const opensAnywhere = (pathname: string): boolean =>
-  OPEN_ANYWHERE.includes(pathname.replace(/(.)\/$/, '$1')) ||
-  ['/auth/', '/unsubscribe/', '/api/', '/.well-known/'].some((prefix) =>
-    pathname.startsWith(prefix),
-  );
+  pathname.replace(/(.)\/$/, '$1') === AUTH || pathname.startsWith('/unsubscribe/');
 
 export { APP_PATH_PREFIXES, isAppPath } from './app-paths';
 

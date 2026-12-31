@@ -3,11 +3,15 @@
 // is asked with the country, and can open one without a release. No answer means
 // closed. A request without a country (local, CI) is let in.
 import type { StartMiddleware } from '@solidjs/vite-plugin';
+import { parseCookie } from 'cookie';
 import { env } from 'virtual:solid-env/server';
 
 import { posthogEvaluateFlags } from '../lib/flags/provider';
-import { opensAnywhere, UNAVAILABLE } from '../lib/nav/addresses';
+import { CLOSED_HEADER } from '../lib/closed-country';
+import { functionName } from '../lib/function-name';
+import { opensAnywhere } from '../lib/nav/addresses';
 import { routeNameOf } from '../lib/route-name';
+import { playgroundEnabled } from '../routes/playground/guard';
 import { routeAccess } from './auth-guard';
 import { sendEvents } from './events';
 
@@ -45,22 +49,66 @@ async function ask(country: string): Promise<boolean> {
   return flags[FLAG]?.enabled === true;
 }
 
+/** What still answers there: signing in and out, and taking your data or your
+ *  account away. Everything else is refused, a new function too. */
+const STILL_ANSWERS = new Set([
+  'readMe',
+  'readFlagSnapshot',
+  'signIn',
+  'signInWithProvider',
+  'signOut',
+  'endServerSession',
+  'removePushSubscription',
+  'deleteAccount',
+  'touch',
+]);
+
+const PRETEND = 'ob_country';
+
+/** On preview `?country=DE` shows how it is there, for an hour or until
+ *  `?country=IN`. Nobody gets in with it: see `countryGate`. */
+function pretended(event: Parameters<StartMiddleware>[0], url: URL): string | null {
+  if (!playgroundEnabled()) return null;
+  const asked = url.searchParams.get('country');
+  if (asked && /^[A-Z]{2}$/.test(asked)) {
+    event.response.headers.append(
+      'Set-Cookie',
+      `${PRETEND}=${asked}; Path=/; Max-Age=3600; HttpOnly; SameSite=Lax`,
+    );
+    return asked;
+  }
+  return parseCookie(event.request.headers.get('cookie') ?? '')[PRETEND] ?? null;
+}
+
+/** Runs before anything else reads the request (ADR-0046). The address stays:
+ *  App.tsx draws the closed screen in place of whatever page it names, and the
+ *  calls that page would make are refused here. */
 export const countryGate: StartMiddleware = async (event, next) => {
   const { request } = event;
-  const country = request.headers.get('cf-ipcountry');
-  if (await isOpenIn(country)) return next();
+  const url = new URL(request.url);
+  const real = request.headers.get('cf-ipcountry');
+  let country = real;
+  if (await isOpenIn(real)) {
+    country = pretended(event, url);
+    if (await isOpenIn(country)) return next();
+  }
   event.locals.closedCountry = country;
-  const { pathname } = new URL(request.url);
+  const { pathname } = url;
+  if (pathname.startsWith('/_server')) {
+    if (STILL_ANSWERS.has(functionName(pathname))) return next();
+    return new Response(null, {
+      status: 403,
+      headers: { [CLOSED_HEADER]: '1', 'Cache-Control': 'private, no-store' },
+    });
+  }
+  event.response.headers.set('Cache-Control', 'private, no-store');
   const isPage =
     (request.method === 'GET' || request.method === 'HEAD') && routeAccess(pathname) !== 'unknown';
-  if (!isPage || opensAnywhere(pathname)) return next();
-  if (!ROBOT.test(request.headers.get('user-agent') ?? 'bot')) {
+  const works = opensAnywhere(pathname) || /^\/(auth|api|\.well-known)\//.test(pathname);
+  if (isPage && !works && !ROBOT.test(request.headers.get('user-agent') ?? 'bot')) {
     sendEvents([
       { event: 'country_blocked', properties: { country, route: routeNameOf(pathname) } },
     ]);
   }
-  return new Response(null, {
-    status: 302,
-    headers: { Location: UNAVAILABLE, 'Cache-Control': 'private, no-store' },
-  });
+  return next();
 };

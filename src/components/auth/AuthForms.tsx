@@ -3,8 +3,6 @@
 import type { JSX } from '@solidjs/web';
 import { For, Show } from 'solid-js';
 
-import { brand } from '../../lib/brand';
-import { countryName } from '../../lib/closed-country';
 import { AUTH, OPEN } from '../../lib/nav/addresses';
 import { Button } from '../ui/Button';
 import { FOCUS } from '../ui/styles';
@@ -93,16 +91,6 @@ export function ProviderButtons(props: {
         </form>
       )}
     </For>
-  );
-}
-
-/** Instead of the form for new people, where Orbit is not open. */
-export function ClosedNote(props: { country: string | null }) {
-  return (
-    <p class="mt-orb-4 text-orb-md text-orb-text-2">
-      {brand.name} isn’t open in {countryName(props.country) ?? 'your country'} yet, so you can’t
-      create an account from there.
-    </p>
   );
 }
 
