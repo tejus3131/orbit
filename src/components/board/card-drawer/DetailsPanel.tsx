@@ -5,6 +5,7 @@ import { For, Show } from 'solid-js';
 
 import { PriorityPill } from '../../PriorityPill';
 import { TagChip } from '../../TagChip';
+import { Button } from '../../ui/Button';
 import { SmartTextarea } from '../SmartTextarea';
 import { AssignPicker } from '../AssignPicker';
 import { TagInput } from '../TagInput';
@@ -198,40 +199,15 @@ export function DetailsPanel(props: {
           <label class="text-xs font-semibold uppercase tracking-wider text-neutral-400">
             Description
           </label>
-          <Show
-            when={!props.editingBody}
-            fallback={
-              <span class="flex gap-2 text-xs">
-                <button
-                  type="button"
-                  class="rounded-md px-2 py-0.5 font-medium text-orb-accent-text hover:bg-orb-bg-2"
-                  // A press must not blur the editor first (that saves).
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => props.saveBody(true)}
-                >
-                  Save
-                </button>
-                <button
-                  type="button"
-                  class="rounded-md px-2 py-0.5 font-medium text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => props.cancelBody()}
-                >
-                  Cancel
-                </button>
-              </span>
-            }
-          >
-            <Show when={props.canEdit}>
-              <button
-                type="button"
-                class="rounded-md px-2 py-0.5 font-medium text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
-                data-start-edit="true"
-                onClick={props.startEditing}
-              >
-                {props.card?.description ? 'Edit' : 'Add description'}
-              </button>
-            </Show>
+          <Show when={props.canEdit && !props.editingBody}>
+            <button
+              type="button"
+              class="rounded-md px-2 py-0.5 font-medium text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+              data-start-edit="true"
+              onClick={props.startEditing}
+            >
+              {props.card?.description ? 'Edit' : 'Add description'}
+            </button>
           </Show>
         </div>
         <Show when={props.editingBody && props.bodyConflict}>
@@ -258,8 +234,17 @@ export function DetailsPanel(props: {
               rows={8}
               onSend={() => props.saveBody(true)}
               autofocus
-              placeholder={
-                'Describe the task — **markdown**, image links, #12 references, @name mentions'
+              label="Description"
+              placeholder="What needs doing?"
+              actions={
+                <>
+                  <Button variant="ghost" size="sm" onClick={() => props.cancelBody()}>
+                    Cancel
+                  </Button>
+                  <Button size="sm" onClick={() => props.saveBody(true)}>
+                    Save
+                  </Button>
+                </>
               }
             />
           }

@@ -111,6 +111,15 @@
     "dompurify": "^3.5.2",
     "marked": "^18.4.4",
     "posthog-js": "^1.467.13",
+    "prosemirror-commands": "^1.7.3",
+    "prosemirror-history": "^1.5.3",
+    "prosemirror-inputrules": "^1.7.0",
+    "prosemirror-keymap": "^1.2.3",
+    "prosemirror-model": "^1.26.0",
+    "prosemirror-schema-list": "^1.6.1",
+    "prosemirror-state": "^1.4.4",
+    "prosemirror-transform": "^1.14.0",
+    "prosemirror-view": "^1.46.0",
     "solid-js": "^2.0.6",
     "valibot": "^1.6.0"
   }

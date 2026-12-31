@@ -2,7 +2,7 @@
 // that reads one. The same names are in supabase/tests/76_names_in_links.
 import { render } from '@solidjs/web';
 import { flush } from 'solid-js';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { SmartTextarea } from './SmartTextarea';
 import { tombstoneLine } from './lines';
@@ -40,7 +40,7 @@ afterEach(() => {
 });
 
 /** The editor with a value in it, as when a message is opened again. */
-function editor(value: string, extra: object = {}) {
+async function editor(value: string, extra: object = {}) {
   let latest = value;
   const host = document.createElement('div');
   document.body.append(host);
@@ -62,6 +62,8 @@ function editor(value: string, extra: object = {}) {
   );
   flush();
   const box = host.querySelector<HTMLElement>('[contenteditable]')!;
+  await vi.waitFor(() => expect(host.querySelector('[role="toolbar"]')).not.toBeNull());
+  flush();
   return { host, box, latest: () => latest };
 }
 
@@ -80,9 +82,9 @@ describe('names in links', () => {
     expect(page.textContent?.trim()).toBe(`see ${name} and code`);
   });
 
-  it.each(NAMES)('%s is one chip when the message is edited, saved the same', (name) => {
+  it.each(NAMES)('%s is one chip when the message is edited, saved the same', async (name) => {
     const sent = `see [${encodeLabel(name)}](board:${ID}) now`;
-    const { box, latest } = editor(sent);
+    const { box, latest } = await editor(sent);
     expect(box.querySelector('.orb-chip')?.textContent).toBe(name);
     box.dispatchEvent(new Event('input', { bubbles: true }));
     expect(latest()).toBe(sent);
@@ -93,15 +95,15 @@ describe('names in links', () => {
     [`[\\[Q1\\] Plan](board:${ID})`, '[Q1] Plan'],
     [`[Fix [bug] #12](board:${ID})`, 'Fix [bug] #12'],
     [`[Tejus icloud)](board:${ID})`, 'Tejus icloud)'],
-  ])('reads the older form %s', (sent, name) => {
+  ])('reads the older form %s', async (sent, name) => {
     const page = text(renderMarkdown(sent, { cardNumbers: [12] }));
     expect(page.querySelector('.orb-board-ref')?.textContent).toBe(name);
     expect(page.textContent?.trim()).toBe(name);
-    expect(editor(sent).box.querySelector('.orb-chip')?.textContent).toBe(name);
+    expect((await editor(sent)).box.querySelector('.orb-chip')?.textContent).toBe(name);
   });
 
-  it('keeps text in brackets before a link as text', () => {
-    const { box } = editor(`[ ] todo [Plan](board:${ID})`);
+  it('keeps text in brackets before a link as text', async () => {
+    const { box } = await editor(`[ ] todo [Plan](board:${ID})`);
     expect(box.textContent).toBe('[ ] todo Plan');
   });
 
@@ -112,17 +114,16 @@ describe('names in links', () => {
     expect(performance.now() - began).toBeLessThan(2000);
   });
 
-  it('the @ menu offers people and teams under their real names', () => {
+  it('the @ menu offers people and teams under their real names', async () => {
     const members = [
       { user_id: 'u1', person_id: ID, display_name: 'Tejus (icloud)', email: 't@example.com' },
     ];
     const teams = [{ id: ID.replace('1', '2'), name: 'Tejus [UK] (ops)', members: [] }];
-    const { host, box } = editor('', { members, teams });
-    box.textContent = '@tejus';
-    window.getSelection()!.collapse(box.firstChild, 6);
-    box.dispatchEvent(new Event('input', { bubbles: true }));
-    flush();
-    expect(host.textContent).toContain('Tejus (icloud)');
+    const { host, box } = await editor('', { members, teams });
+    box.focus();
+    box.querySelector('p')!.textContent = '@tejus';
+    window.getSelection()!.collapse(box.querySelector('p')!.firstChild, 6);
+    await vi.waitFor(() => expect(host.textContent).toContain('Tejus (icloud)'));
     expect(host.textContent).toContain('Tejus [UK] (ops) · team');
   });
 
@@ -140,11 +141,11 @@ describe('names in links', () => {
     );
   });
 
-  it('the editor shows what a person is called now, not the old name in the link', () => {
+  it('the editor shows what a person is called now, not the old name in the link', async () => {
     const members = [
       { user_id: 'u1', person_id: ID, display_name: 'Tejus (icloud)', email: 't@example.com' },
     ];
-    const { box } = editor(`[Tejus icloud)](team:${ID})`, { members });
+    const { box } = await editor(`[Tejus icloud)](team:${ID})`, { members });
     expect(box.querySelector('.orb-chip')?.textContent).toBe('@Tejus (icloud)');
   });
 });

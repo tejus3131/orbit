@@ -8,6 +8,7 @@ import { For, Show } from 'solid-js';
 import { useOffline } from '../../../lib/use-offline';
 import { Avatar } from '../../Avatar';
 import { PendingBadge } from '../../PendingBadge';
+import { SendButton } from '../../editor/SendButton';
 import { SmartTextarea } from '../SmartTextarea';
 import { AccessPanel } from '../chat/AccessPanel';
 import { whoDid } from '../../../lib/notification-text';
@@ -246,10 +247,7 @@ export function ChatPanel(props: {
                           fallback={
                             <form
                               ref={showWhole}
-                              class={[
-                                'mt-0.5 flex w-full flex-col gap-1.5',
-                                { 'text-left': mine() },
-                              ]}
+                              class={['mt-0.5 w-full', { 'text-left': mine() }]}
                               onSubmit={(event) => {
                                 event.preventDefault();
                                 props.saveCommentEdit();
@@ -267,30 +265,30 @@ export function ChatPanel(props: {
                                 workspaceBoards={props.workspaceBoards}
                                 boardName={props.boardName}
                                 board={{ id: props.card?.board_id ?? '', name: props.boardName }}
-                                rows={2}
+                                rows={1}
                                 sendOnEnter
+                                autofocus
                                 onSend={() => props.saveCommentEdit()}
-                                placeholder="Edit comment…"
+                                placeholder="Edit comment"
+                                actions={
+                                  <>
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => {
+                                        props.setEditingCommentId(null);
+                                        props.setCommentEditKey(null);
+                                      }}
+                                    >
+                                      Cancel
+                                    </Button>
+                                    <SendButton
+                                      label="Save"
+                                      disabled={!props.commentEditDraft.trim()}
+                                    />
+                                  </>
+                                }
                               />
-                              <div class="flex items-center justify-end gap-2 text-xs">
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => {
-                                    props.setEditingCommentId(null);
-                                    props.setCommentEditKey(null);
-                                  }}
-                                >
-                                  Cancel
-                                </Button>
-                                <Button
-                                  type="submit"
-                                  size="sm"
-                                  disabled={!props.commentEditDraft.trim()}
-                                >
-                                  Save
-                                </Button>
-                              </div>
                             </form>
                           }
                         >
@@ -364,7 +362,6 @@ export function ChatPanel(props: {
           }
         >
           <form
-            class="flex flex-col gap-2"
             onSubmit={(event) => {
               event.preventDefault();
               props.post();
@@ -382,22 +379,12 @@ export function ChatPanel(props: {
               workspaceBoards={props.workspaceBoards}
               boardName={props.boardName}
               board={{ id: props.card?.board_id ?? '', name: props.boardName }}
-              rows={2}
+              rows={1}
               sendOnEnter
               onSend={() => props.post()}
-              placeholder="Write a comment… markdown, @ to mention, # to cite a card"
+              placeholder="Write a comment"
+              actions={<SendButton label="Send" disabled={!props.commentDraft.trim()} />}
             />
-            <div class="flex items-center justify-between">
-              <span class="text-orb-xs text-orb-text-3">
-                <kbd class="rounded border border-orb-line-2 px-1">Enter</kbd> to send ·
-                <kbd class="rounded border border-orb-line-2 px-1">Shift+Enter</kbd> new line ·
-                <span class="font-semibold">@</span> mention ·<span class="font-semibold">#</span>{' '}
-                cite
-              </span>
-              <Button type="submit" size="sm" disabled={!props.commentDraft.trim()}>
-                Send
-              </Button>
-            </div>
           </form>
         </Show>
       </div>

@@ -10,8 +10,9 @@ fixes bumps the patch.
 
 ### Added
 
-- **Write** and **Preview** wherever you write Markdown: card descriptions, comments,
-  chat and a board's description. Buttons add headings, bold text, lists and links
+- Text shows its formatting while you type, wherever you write: bold is bold and a list is a
+  list. Markdown still works as a shortcut, a link has a small dialog, and pasted
+  Markdown or rich text keeps its format
 - An email now and then with the new blog posts. The same switch in Notifications turns
   it off
 - Orbit's logo shows what a page is doing: it turns while loading, fills while saving,
@@ -33,7 +34,6 @@ fixes bumps the patch.
   opens the left pane
 - The path at the top names the team, person, tag or connection you are looking at, and so
   does the browser tab
-- Write and Preview no longer move the buttons or change the size of the box
 - Editing a message shows a mentioned person's current name, and the whole box with Save
   comes into view
 - Long chats keep still instead of shifting by themselves

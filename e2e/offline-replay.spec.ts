@@ -110,9 +110,7 @@ test('a create whose reply is lost is sent again and lands once', async ({ brows
       await scrollToCard(page, cardTitle);
       await card(page, cardTitle).click();
       await drawer.getByRole('tab', { name: /Comments/ }).click();
-      const composer = drawer.locator(
-        '[data-placeholder="Write a comment… markdown, @ to mention, # to cite a card"]',
-      );
+      const composer = drawer.locator('[data-placeholder="Write a comment"]');
       await composer.click();
       await composer.fill(commentBody);
       await drawer.getByRole('button', { name: 'Send', exact: true }).click();
@@ -121,9 +119,7 @@ test('a create whose reply is lost is sent again and lands once', async ({ brows
   await test.step('a board chat message', () =>
     loseTheReply(context, chatBody, boardUrl, async (page) => {
       await liveBoard(page).getByTitle('Board chat').click();
-      const composer = page.locator(
-        '[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]',
-      );
+      const composer = page.locator('[data-placeholder^="Message "]');
       await composer.click();
       await composer.fill(chatBody);
       await page.getByRole('button', { name: 'Send', exact: true }).click();

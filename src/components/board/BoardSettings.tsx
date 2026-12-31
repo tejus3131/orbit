@@ -223,21 +223,23 @@ export function BoardSettings(props: {
                 rows={5}
                 autofocus
                 onSend={saveDescription}
-                placeholder="What is this board for? Scope, goals, links…"
+                placeholder="What is this board for?"
+                actions={
+                  <>
+                    <Button variant="ghost" size="sm" onClick={() => setDescriptionDraft(null)}>
+                      Cancel
+                    </Button>
+                    <Button type="submit" size="sm" disabled={tooLong()}>
+                      Save
+                    </Button>
+                  </>
+                }
               />
-              <div class="flex items-center justify-end gap-orb-2">
-                <Show when={tooLong()}>
-                  <p role="alert" class="flex-1 text-orb-xs text-orb-danger">
-                    {`At most ${DESCRIPTION_MAX} characters. This has ${description().length}.`}
-                  </p>
-                </Show>
-                <Button variant="ghost" size="sm" onClick={() => setDescriptionDraft(null)}>
-                  Cancel
-                </Button>
-                <Button type="submit" size="sm" disabled={tooLong()}>
-                  Save
-                </Button>
-              </div>
+              <Show when={tooLong()}>
+                <p role="alert" class="text-orb-xs text-orb-danger">
+                  {`At most ${DESCRIPTION_MAX} characters. This has ${description().length}.`}
+                </p>
+              </Show>
             </form>
           </Show>
         </Show>

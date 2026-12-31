@@ -75,9 +75,7 @@ test('chat, comments and timeline ride the board topic with zero boardStream rea
   await test.step('a chat message counts as unread, then opening clears it', async () => {
     const body = `RT29 one ${run}`;
     await liveBoard(olivia).getByTitle('Board chat').click();
-    const composer = olivia.locator(
-      '[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]',
-    );
+    const composer = olivia.locator('[data-placeholder^="Message "]');
     await composer.click();
     await composer.type(body);
     await olivia.getByRole('button', { name: 'Send', exact: true }).click();
@@ -103,9 +101,7 @@ test('chat, comments and timeline ride the board topic with zero boardStream rea
   await test.step('a second message, its edit and its delete arrive in-frame', async () => {
     const body = `RT29 two ${run}`;
     const edited = `${body} (edited)`;
-    const composer = olivia.locator(
-      '[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]',
-    );
+    const composer = olivia.locator('[data-placeholder^="Message "]');
     await composer.click();
     await composer.type(body);
     await olivia.getByRole('button', { name: 'Send', exact: true }).click();
@@ -114,7 +110,7 @@ test('chat, comments and timeline ride the board topic with zero boardStream rea
     await expect(row).toBeVisible({ timeout: 10_000 });
 
     await rowOf(olivia, body).getByTitle('Edit message').click();
-    const editor = olivia.locator('[data-placeholder="Edit message…"]');
+    const editor = olivia.locator('[data-placeholder="Edit message"]');
     await editor.click();
     await editor.press('ControlOrMeta+a');
     await editor.type(edited);
@@ -160,9 +156,7 @@ test('chat, comments and timeline ride the board topic with zero boardStream rea
 
     await card(olivia, 'Seed card 1').click();
     await drawer.getByRole('tab', { name: /Comments/ }).click();
-    const composer = drawer.locator(
-      '[data-placeholder="Write a comment… markdown, @ to mention, # to cite a card"]',
-    );
+    const composer = drawer.locator('[data-placeholder="Write a comment"]');
     await composer.click();
     await composer.type(body);
     await olivia.getByRole('button', { name: 'Send', exact: true }).click();
@@ -173,7 +167,7 @@ test('chat, comments and timeline ride the board topic with zero boardStream rea
     await expect(commentRow).toBeVisible({ timeout: 10_000 });
 
     await commentRowOf(olivia, body).getByTitle('Edit comment').click();
-    const commentEditor = olivia.locator('[data-placeholder="Edit comment…"]');
+    const commentEditor = olivia.locator('[data-placeholder="Edit comment"]');
     await commentEditor.click();
     await commentEditor.press('ControlOrMeta+a');
     await commentEditor.type(edited);

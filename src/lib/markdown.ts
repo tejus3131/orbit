@@ -3,7 +3,7 @@
 // card, and @mentions stored BY USER ID (renames can't break them; the
 // chip always shows the member's current display name). Everything is
 // sanitized; embeds are host-whitelisted.
-import { marked } from 'marked';
+import { marked, type Parser, type Token } from 'marked';
 import DOMPurify from 'dompurify';
 
 import { LABEL } from './reference-label';
@@ -93,7 +93,7 @@ interface ImageToken {
 }
 
 const renderer = {
-  link({ href, title, tokens }: LinkToken) {
+  link(this: { parser: Parser }, { href, title, tokens }: LinkToken) {
     if (href.startsWith('orbit-card-ref:')) {
       const num = href.replace('orbit-card-ref:', '');
       return `<a href="#card-${num}" data-card-ref="${num}" title="Card #${num}">#${num}</a>`;
@@ -142,7 +142,7 @@ const renderer = {
     }
     const embed = videoEmbed(href);
     if (embed) return embed;
-    const label = labelOf(tokens);
+    const label = this.parser.parseInline((tokens ?? []) as Token[]);
     return `<a href="${href}" rel="noopener noreferrer"${title ? ` title="${title}"` : ''}>${label}</a>`;
   },
   image({ href, title }: ImageToken) {

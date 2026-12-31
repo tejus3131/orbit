@@ -290,7 +290,8 @@ export function NewCardDialog(props: {
             boardName={props.board.name}
             board={props.board}
             rows={5}
-            placeholder="What needs doing? **Markdown**, @name and #card work here"
+            label="Description"
+            placeholder="What needs doing?"
           />
         </div>
       </div>

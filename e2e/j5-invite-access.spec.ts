@@ -137,9 +137,7 @@ test('a blocked mention becomes an access request the admin grants from the bell
     await test.step('Mia mentions Vic — who cannot see the board', async () => {
       await gotoHydrated(mia, `/b/${BOARDS.private}`);
       await liveBoard(mia).getByTitle('Board chat').click();
-      const composer = mia.locator(
-        '[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]',
-      );
+      const composer = mia.locator('[data-placeholder^="Message "]');
       await composer.click();
       await composer.type(`${body} @`);
       await mia.getByRole('button', { name: /Vic Viewer/ }).click();

@@ -1,4 +1,4 @@
-// What must not move or take room: the editor between Write and Preview, the
+// What must not move or take room: the editor when a format goes on, the
 // side of a phone's screen, and the words in the trail (ADR-0048).
 import { gotoHydrated, liveBoard } from './support/board';
 import { BOARDS, WORKSPACE_ALPHA, authFile } from './support/seed';
@@ -6,7 +6,7 @@ import { expect, test } from './support/test';
 
 test.use({ storageState: authFile('owner') });
 
-test('Write and Preview keep every button of a message edit in its place', async ({ page }) => {
+test('a format keeps every button of a message edit in its place', async ({ page }) => {
   await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
   await liveBoard(page).getByTitle('Board chat').click();
   const text = `short ${Date.now().toString(36)}`;
@@ -23,8 +23,8 @@ test('Write and Preview keep every button of a message edit in its place', async
   const places = async () => {
     const all = [
       form,
-      form.getByRole('tab', { name: 'Write' }),
-      form.getByRole('tab', { name: 'Preview' }),
+      form.getByRole('button', { name: 'Bold' }),
+      form.getByRole('button', { name: 'More formats' }),
       form.getByRole('button', { name: 'Cancel' }),
       form.getByRole('button', { name: 'Save' }),
     ];
@@ -33,12 +33,10 @@ test('Write and Preview keep every button of a message edit in its place', async
   // The newest message is at the edge: the whole box comes into view.
   await expect(form.getByRole('button', { name: 'Save' })).toBeInViewport({ ratio: 1 });
   const writing = await places();
-  await form.getByRole('tab', { name: 'Preview' }).click();
-  await expect(form.locator('[data-markdown-preview]')).toHaveText(text);
-  await expect(form.getByRole('toolbar')).toBeHidden();
-  expect(await places()).toEqual(writing);
-  await form.getByRole('tab', { name: 'Write' }).click();
-  await expect(form.getByRole('toolbar')).toBeVisible();
+  await form.locator('[contenteditable]').press('ControlOrMeta+a');
+  await form.getByRole('button', { name: 'Bold' }).click();
+  await expect(form.locator('strong')).toHaveText(text);
+  await expect(form.getByRole('button', { name: 'Bold' })).toHaveAttribute('aria-pressed', 'true');
   expect(await places()).toEqual(writing);
 });
 

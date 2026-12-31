@@ -358,9 +358,7 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
       await drawer.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(drawer).toBeHidden();
     await liveBoard(page).getByTitle('Board chat').click();
-    await expect(
-      page.locator('[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]'),
-    ).toBeVisible();
+    await expect(page.locator('[data-placeholder^="Message "]')).toBeVisible();
   });
   await expect.poll(async () => (await lastMark(page, 'board-chat-open')) !== undefined).toBe(true);
 

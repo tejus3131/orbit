@@ -6,7 +6,7 @@ import { Show } from 'solid-js';
 
 import { useOffline } from '../../../lib/use-offline';
 import { SmartTextarea } from '../SmartTextarea';
-import { Button } from '../../ui/Button';
+import { SendButton } from '../../editor/SendButton';
 import type { CardView, CrossCard } from '../../../lib/boards';
 import type { Member, TeamView } from '../../../lib/workspaces';
 
@@ -45,7 +45,6 @@ export function Composer(props: {
       }
     >
       <form
-        class="flex flex-col gap-2"
         onSubmit={(event) => {
           event.preventDefault();
           props.post();
@@ -63,20 +62,12 @@ export function Composer(props: {
           workspaceBoards={props.workspaceBoards}
           boardName={props.boardName}
           board={{ id: props.boardId, name: props.boardName }}
-          rows={2}
+          rows={1}
           sendOnEnter
           onSend={() => props.post()}
-          placeholder="Message the board… @ to mention, # to cite a card or tag"
+          placeholder={`Message ${props.boardName}`}
+          actions={<SendButton label="Send" disabled={!props.draft.trim()} />}
         />
-        <div class="flex items-center justify-between">
-          <span class="text-orb-xs text-orb-text-3">
-            <kbd class="rounded border border-orb-line-2 px-1">Enter</kbd> to send ·
-            <span class="font-semibold">#</span> cite
-          </span>
-          <Button type="submit" size="sm" disabled={!props.draft.trim()}>
-            Send
-          </Button>
-        </div>
       </form>
     </Show>
   );

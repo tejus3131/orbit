@@ -126,9 +126,7 @@ test('a member rename reaches the roster and the mention chip in one frame, with
   // every run's message, J4's tombstone rule).
   await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
   await page.getByTitle('Board chat').click();
-  const composer = page.locator(
-    '[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]',
-  );
+  const composer = page.locator('[data-placeholder^="Message "]');
   const body = `Canonical member rename ${Date.now().toString(36)} @`;
   await composer.click();
   await composer.type(body);

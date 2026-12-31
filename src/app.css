@@ -355,21 +355,61 @@ textarea:where(:not([data-orb])) {
   @apply inline-flex items-center rounded-orb-xs bg-orb-bg-2 px-1.5 py-0.5 text-[0.85em] font-medium text-orb-text-3;
 }
 
-/* ── The mention composer (contenteditable chips) ─────────────────────
-   Mentions/citations are real non-editable nodes: one Backspace removes
-   a whole chip, and the raw markdown is never visible while typing. */
+/* ── The text box (components/editor) ─────────────────────────────────
+   Its text wears .prose-card, so writing looks like what is sent. Chips are
+   whole: one Backspace removes one. */
 .orb-composer {
   @apply cursor-text;
+  position: relative;
+  white-space: pre-wrap;
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
 }
+/* Empty, before the editor is here and after. It takes no room of its own. */
 .orb-composer:empty::before,
 .orb-composer.no-text::before {
   content: attr(data-placeholder);
   @apply text-orb-text-3;
+  float: left;
+  height: 0;
   pointer-events: none;
+}
+.orb-composer pre {
+  white-space: pre-wrap;
+}
+/* Markdown the box does not draw: tables, HTML. */
+.orb-composer pre[data-source] {
+  @apply border border-orb-line-2 bg-transparent text-orb-text-2;
+}
+.orb-composer code[data-source] {
+  @apply bg-transparent p-0 text-orb-text-3;
+}
+.orb-composer img {
+  @apply inline-block max-h-40;
+}
+.orb-composer .ProseMirror-separator {
+  display: inline !important;
+  width: 0 !important;
+  height: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+}
+.orb-composer li[data-task] {
+  @apply list-none;
+}
+.orb-composer li[data-task]::before {
+  content: '☐';
+  float: left;
+  margin-left: -1.25rem;
+}
+.orb-composer li[data-task='done']::before {
+  content: '☑';
+}
+.orb-composer .ProseMirror-selectednode {
+  outline: 2px solid var(--orb-accent-strong);
 }
 .orb-chip {
   @apply inline-flex items-center text-[0.9em];
-  user-select: all; /* a click selects the whole chip */
 }
 
 /* ── Reverted-write flash (#121) ─────────────────────────────────────
