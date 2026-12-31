@@ -1,6 +1,7 @@
 // `mod+shift+8` as this person's keyboard shows it.
-import { isMac } from '../../lib/commands/shortcuts';
 
+// Not from lib/commands: sharing that file would split it for every page.
+const isMac = () => /Mac|iPhone|iPad/.test(navigator.userAgent);
 const MAC: Record<string, string> = { mod: '⌘', shift: '⇧', alt: '⌥' };
 const OTHER: Record<string, string> = { mod: 'Ctrl', shift: 'Shift', alt: 'Alt' };
 
