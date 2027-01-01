@@ -13,7 +13,7 @@ const busy = (target: Element | null, frame: HTMLElement) => {
   if (target?.closest('input, textarea, [contenteditable="true"], dialog, [popover], .orb-panel'))
     return true;
   for (let el = target; el && el !== frame; el = el.parentElement)
-    if (el.scrollLeft > 0) return true;
+    if (el.scrollLeft > 1) return true;
   return false;
 };
 

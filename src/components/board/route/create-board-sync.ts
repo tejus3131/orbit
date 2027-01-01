@@ -21,8 +21,7 @@ import {
 } from '../../../lib/rt/topic-arm';
 import { perfTrack } from '../../../lib/perf';
 import { cacheGet, cachePut } from '../../../lib/cache';
-import { signInHref } from '../../../lib/next-path';
-import { homeLandingPending } from '../../../lib/session-events';
+import { afterSessionEnd } from '../../../lib/next-path';
 import { trackRecentBoard, warmBoardActive } from '../../../lib/prefetch';
 import { markBoardSynced } from '../../../lib/board-watermarks';
 import { catchUpOnWake } from '../../../lib/reconnect-catchup';
@@ -294,9 +293,7 @@ export function createBoardSync(props: RouteProps<'/w/:workspaceId/b/:boardId'>)
       // there); the sign-in bounce with a return path is for the
       // quieter ends — expiry, a revoke noticed on a read — where
       // coming back to THIS board is the point.
-      window.location.assign(
-        homeLandingPending() ? '/' : signInHref(location.pathname + location.search),
-      );
+      window.location.assign(afterSessionEnd(location.pathname + location.search));
     },
   );
   // The persisted outbox (#144, #256): every queueable board op —

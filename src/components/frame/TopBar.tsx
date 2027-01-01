@@ -3,7 +3,7 @@
 // same place on every page (ADR-0061). Between them where you are: a board and a
 // conversation have their own title there, and no second bar (ADR-0065).
 import { useLocation } from '@solidjs/router';
-import { For, Loading, Show, createSignal, onSettled } from 'solid-js';
+import { Errored, For, Loading, Show, createSignal, onSettled } from 'solid-js';
 
 import type { MeProfile } from '../../lib/auth';
 import { isMac, keyLabel } from '../../lib/commands/shortcuts';
@@ -27,11 +27,16 @@ const Here = (props: { children: string }) => (
   </span>
 );
 
+const isWorkspace = (href: string) => /^\/w\/[^/]+\/?$/.test(href);
+
 export function TopBar(props: {
   me: () => MeProfile | null;
   /** The left pane belongs to this page, beside it or behind the button. */
   pane: () => boolean;
+  /** Waits for the list of workspaces. */
   workspaceName: () => string | null;
+  /** Does not wait: null until it is there. */
+  workspaceNow: () => string | null;
   onSearch: () => void;
   onToggleLeft: () => void;
 }) {
@@ -45,7 +50,7 @@ export function TopBar(props: {
   const crumbs = () => {
     const board = boardIn(location.pathname);
     return crumbsOf(location.pathname, {
-      workspace: props.workspaceName(),
+      workspace: props.workspaceNow(),
       board:
         boards()
           ?.allBoards()
@@ -133,7 +138,16 @@ export function TopBar(props: {
                       <span class="contents min-[600px]:hidden">
                         <Icon name="caret-left" />
                       </span>
-                      <span class="truncate">{crumb().label}</span>
+                      <span class="truncate">
+                        {/* The list may still be on its way, or refused. */}
+                        <Show when={isWorkspace(href())} fallback={crumb().label}>
+                          <Errored fallback={crumb().label}>
+                            <Loading fallback={crumb().label}>
+                              {props.workspaceName() ?? crumb().label}
+                            </Loading>
+                          </Errored>
+                        </Show>
+                      </span>
                     </a>
                   )}
                 </Show>

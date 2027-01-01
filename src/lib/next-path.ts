@@ -40,3 +40,33 @@ export function signInHref(path: string): string {
   const next = safeNext(path);
   return next && next !== '/' ? `/auth?next=${encodeURIComponent(next)}` : '/auth';
 }
+
+/** #114 — true from the moment this tab hears an explicit
+ *  session-ended broadcast until its next session read flips to a
+ *  user: the flip the tab is about to observe lands on the signed-out
+ *  home, so a guarded route's sign-in bounce (the board route's
+ *  expired-session redirect) must yield to it. Cleared when a new
+ *  session begins — while signed out no guarded route can fire (there
+ *  is no session left to expire), so the flag cannot outlive its
+ *  moment. */
+let homeLanding = false;
+
+/** True while an explicit session end is landing this tab on home. */
+export function homeLandingPending(): boolean {
+  return homeLanding;
+}
+
+/** Where a page whose session ended goes: sign-in and back here, or the front
+ *  page after a sign-out somewhere else. */
+export function afterSessionEnd(path: string): string {
+  return homeLanding ? '/' : signInHref(path);
+}
+
+export function homeLandingHeard(): void {
+  homeLanding = true;
+}
+
+/** A new session began — the home landing, if any, has happened. */
+export function homeLandingSettled(): void {
+  homeLanding = false;
+}

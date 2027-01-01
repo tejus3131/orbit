@@ -29,7 +29,7 @@ import {
   VARIANT_HTTP_STATUS,
   type StatusVariant,
 } from '../lib/errors/status-variant';
-import { signInHref } from '../lib/next-path';
+import { afterSessionEnd } from '../lib/next-path';
 import { routeNameOf } from '../lib/route-name';
 import { swPageFailed } from '../lib/sw-update';
 
@@ -74,7 +74,7 @@ function RouteError(props: { variant: StatusVariant; error: () => unknown; reset
     // back off its signed-in check — route and sign-in ping-ponging
     // while the cache is stale.
     if (isAuthRequired(props.error()) && !import.meta.env.SSR) {
-      window.location.assign(signInHref(location.pathname + location.search));
+      window.location.assign(afterSessionEnd(location.pathname + location.search));
     }
   });
   // Only the 500 page is a recoverable "try the route again": the

@@ -50,6 +50,7 @@ test('the left pane is pulled in and pushed out with a finger', async ({ page })
       });
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   };
+  await expect(page.locator('section[data-column]').first()).toBeVisible();
   await expect(pane).toBeHidden();
   await swipe(5, 260);
   await expect(pane).toBeVisible();

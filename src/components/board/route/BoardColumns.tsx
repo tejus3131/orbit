@@ -139,7 +139,7 @@ export function BoardColumns(props: {
         }}
         data-board-scroll
         data-scroll-area="board"
-        class="flex flex-1 gap-orb-3 overflow-x-auto p-orb-3 max-sm:snap-x max-sm:snap-proximity"
+        class="flex flex-1 gap-orb-3 overflow-x-auto p-orb-3 scroll-px-orb-3 max-sm:snap-x max-sm:snap-proximity"
         onDragOver={listDrag.onDragOver}
         onDrop={listDrag.onDrop}
       >

@@ -4,7 +4,7 @@ import type { JSX } from '@solidjs/web';
 import { Show, createEffect, createSignal } from 'solid-js';
 
 import { isAuthRequired } from '../../lib/auth-required';
-import { signInHref } from '../../lib/next-path';
+import { afterSessionEnd } from '../../lib/next-path';
 import { useOffline } from '../../lib/use-offline';
 import { SectionTitle } from '../ui/SectionTitle';
 import { ErrorState } from '../ui/States';
@@ -39,7 +39,9 @@ export function createBlockRead<T>(key: () => string, read: (key: string) => Pro
         // A session that died since the app loaded: go and sign in, as the
         // boards and boundaries do. Retry could only fail again.
         if (isAuthRequired(cause)) {
-          window.location.assign(signInHref(window.location.pathname + window.location.search));
+          window.location.assign(
+            afterSessionEnd(window.location.pathname + window.location.search),
+          );
           return;
         }
         if (turn === latest) setValue('failed');

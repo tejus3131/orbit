@@ -56,20 +56,25 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
   const hasPane = () => pathWorkspace() !== null;
   const workspaceId = () =>
     pathWorkspace() ?? (workspaces().find((w) => w.current) ?? workspaces()[0])?.id ?? null;
-  // For the top bar, which does not wait for them: the last list that arrived. To
-  // read and catch "not yet" would leave it at that, and the trail without a name.
-  const [known, setKnown] = createSignal<MyWorkspace[]>([]);
-  createEffect(() => workspaces(), {
-    effect: (list) => {
-      setKnown(list);
-    },
-    // A dead session: the page's own read carries the person to sign-in.
-    error: () => {},
-  });
-  const shownWorkspace = () =>
-    pathWorkspace() ?? (known().find((w) => w.current) ?? known()[0])?.id ?? null;
-  const shownWorkspaceName = () => known().find((w) => w.id === shownWorkspace())?.name ?? null;
-
+  // For the hover cards: the workspaces may still be on their way.
+  const shownWorkspace = () => {
+    try {
+      return workspaceId();
+    } catch {
+      return null;
+    }
+  };
+  // Read from the start: `/open` goes on to Home while the page still wakes up, and
+  // stayed on "Opening…" when nothing had asked for the list by then. Caught, it
+  // is not read again, so the trail itself reads `workspaceName`.
+  const workspaceNow = () => {
+    try {
+      return workspaceName();
+    } catch {
+      return null;
+    }
+  };
+  const workspaceName = () => workspaces().find((w) => w.id === workspaceId())?.name ?? null;
   // The address decides the workspace: going to one makes it the current one
   // for everything workspace-scoped. Keyed on the address alone, so making a
   // workspace elsewhere is never undone by the page you are leaving. A memo,
@@ -187,7 +192,8 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
         <TopBar
           me={props.me}
           pane={hasPane}
-          workspaceName={shownWorkspaceName}
+          workspaceName={workspaceName}
+          workspaceNow={workspaceNow}
           onSearch={() => setPalette(true)}
           onToggleLeft={toggleLeft}
         />
