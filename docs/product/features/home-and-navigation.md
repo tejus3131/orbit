@@ -55,7 +55,7 @@ offers to try again; the rest stays.
 
 ## Telemetry
 
-`command_run` (`command`, `how`).
+`command_run` (`command`, `how`) and `menu_used` (`on`, `item`, `how`).
 
 ## Known gaps
 
