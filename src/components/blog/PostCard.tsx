@@ -4,8 +4,7 @@ import { Show } from 'solid-js';
 
 import { formatDate, postPath, type Post } from '../../lib/blog';
 import { FOCUS } from '../ui/styles';
-
-export const coverOf = (slug: string) => `/blog/${slug}.webp`;
+import { Cover } from './Cover';
 
 /** "13 December 2026 · 2 min read" */
 export function PostMeta(props: { post: Post }) {
@@ -26,14 +25,11 @@ export function PostCard(props: { post: Post; featured?: boolean }) {
         props.featured ? 'lg:grid lg:grid-cols-[3fr_2fr]' : 'flex flex-col',
       ]}
     >
-      <img
-        src={coverOf(props.post.slug)}
+      <Cover
+        slug={props.post.slug}
         alt=""
-        width="1600"
-        height="840"
-        loading={props.featured ? 'eager' : 'lazy'}
-        fetchpriority={props.featured ? 'high' : undefined}
-        class={['w-full object-cover', props.featured ? 'lg:h-full' : '']}
+        first={props.featured}
+        class={props.featured ? 'w-full object-cover lg:h-full' : 'w-full object-cover'}
       />
       <div
         class={[
