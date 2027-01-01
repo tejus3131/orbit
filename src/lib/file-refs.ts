@@ -1,6 +1,8 @@
 // A file in a message is written `[name](file:<id>)`, the way a mention is
 // (ADR-0053). Here is how it gets in and out of the text, and what may be added.
 
+import type { FileKind } from './telemetry';
+
 export type FileRef = { id: string; name: string };
 
 const REF =
@@ -50,6 +52,13 @@ export function refusal(file: { type: string; size: number; name: string }): str
   const most = /^(video|audio)\//.test(file.type) ? 25 : 10;
   return file.size > most * MB ? `${file.name} is larger than ${most} MB.` : null;
 }
+
+/** For the counts: what kind of file, never which. */
+export const fileKind = (mime: string): FileKind => {
+  if (mime === 'application/pdf') return 'pdf';
+  const kind = mime.split('/')[0];
+  return kind === 'image' || kind === 'video' || kind === 'audio' ? kind : 'other';
+};
 
 export const fileSize = (bytes: number): string =>
   bytes >= MB ? `${(bytes / MB).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;

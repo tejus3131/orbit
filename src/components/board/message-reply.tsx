@@ -155,7 +155,12 @@ export function MessageActions(props: {
     ];
     return all.filter((item) => item.onSelect !== undefined);
   };
-  const menu = () => ({ label: `This ${props.what}`, items, about: button.parentElement });
+  const menu = () => ({
+    label: `This ${props.what}`,
+    on: props.what,
+    items,
+    about: button.parentElement,
+  });
   onSettled(() => {
     const row = button.parentElement;
     if (!row) return;

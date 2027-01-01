@@ -3,6 +3,7 @@
 // answers for the rest. The frame draws one menu for all of them (PointerMenuHost).
 import { createSignal } from 'solid-js';
 
+import type { MenuPlace, MenuWay } from '../../lib/telemetry';
 import type { MenuItem } from './Popover';
 import { inTextField, itemsUnder, selectedText } from './under-pointer';
 
@@ -21,6 +22,9 @@ export type PointerMenu = {
   y: number;
   /** Names the menu for a screen reader. */
   label: string;
+  /** What kind of thing it is about, and how it was opened: for the counts. */
+  on: MenuPlace;
+  how: MenuWay;
   /** A web address the menu is about, shown above the items. */
   link?: string;
   items: () => readonly PointerItem[];
@@ -29,7 +33,7 @@ export type PointerMenu = {
   /** Has the focus again afterwards. */
   from?: HTMLElement | null;
 };
-type Ask = Omit<PointerMenu, 'x' | 'y'>;
+type Ask = Omit<PointerMenu, 'x' | 'y' | 'how'>;
 
 const [pointerMenu, setPointerMenu] = createSignal<PointerMenu | null>(null, { ownedWrite: true });
 export { pointerMenu };
@@ -72,13 +76,13 @@ export function openOnRightClick(event: MouseEvent, menu: Ask): void {
   const box = byPointer ? null : target.getBoundingClientRect();
   const x = box && !event.clientX ? box.left : event.clientX;
   const y = box && !event.clientY ? box.bottom + 4 : event.clientY;
-  setPointerMenu({ ...menu, items, x, y });
+  setPointerMenu({ ...menu, how: 'right_click', items, x, y });
 }
 
 /** From a button: under it, and back to it afterwards. */
 export function openBelow(button: HTMLElement, menu: Ask): void {
   const box = button.getBoundingClientRect();
-  setPointerMenu({ ...menu, from: button, x: box.left, y: box.bottom + 4 });
+  setPointerMenu({ ...menu, how: 'button', from: button, x: box.left, y: box.bottom + 4 });
 }
 
 /** What a phone holds in its own way. */
@@ -103,7 +107,7 @@ export function openOnHold(row: HTMLElement, menu: () => Ask): () => void {
       const ask = menu();
       if (ask.items().length === 0) return;
       opened = true;
-      setPointerMenu({ ...ask, ...start });
+      setPointerMenu({ ...ask, how: 'hold', ...start });
     }, HOLD_MS);
   };
   const move = (event: TouchEvent) => {
@@ -155,6 +159,8 @@ export function openOnLink(event: MouseEvent): void {
     x: event.detail === 0 ? box.left : event.clientX,
     y: event.detail === 0 ? box.bottom + 4 : event.clientY,
     label: 'This link',
+    on: 'link',
+    how: 'click',
     link: href,
     from: link,
     items: () => [

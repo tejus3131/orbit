@@ -3,6 +3,7 @@ import { For, Show, createMemo, createSignal, onSettled } from 'solid-js';
 
 import { knownPreview, linkPreview, type LinkPreview } from '../../lib/link-preview';
 import { previewLinks } from '../../lib/preview-links';
+import { track } from '../../lib/telemetry';
 import { Skeleton } from '../ui/Feedback';
 import { FOCUS } from '../ui/styles';
 
@@ -30,6 +31,7 @@ function Preview(props: { url: string }) {
             target="_blank"
             rel="noopener noreferrer"
             data-link-preview
+            onClick={() => track('link_opened', { kind: 'web_preview' })}
             class={[
               BOX,
               FOCUS,

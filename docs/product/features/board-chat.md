@@ -107,7 +107,8 @@ missing or inaccessible message answers a typed `NotFoundError`
 
 ## Telemetry
 
-`chat_message_sent` (`board_id`, length bucket), fired when the echo
+`chat_message_sent` (`board_id`, length bucket, whether it is a reply, how
+many files), fired when the echo
 retires. `board-chat-open` perf mark → `panel_open`.
 
 ## Known gaps
