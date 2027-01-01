@@ -61,3 +61,20 @@ export function openBoardChatIds(): string[] {
   version();
   return [...openBoards];
 }
+
+/** Is the person at this page? One that is only visible, beside or behind the
+ *  window they work in, is not seen. */
+export const isLooking = (): boolean =>
+  document.visibilityState === 'visible' && document.hasFocus();
+
+/** Calls when they come to it or leave it. */
+export function onLookingChange(run: () => void): () => void {
+  document.addEventListener('visibilitychange', run);
+  window.addEventListener('focus', run);
+  window.addEventListener('blur', run);
+  return () => {
+    document.removeEventListener('visibilitychange', run);
+    window.removeEventListener('focus', run);
+    window.removeEventListener('blur', run);
+  };
+}

@@ -57,6 +57,8 @@ function collectRequests(page: Page): () => Seen[] {
   }) => {
     if (request.resourceType() === 'websocket') return;
     const url = request.url();
+    // Not a read: the word that this page is in front (src/lib/in-front.ts).
+    if (url.includes('set_in_front')) return;
     if (url.includes('/_server/') || url.includes(':54321')) {
       seen.push({
         method: request.method(),

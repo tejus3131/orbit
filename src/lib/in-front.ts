@@ -5,8 +5,8 @@ import { env } from 'virtual:solid-env/client';
 
 import { browserClient } from './supabase-client';
 
-/** How often it is said again. The database forgets after 75 seconds. */
-const AGAIN_MS = 45_000;
+/** How often it is said again. The database forgets after 20 seconds (0190). */
+const AGAIN_MS = 12_000;
 /** Nobody touched it for this long: the screen is on, the person is gone. */
 const AWAY_MS = 3 * 60_000;
 
