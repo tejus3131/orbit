@@ -53,3 +53,12 @@ export function refusal(file: { type: string; size: number; name: string }): str
 
 export const fileSize = (bytes: number): string =>
   bytes >= MB ? `${(bytes / MB).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+
+/** Where it is saved from, under its own name. */
+export function downloadHref(url: string, name: string): string {
+  // One added on this device is saved by the link's `download` instead.
+  if (!/^https?:/.test(url)) return url;
+  const saved = new URL(url);
+  saved.searchParams.set('download', name);
+  return saved.href;
+}

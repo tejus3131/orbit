@@ -7,7 +7,7 @@
 //  * app     — needs a session and lives in the frame. A thing in a workspace
 //              has ONE canonical address under it: `/w/:ws/b/:board`,
 //              `/w/:ws/p/:person`, `/w/:ws/t/:team`, `/w/:ws/c/:conversation`.
-//  * entry   — `/b/:id`, `/c/:id`, `/m/:id`, `/t/:id`, `/p/:id`, `/u/:id`, `/s/:code`, `/open`
+//  * entry   — `/b/:id`, `/c/:id`, `/f/:id`, `/m/:id`, `/t/:id`, `/p/:id`, `/u/:id`, `/s/:code`, `/open`
 //              name something without its workspace (an email, a push, a chip,
 //              a shared link). They look it up and replace themselves with
 //              the canonical address.
@@ -60,6 +60,8 @@ export const boardPath = (boardId: string, workspaceId?: string | null) =>
 /** A direct message or a channel. */
 export const conversationPath = (channelId: string, workspaceId?: string | null) =>
   workspaceId ? `/w/${workspaceId}/c/${channelId}` : `/c/${channelId}`;
+/** One file, for whoever may read where it was put. */
+export const filePath = (fileId: string) => `/f/${fileId}`;
 /** The channels of a workspace, to find and join them. */
 export const channelsPath = (workspaceId: string) => `/w/${workspaceId}/channels`;
 export const teamPath = (teamId: string, workspaceId?: string | null) =>

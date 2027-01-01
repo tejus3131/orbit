@@ -33,7 +33,7 @@ export function AddFilesButton(props: { uploads: Uploads; label?: string }) {
   );
 }
 
-export function FileTray(props: { uploads: Uploads }) {
+export function FileTray(props: { uploads: Uploads; label?: string }) {
   return (
     <>
       <Show when={props.uploads.over()}>
@@ -42,7 +42,7 @@ export function FileTray(props: { uploads: Uploads }) {
         </p>
       </Show>
       <Show when={props.uploads.list().length > 0}>
-        <ul class="mb-orb-2 flex flex-wrap gap-orb-2" aria-label="Files to send">
+        <ul class="mb-orb-2 flex flex-wrap gap-orb-2" aria-label={props.label ?? 'Files to send'}>
           <For each={props.uploads.list()}>
             {(entry) => (
               <li

@@ -12,10 +12,11 @@ import { SendButton } from '../../editor/SendButton';
 import { SmartTextarea } from '../SmartTextarea';
 import { AccessPanel } from '../chat/AccessPanel';
 import { whoDid } from '../../../lib/notification-text';
-import { AgentBadge, bubbleClass, messageColumnClass, showWhole } from '../message-parts';
+import { AgentBadge, bubbleClass, messageColumnClass } from '../message-parts';
 import { Button } from '../../ui/Button';
 import { splitFiles, type FileRef } from '../../../lib/file-refs';
 import { AddFilesButton, FileTray } from '../../files/AddFiles';
+import { MessageEdit } from '../MessageEdit';
 import { MessageFiles } from '../../files/FileView';
 import { createUploads } from '../../files/uploads';
 import { LinkPreviews } from '../LinkPreviews';
@@ -60,7 +61,7 @@ export function ChatPanel(props: {
   canEditComment: (comment: CommentRow) => boolean;
   canDeleteComment: (comment: CommentRow) => boolean;
   startCommentEdit: (comment: CommentRow) => void;
-  saveCommentEdit: () => void;
+  saveCommentEdit: (files: FileRef[]) => boolean;
   /** Answer this comment in the text box. */
   startReply: (comment: CommentRow) => void;
   copyLink: (id: string) => void;
@@ -247,51 +248,27 @@ export function ChatPanel(props: {
                           // focus intact.
                           when={!editing()}
                           fallback={
-                            <form
-                              ref={showWhole}
-                              class={['mt-0.5 w-full', { 'text-left': mine() }]}
-                              onSubmit={(event) => {
-                                event.preventDefault();
-                                props.saveCommentEdit();
+                            <MessageEdit
+                              what="comment"
+                              files={splitFiles(comment.body).files}
+                              filesTo={{ cardId: props.card?.id ?? '' }}
+                              draft={props.commentEditDraft}
+                              setDraft={props.setCommentEditDraft}
+                              save={props.saveCommentEdit}
+                              cancel={() => {
+                                props.setEditingCommentId(null);
+                                props.setCommentEditKey(null);
                               }}
-                            >
-                              <SmartTextarea
-                                value={props.commentEditDraft}
-                                onInput={props.setCommentEditDraft}
-                                members={props.members}
-                                teams={props.teams}
-                                cards={props.cards}
-                                workspaceTags={props.workspaceTags}
-                                workspaceId={props.workspaceId}
-                                crossCards={props.crossCards}
-                                workspaceBoards={props.workspaceBoards}
-                                boardName={props.boardName}
-                                board={{ id: props.card?.board_id ?? '', name: props.boardName }}
-                                rows={1}
-                                sendOnEnter
-                                autofocus
-                                onSend={() => props.saveCommentEdit()}
-                                placeholder="Edit comment"
-                                actions={
-                                  <>
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() => {
-                                        props.setEditingCommentId(null);
-                                        props.setCommentEditKey(null);
-                                      }}
-                                    >
-                                      Cancel
-                                    </Button>
-                                    <SendButton
-                                      label="Save"
-                                      disabled={!props.commentEditDraft.trim()}
-                                    />
-                                  </>
-                                }
-                              />
-                            </form>
+                              mine={mine()}
+                              members={props.members}
+                              teams={props.teams}
+                              cards={props.cards}
+                              workspaceTags={props.workspaceTags}
+                              workspaceId={props.workspaceId}
+                              crossCards={props.crossCards}
+                              workspaceBoards={props.workspaceBoards}
+                              board={{ id: props.card?.board_id ?? '', name: props.boardName }}
+                            />
                           }
                         >
                           <Show when={splitFiles(comment.body).text}>

@@ -10,14 +10,21 @@ export const inTextField = (target: Element) =>
 export const selectedText = () => window.getSelection()?.toString().trim() ?? '';
 
 function ofFile(file: HTMLElement): PointerItem[] {
-  const media = file.querySelector<HTMLMediaElement | HTMLImageElement>('img, video, audio');
-  const address = media?.src ?? file.querySelector<HTMLAnchorElement>('a[href]')?.href;
+  const address = file.dataset.fileUrl;
   if (!address) return [];
-  const saved = new URL(address);
-  saved.searchParams.set('download', file.dataset.fileName ?? '');
   return [
     { label: 'Open file in a new tab', onSelect: () => openTab(address) },
-    { label: 'Download', onSelect: () => window.location.assign(saved.href) },
+    {
+      label: 'Copy link',
+      onSelect: () => void copyText(`${location.origin}/f/${file.dataset.file}`, 'Link copied.'),
+    },
+    {
+      label: 'Download',
+      onSelect: () =>
+        void import('../files/save-file').then(({ saveFile }) =>
+          saveFile(address, file.dataset.fileName ?? 'file'),
+        ),
+    },
   ];
 }
 

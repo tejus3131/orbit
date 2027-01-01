@@ -1,22 +1,47 @@
 // The files being added in one text box: picked, dropped or pasted.
-import { createSignal, onCleanup } from 'solid-js';
+import { createSignal, onCleanup, untrack } from 'solid-js';
 
 import { MOST_FILES, type FileRef } from '../../lib/file-refs';
-import { addFile, removeFile, type FileInfo, type FilePlace } from '../../lib/files';
+import { addFile, knownFile, removeFile, type FileInfo, type FilePlace } from '../../lib/files';
 import { showToast } from '../../lib/toasts';
 
-export type Upload = { key: number; name: string; info: FileInfo | null };
+/** `kept`: it is in the message already, and only saving the message removes it. */
+export type Upload = { key: number; name: string; info: FileInfo | null; kept?: boolean };
+
+const inMessage = ({ id, name }: FileRef, key: number): Upload => ({
+  key,
+  name,
+  kept: true,
+  info: knownFile(id) ?? {
+    id,
+    name,
+    mime: '',
+    size: 0,
+    width: null,
+    height: null,
+    uploader: '',
+    url: null,
+  },
+});
 
 const carries = (data: DataTransfer | null) => !!data && [...data.types].includes('Files');
 
-export function createUploads(place: () => FilePlace | null) {
-  const [list, setList] = createSignal<Upload[]>([]);
+/** `editing`: the files of the message being changed. */
+export function createUploads(place: () => FilePlace | null, editing?: readonly FileRef[]) {
+  const start = untrack(() => (editing ?? []).map((file, at) => inMessage(file, -1 - at)));
+  const [list, setList] = createSignal<Upload[]>(start);
   const [over, setOver] = createSignal(false);
   let next = 0;
   let gone = false;
+  let sent = false;
   onCleanup(() => {
     gone = true;
+    // An edit that was given up: what was added for it goes.
+    if (editing && !sent) for (const entry of untrack(list)) drop(entry);
   });
+  const drop = ({ info, kept }: Upload) => {
+    if (info && !kept) void removeFile(info.id).catch(() => {});
+  };
   const say = (message: string) => showToast({ message, tone: 'danger' });
 
   const add = (files: readonly File[]) => {
@@ -53,12 +78,15 @@ export function createUploads(place: () => FilePlace | null) {
     remove: (key: number) => {
       const entry = list().find((one) => one.key === key);
       setList((all) => all.filter((one) => one.key !== key));
-      if (entry?.info) void removeFile(entry.info.id).catch(() => {});
+      if (entry) drop(entry);
     },
     /** It arrived where it belongs: only the entry goes. */
     settle: (key: number) => setList((all) => all.filter((one) => one.key !== key)),
     /** They went with the message. */
-    clear: () => setList([]),
+    clear: () => {
+      sent = true;
+      setList([]);
+    },
     /** For the form around the box. Captured: the text box would take a pasted
      *  or dropped picture for text. */
     listen: (form: HTMLElement) => {

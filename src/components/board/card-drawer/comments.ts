@@ -456,7 +456,7 @@ export function createCardComments(
   const [commentEditDraft, setCommentEditDraft] = createSignal('');
 
   let commentEditOriginal = '';
-  /** They stay with the comment while its words change. */
+  /** What it had when editing began. */
   let commentEditFiles: FileRef[] = [];
   // The row's client_op at editor-open time (#230): the identity that
   // survives the provisional→durable id swap while the editor is open —
@@ -481,16 +481,16 @@ export function createCardComments(
    *  just-posted row still carries its provisional id: the op queues
    *  behind the create (awaits) and sends the durable id the create
    *  resolved (#230) — never the provisional one. */
-  const saveCommentEdit = () => {
+  const saveCommentEdit = (files: readonly FileRef[] = commentEditFiles): boolean => {
     const id = editingCommentId();
-    const body = joinFiles(commentEditDraft(), commentEditFiles);
-    if (!id || !body) return;
+    const body = joinFiles(commentEditDraft(), files);
+    if (!id || !body) return false;
     if (body === commentEditOriginal) {
       setEditingCommentId(null);
       setCommentEditKey(null);
-      return;
+      return true;
     }
-    if (refusedOffline()) return;
+    if (refusedOffline()) return false;
     const clientOp = commentEditClientOp;
     const editedAt = new Date().toISOString();
     const prev = older().find((row) => row.id === id) ?? null;
@@ -537,6 +537,7 @@ export function createCardComments(
           : durable.list.some((row) => row.id === id && row.body === body)) ||
         (prev ? older().some((row) => row.id === id && row.body === body) : false),
     });
+    return true;
   };
   /** Optimistic delete: the row becomes a tombstone in place (who deleted
    *  it, in what role) — in the engine's list AND the older-pages list;

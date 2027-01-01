@@ -25,6 +25,7 @@ export function routeNameOf(pathname: string): string {
   // A message's address goes on to its board.
   if (pathname.startsWith('/m/')) return 'board';
   if (pathname.startsWith('/t/')) return 'team';
+  if (pathname.startsWith('/f/')) return 'file';
   if (pathname.startsWith('/p/') || pathname.startsWith('/u/')) return 'profile-view';
   if (pathname.startsWith('/invite/')) return 'invite';
   if (pathname.startsWith('/unsubscribe/')) return 'unsubscribe';

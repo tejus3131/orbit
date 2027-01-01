@@ -79,6 +79,7 @@ export function BoardChat(props: BoardChatProps) {
         setEditingId={messages.setEditingId}
         setEditingKey={messages.setEditingKey}
         saveEdit={messages.saveEdit}
+        filesTo={{ boardId: props.boardId }}
         startEdit={messages.startEdit}
         askDelete={messages.askDelete}
         markdownContext={chips.markdownContext}

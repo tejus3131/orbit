@@ -290,6 +290,7 @@ function OpenConversation(props: { id: string; first: Conversation; me: () => Me
         setEditingId={chat.setEditingId}
         setEditingKey={chat.setEditingKey}
         saveEdit={chat.saveEdit}
+        filesTo={{ channelId: props.id }}
         startEdit={chat.startEdit}
         askDelete={chat.askDelete}
         markdownContext={chips.markdownContext}

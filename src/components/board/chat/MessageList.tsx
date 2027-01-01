@@ -11,9 +11,11 @@ import { PendingBadge } from '../../PendingBadge';
 import { SendButton } from '../../editor/SendButton';
 import { SmartTextarea } from '../SmartTextarea';
 import { whoDid } from '../../../lib/notification-text';
-import { AgentBadge, bubbleClass, messageColumnClass, showWhole } from '../message-parts';
+import { AgentBadge, bubbleClass, messageColumnClass } from '../message-parts';
 import { Button } from '../../ui/Button';
-import { splitFiles } from '../../../lib/file-refs';
+import { splitFiles, type FileRef } from '../../../lib/file-refs';
+import type { FilePlace } from '../../../lib/files';
+import { MessageEdit } from '../MessageEdit';
 import { MessageFiles } from '../../files/FileView';
 import { LinkPreviews } from '../LinkPreviews';
 import { MessageActions, MessageQuote } from '../message-reply';
@@ -65,7 +67,9 @@ export function MessageList(props: {
   setEditDraft: (draft: string) => void;
   setEditingId: (id: string | null) => void;
   setEditingKey: (key: string | null) => void;
-  saveEdit: () => void;
+  saveEdit: (files: FileRef[]) => boolean;
+  /** Where files added to a message go. */
+  filesTo: FilePlace;
   startEdit: (message: ChatSnapshot['list'][number]) => void;
   /** Answer this message in the text box. */
   startReply: (message: ChatSnapshot['list'][number]) => void;
@@ -262,48 +266,27 @@ export function MessageList(props: {
                         // across the swap, draft and focus intact.
                         when={!editing()}
                         fallback={
-                          <form
-                            ref={showWhole}
-                            class={['mt-0.5 w-full', { 'text-left': mine() }]}
-                            onSubmit={(event) => {
-                              event.preventDefault();
-                              props.saveEdit();
+                          <MessageEdit
+                            what="message"
+                            files={splitFiles(message.body).files}
+                            filesTo={props.filesTo}
+                            draft={props.editDraft}
+                            setDraft={props.setEditDraft}
+                            save={props.saveEdit}
+                            cancel={() => {
+                              props.setEditingId(null);
+                              props.setEditingKey(null);
                             }}
-                          >
-                            <SmartTextarea
-                              value={props.editDraft}
-                              onInput={props.setEditDraft}
-                              members={props.members}
-                              teams={props.teams}
-                              cards={props.cards}
-                              workspaceTags={props.workspaceTags}
-                              workspaceId={props.workspaceId}
-                              crossCards={props.crossCards}
-                              workspaceBoards={props.workspaceBoards}
-                              boardName={props.board?.name}
-                              board={props.board}
-                              rows={1}
-                              sendOnEnter
-                              autofocus
-                              onSend={() => props.saveEdit()}
-                              placeholder="Edit message"
-                              actions={
-                                <>
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => {
-                                      props.setEditingId(null);
-                                      props.setEditingKey(null);
-                                    }}
-                                  >
-                                    Cancel
-                                  </Button>
-                                  <SendButton label="Save" disabled={!props.editDraft.trim()} />
-                                </>
-                              }
-                            />
-                          </form>
+                            mine={mine()}
+                            members={props.members}
+                            teams={props.teams}
+                            cards={props.cards}
+                            workspaceTags={props.workspaceTags}
+                            workspaceId={props.workspaceId}
+                            crossCards={props.crossCards}
+                            workspaceBoards={props.workspaceBoards}
+                            board={props.board}
+                          />
                         }
                       >
                         <Show when={splitFiles(message.body).text}>
