@@ -34,6 +34,16 @@ test('a direct message reaches the other person, and only them', async ({ page, 
   });
   const address = new URL(page.url()).pathname;
 
+  await test.step('Mia is told at once, wherever she is, in her list too', async () => {
+    const said = mia.getByRole('button', { name: new RegExp(`sent you a message ${run}`) });
+    await expect(said).toBeVisible();
+    await mia.locator('button[title="Notifications"]').click();
+    const row = mia.locator('[data-inbox-row]').filter({ hasText: run });
+    await expect(row).toContainText('Olivia Owner sent you a message');
+    await row.getByTitle('Mark as read').click();
+    await mia.locator('button[title="Notifications"]').click();
+  });
+
   await test.step('Mia sees it come in, opens it and answers', async () => {
     const list = mia.getByRole('list', { name: 'Direct messages' });
     const row = list.getByRole('link', { name: /Olivia Owner/ });
@@ -113,7 +123,6 @@ test('a channel is made, found, joined, named in the bell and archived', async (
     const note = mia.getByText(`mentioned you in #${run}`).first();
     await expect(note).toBeVisible();
     await note.click();
-    await mia.getByRole('button', { name: 'Go to it' }).click();
     await expect(
       mia.locator('[data-msg-id]').filter({ hasText: `look at ${run}` }),
     ).toBeInViewport();

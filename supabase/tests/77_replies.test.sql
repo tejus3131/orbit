@@ -3,7 +3,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(31);
+select plan(32);
 
 create function pg_temp.olivia() returns uuid language sql as
   $$select '5eed0000-0000-4000-8000-000000000001'::uuid$$;
@@ -75,6 +75,8 @@ select is(pg_temp.href('named', pg_temp.olivia()),
   '/b/' || pg_temp.board() || '?chat=' || pg_temp.msg('named'), 'which lands there as well');
 select pg_temp.say('all', pg_temp.mia(), null, '[@all](all:everyone) t77 all', 'hello');
 select is(pg_temp.told('all', pg_temp.olivia()), '{reply}', 'an answer is nearer than @all');
+select is(pg_temp.href('all', pg_temp.olivia()),
+  '/b/' || pg_temp.board() || '?chat=' || pg_temp.msg('all'), 'like every notice, answer or not');
 
 -- ── what people chose to hear ─────────────────────────────────────────────
 create function pg_temp.level(p_level text) returns void language sql as $$

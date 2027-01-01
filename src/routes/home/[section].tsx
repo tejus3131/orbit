@@ -30,6 +30,7 @@ import { McpConnectionsSection } from '../../components/profile/McpConnectionsSe
 import { PasskeySection } from '../../components/profile/PasskeySection';
 import { SecuritySection } from '../../components/profile/SecuritySection';
 import { AgentNoticesSection } from '../../components/profile/AgentNoticesSection';
+import { DeviceNoticesSection } from '../../components/profile/DeviceNoticesSection';
 import { NewsEmailsSection } from '../../components/profile/NewsEmailsSection';
 import { WorkHoursSection } from '../../components/profile/WorkHoursSection';
 import { TrackingSection } from '../../components/profile/TrackingSection';
@@ -95,6 +96,7 @@ export default function AccountPage(props: RouteProps<'/home/:section'>) {
                       </p>
                     </Match>
                     <Match when={name() === 'notifications'}>
+                      <DeviceNoticesSection />
                       <AgentNoticesSection />
                       <WorkHoursSection />
                       <NewsEmailsSection />

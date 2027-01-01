@@ -5,8 +5,7 @@
 // Orbit isn't open.
 import { Show, createSignal, onSettled } from 'solid-js';
 
-import { getVapidPublicKey, savePushSubscription } from '../lib/push';
-import { keyBytes, subscriptionKeyMatches } from '../lib/push-key';
+import { subscribeHere } from '../lib/push-device';
 import { appName } from '../lib/brand';
 import { wireSwUpdates } from '../lib/sw-update';
 import { trackingNoticeOpen } from '../lib/tracking-choice';
@@ -56,46 +55,12 @@ export function PushSetup(props: {
     if (!stored(CLOSED_KEY)) setSyncFailed(true);
   };
 
-  /** Subscribe (or re-confirm the existing subscription) with the server. */
   const syncSubscription = async (registration: ServiceWorkerRegistration) => {
-    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-    const key = await getVapidPublicKey().catch(() => null);
-    if (!key) return; // push not configured — in-app only
-    try {
-      const existing = await registration.pushManager.getSubscription();
-      // Key rotation (#225): a subscription minted under the previous
-      // VAPID key is unreachable for good — the push service only
-      // delivers what the current key signs. Drop the dead subscription
-      // and mint a fresh one instead of re-saving its endpoint.
-      const reusable =
-        !!existing && subscriptionKeyMatches(existing.options.applicationServerKey, key);
-      if (existing && !reusable) await existing.unsubscribe().catch(() => {});
-      const subscription =
-        reusable && existing
-          ? existing
-          : await registration.pushManager.subscribe({
-              userVisibleOnly: true,
-              applicationServerKey: keyBytes(key),
-            });
-      const json = subscription.toJSON();
-      if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) {
-        // A subscription the server can't store is as dead as a rotated
-        // one — surface it, don't quietly keep the old row.
-        failed();
-        return;
-      }
-      await savePushSubscription({
-        endpoint: json.endpoint,
-        p256dh: json.keys.p256dh,
-        auth: json.keys.auth,
-      });
+    const outcome = await subscribeHere(registration);
+    if (outcome === 'failed') failed();
+    if (outcome === 'on') {
       setSyncFailed(false);
       store(CLOSED_KEY, false);
-    } catch {
-      // A silent failure here is the bug this fixes (#225): push would
-      // look on while nothing delivers. The notice clears when a later
-      // sync succeeds (every app load retries).
-      failed();
     }
   };
 
@@ -172,8 +137,8 @@ export function PushSetup(props: {
             Stay in the loop
           </p>
           <p class="text-orb-text-2">
-            Turn on notifications — mentions, assignments, and access requests find you even when{' '}
-            {appName} is closed.
+            Turn on notifications — messages, mentions and assignments find you even when {appName}{' '}
+            is closed.
           </p>
           <div class="mt-orb-1 flex gap-orb-2">
             <Button size="sm" disabled={offline()} onClick={() => void enable()}>

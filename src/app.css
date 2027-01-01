@@ -413,6 +413,13 @@ textarea:where(:not([data-orb])) {
 /* ── The text box (components/editor) ─────────────────────────────────
    Its text wears .prose-card, so writing looks like what is sent. Chips are
    whole: one Backspace removes one. */
+/* On a phone the formats, the paperclip and Send share one row. */
+@media (pointer: coarse) {
+  .orb-composer-bar :is(button, a) {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+  }
+}
 .orb-composer {
   @apply cursor-text;
   position: relative;

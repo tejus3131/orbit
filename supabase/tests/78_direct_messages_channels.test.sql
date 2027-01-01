@@ -47,7 +47,6 @@ exception when others then
   return sqlerrm || ' ' || coalesce(v_detail, '');
 end $f$;
 create temp table events_before on commit drop as select coalesce(max(id), 0) as id from public.events;
-create temp table told_before on commit drop as select count(*) as n from public.notifications;
 set local role authenticated;
 
 -- ── direct messages ──────────────────────────────────────────────────────
@@ -202,9 +201,12 @@ select ok(not public.mcp_may_file((select c from public.channels c where c.id = 
 select set_config('orbit.agent', '', true);
 
 -- ── nothing gets out ─────────────────────────────────────────────────────
-select is((select count(*)::int from public.events where id > (select id from events_before)), 0,
+select is((select count(*)::int from public.events where id > (select id from events_before) and audience <> 'inbox'), 0,
   'none of it is in any history, a named tag, card or board included');
-select is((select count(*) from public.notifications), (select n from told_before), 'nobody is told about it by mistake');
+select is((select count(*)::int from public.notifications n join public.events e on e.id = n.event_id
+            where e.id > (select id from events_before)
+              and (e.kind <> 'message' or public.channel_access_of(e.channel_id, n.account_id) is null)), 0,
+  'nobody is told about it by mistake');
 
 -- ── leaving ──────────────────────────────────────────────────────────────
 select set_config('request.jwt.claims', '{}', true);

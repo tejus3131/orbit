@@ -41,13 +41,19 @@ export function notificationHref(row: NotificationRow): string {
   }
 }
 
-/** The quiet rows: chat activity lives in the bell panel's hidden section
- *  (no sound, no toast, not in the unread badge). */
+/** What can wait: it stands in the list and makes no sound. Work that is
+ *  finished, and what an agent writes on a card somebody follows. */
+export function isQuietRow(row: Pick<NotificationRow, 'kind' | 'agent'>): boolean {
+  return row.kind === 'finished' || (row.kind === 'chat' && Boolean(row.agent));
+}
+
+/** Meant for this person, and not only said where they listen: Home and a
+ *  workspace's dot show these. Conversations show their own. */
 export function isChatRow(row: Pick<NotificationRow, 'kind'>): boolean {
-  return row.kind === 'chat';
+  return row.kind === 'chat' || row.kind === 'message';
 }
 
 /** Rows about a conversation: seeing it is reading them. */
 export function isTalkRow(row: Pick<NotificationRow, 'kind'>): boolean {
-  return ['mention', 'reply', 'comment', 'chat'].includes(row.kind);
+  return ['mention', 'reply', 'comment', 'chat', 'message'].includes(row.kind);
 }

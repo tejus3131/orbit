@@ -127,7 +127,7 @@ export function TopBar(props: {
       </Show>
       <button
         type="button"
-        class="flex min-h-8 items-center gap-orb-2 rounded-orb-sm border border-orb-line-2 bg-orb-surface px-orb-2 text-orb-md text-orb-text-3 hover:text-orb-text min-[600px]:w-64 pointer-coarse:min-h-11"
+        class="flex min-h-8 items-center gap-orb-2 rounded-orb-sm border border-orb-line-2 bg-orb-surface px-orb-2 text-orb-md text-orb-text-3 hover:text-orb-text max-[599px]:w-11 max-[599px]:justify-center max-[599px]:border-transparent max-[599px]:bg-transparent max-[599px]:text-orb-text-2 min-[600px]:w-64 pointer-coarse:min-h-11"
         onClick={() => props.onSearch()}
       >
         <Icon name="magnifying-glass" />

@@ -130,7 +130,7 @@ export function SmartTextarea(props: TextBoxProps) {
           }}
         />
         {/* As high before the buttons come as after. */}
-        <div class="flex min-h-9 flex-wrap items-center justify-between gap-x-orb-2 px-orb-1 pb-orb-1 pointer-coarse:min-h-12">
+        <div class="orb-composer-bar flex min-h-9 flex-wrap items-center justify-between gap-x-orb-2 px-orb-1 pb-orb-1 pointer-coarse:min-h-10">
           <Show when={Rich()} keyed fallback={<span />}>
             {(Parts) => (
               <Parts

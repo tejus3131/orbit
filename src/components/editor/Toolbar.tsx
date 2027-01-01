@@ -1,6 +1,7 @@
-// The row of formats. Five are in sight, the rest are in one menu.
+// The row of formats. Five are in sight, three on a phone, where Send stands
+// beside them; the rest are in one menu.
 import type { JSX } from '@solidjs/web';
-import { For, onSettled } from 'solid-js';
+import { For, createSignal, onSettled } from 'solid-js';
 
 import { buttonClass } from '../ui/Button';
 import { Icon } from '../ui/Icon';
@@ -52,6 +53,15 @@ export function Toolbar(props: {
   onLink: () => void;
 }) {
   let bar!: HTMLDivElement;
+  // This comes after the first paint, so there is a window to ask.
+  const phone = window.matchMedia?.('(max-width: 599px)');
+  const [narrow, setNarrow] = createSignal(phone?.matches ?? false);
+  onSettled(() => {
+    const change = () => setNarrow(phone.matches);
+    phone?.addEventListener('change', change);
+    return () => phone?.removeEventListener('change', change);
+  });
+  const shown = () => (narrow() ? TOOLS.slice(0, 3) : TOOLS);
   const tools = () => [...bar.querySelectorAll<HTMLButtonElement>('button:not([role])')];
   // The row is one stop for the Tab key; the arrows move inside it.
   onSettled(() => tools().forEach((tool, at) => (tool.tabIndex = at ? -1 : 0)));
@@ -64,7 +74,7 @@ export function Toolbar(props: {
     all[(at + by + all.length) % all.length]?.focus();
   };
   const items = (): MenuItem[] =>
-    MORE.map((tool) => ({
+    [...(narrow() ? (TOOLS.slice(3) as typeof MORE) : []), ...MORE].map((tool) => ({
       label: tool.label,
       icon: props.active.has(tool.kind) ? 'check' : undefined,
       shortcut: tool.keys && keys(tool.keys),
@@ -80,7 +90,7 @@ export function Toolbar(props: {
       // A press leaves the caret and the selection in the text.
       onMouseDown={(event) => event.preventDefault()}
     >
-      <For each={TOOLS}>
+      <For each={shown()}>
         {(tool) => (
           <Tooltip align="start" text={tool.label} keys={keys(tool.keys)}>
             {(described) => (

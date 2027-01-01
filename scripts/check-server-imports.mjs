@@ -181,7 +181,6 @@ const ALLOW = {
   'src/components/profile/PictureField.tsx': ['setAvatarUrl'],
   'src/components/profile/PictureNameSection.tsx': ['updateProfile'],
   'src/components/profile/SecuritySection.tsx': ['signOutAllDevices'],
-  'src/components/PushSetup.tsx': ['getVapidPublicKey', 'savePushSubscription'],
   'src/components/tags/tag-edit.ts': ['getTagCardCounts', 'mergeTags', 'updateTag'],
   'src/components/tags/tag-feed.ts': ['getTagEvents'],
   'src/components/team/TeamMembers.tsx': ['addTeamMember', 'removeTeamMember', 'setTeamMemberRole'],

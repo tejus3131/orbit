@@ -15,7 +15,7 @@ vi.mock('./supabase', () => {
   const rows: Record<string, object> = {
     boards: { name: 'Roadmap' },
     cards: { number: 12, title: 'Release' },
-    accounts: { display_name: 'Priya' },
+    accounts: { display_name: 'Priya', avatar_url: 'https://pictures.test/priya.png' },
   };
   const from = (table: string) => ({
     select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: rows[table] }) }) }),
@@ -26,6 +26,7 @@ vi.mock('./supabase', () => {
   };
 });
 import { forwardMcp } from './mcp-proxy';
+import { pushNotifications, type NewNotification } from './notify';
 
 const row = {
   user_id: 'u1',
@@ -64,15 +65,54 @@ it('tells the person their agent waits, and others whose agent it is', async () 
   await call();
   await vi.waitFor(() => expect(pushToUsers).toHaveBeenCalledTimes(2));
   expect(pushToUsers).toHaveBeenCalledWith(['u1'], {
-    title: 'Your agent needs you on #12',
+    title: 'Your agent needs you on #12 Release',
     body: 'Ship it?',
     url: '/b/b1?card=c1',
     tag: 'c1',
+    name: 'Priya',
+    photo: 'https://pictures.test/priya.png',
   });
   expect(pushToUsers).toHaveBeenCalledWith(
     ['u2'],
-    expect.objectContaining({ title: 'Priya’s agent needs you on #12' }),
+    expect.objectContaining({ title: 'Priya’s agent needs you on #12 Release' }),
   );
+});
+
+it('says who, where and what was said, for each kind of talk', async () => {
+  const talk = '/w/w1/c/77777777-7777-4777-8777-777777777777';
+  const rows: [Partial<NewNotification>, string, string][] = [
+    [{ kind: 'message', where: '', href: `${talk}?chat=m1` }, 'Priya', talk.slice(8)],
+    [
+      { kind: 'message', where: 'general', href: `${talk}?chat=m1` },
+      'Priya in #general',
+      talk.slice(8),
+    ],
+    [
+      { kind: 'mention', where: 'general', href: `${talk}?chat=m1` },
+      'Priya mentioned you in #general',
+      talk.slice(8),
+    ],
+    [{ kind: 'reply', where: '', href: `${talk}?chat=m1` }, 'Priya replied to you', talk.slice(8)],
+    [{ kind: 'mention', cardId: 'c1', boardId: 'b1' }, 'Priya mentioned you on #12 Release', 'c1'],
+    [{ kind: 'chat', cardId: 'c1', boardId: 'b1' }, 'Priya commented on #12 Release', 'c1'],
+    [{ kind: 'chat', boardId: 'b1' }, 'Priya in Roadmap', 'b1'],
+  ];
+  for (const [row, title, tag] of rows) {
+    pushToUsers.mockClear();
+    await pushNotifications([
+      {
+        userId: 'u1',
+        actorId: 'u2',
+        // A picture is its name, and a mention no address.
+        body: 'see ![Plan.png](file:1) [Ada](team:77777777-7777-4777-8777-777777777777)',
+        ...row,
+      } as NewNotification,
+    ]);
+    expect(pushToUsers).toHaveBeenCalledWith(
+      ['u1'],
+      expect.objectContaining({ title, tag, body: 'see Plan.png @Ada' }),
+    );
+  }
 });
 
 it('the agent gets its answer when the push cannot be sent', async () => {
