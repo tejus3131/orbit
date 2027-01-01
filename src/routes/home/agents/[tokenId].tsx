@@ -6,6 +6,7 @@
 // picker, save-status and revoke sections are render-only panels. The
 // route keeps the shared permission selection, the revoke op and the
 // offline gate.
+import { BackLink } from '../../../components/frame/BackLink';
 import { Page } from '../../../components/frame/Page';
 import { Title } from '@solidjs/meta';
 import { revalidate, useNavigate, type RouteProps } from '@solidjs/router';
@@ -21,6 +22,7 @@ import { ConnectionSaveStatus } from '../../../components/connection/ConnectionS
 import { ConnectionRevoke } from '../../../components/connection/ConnectionRevoke';
 import type { PermissionSelection } from '../../../lib/mcp-permissions';
 import { useOffline } from '../../../lib/use-offline';
+import { accountPath } from '../../../lib/nav/addresses';
 import { namePage } from '../../../lib/nav/page-name';
 import { brand } from '../../../lib/brand';
 import { revokeApiToken } from '../../../lib/tokens';
@@ -100,8 +102,9 @@ export default function ConnectionPage(props: RouteProps<'/home/agents/:tokenId'
         />
       }
     >
-      <Page width="2xl">
+      <Page>
         <Title>{`${save.name() || 'Connection'} - ${brand.name}`}</Title>
+        <BackLink href={accountPath('agents')} to="your agents" />
         <ConnectionHeader
           name={save.name()}
           connection={detail.connection()}

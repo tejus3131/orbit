@@ -15,15 +15,13 @@ import { createMembersSync } from '../../../components/members/route/create-memb
 import { OfflineNote } from '../../../components/OfflineNote';
 import { PanelBoundary } from '../../../components/PanelBoundary';
 import { Skeleton } from '../../../components/ui/Feedback';
-import { Icon } from '../../../components/ui/Icon';
 import { brand } from '../../../lib/brand';
-import { workspacePath } from '../../../lib/nav/addresses';
 
 export default function SettingsPage(props: RouteProps<'/w/:workspaceId/settings'>) {
   const sync = createMembersSync(props);
 
   return (
-    <Page width="2xl">
+    <Page>
       <Title>Workspace settings - {brand.name}</Title>
       <PanelBoundary name="members" route="ws-settings">
         <Show
@@ -37,14 +35,6 @@ export default function SettingsPage(props: RouteProps<'/w/:workspaceId/settings
         >
           {(data) => (
             <>
-              {/* This page has no left pane. */}
-              <a
-                href={workspacePath(props.params.workspaceId)}
-                class="mb-orb-3 inline-flex min-h-8 items-center gap-orb-1 text-orb-md text-orb-text-2 hover:text-orb-text pointer-coarse:min-h-11"
-              >
-                <Icon name="caret-left" />
-                Back to {data().workspace.name}
-              </a>
               <h1 class="text-orb-xl font-semibold">Settings</h1>
               <p class="text-orb-sm text-orb-text-2">
                 {data().workspace.name} · you are {data().myRole} <OfflineNote />

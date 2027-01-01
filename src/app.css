@@ -495,10 +495,18 @@ textarea:where(:not([data-orb])) {
 .orb-frame {
   display: flex;
   height: 100dvh;
+  flex-direction: column;
   overflow: hidden;
+}
+/* Under the top bar: the left pane and the page. */
+.orb-body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
 }
 .orb-content {
   display: flex;
+  min-width: 0;
   min-height: 0;
   flex: 1;
 }
@@ -508,6 +516,13 @@ textarea:where(:not([data-orb])) {
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
+}
+/* Opened over the page: the same button closes it. */
+html .orb-frame[data-left-over='true'] .orb-open-left {
+  display: none;
+}
+html .orb-frame[data-left-over='true'] .orb-close-left {
+  display: contents;
 }
 /* The right panel sits beside the middle and never dims or blocks it. */
 .orb-panel {
@@ -527,12 +542,18 @@ textarea:where(:not([data-orb])) {
 .orb-open-left {
   display: none;
 }
+.orb-close-left {
+  display: contents;
+}
 /* On <html>, set before the first paint: a hidden pane never flashes. */
 html[data-left='hidden'] .orb-left {
   display: none;
 }
 html[data-left='hidden'] .orb-open-left {
   display: contents;
+}
+html[data-left='hidden'] .orb-close-left {
+  display: none;
 }
 /* Narrower windows have no room for the pane: a button in the top bar opens it
    over the middle. */
@@ -544,10 +565,13 @@ html[data-left='hidden'] .orb-open-left {
   .orb-open-left {
     display: contents;
   }
+  .orb-close-left {
+    display: none;
+  }
   html .orb-frame[data-left-over='true'] .orb-left {
     display: flex;
     position: fixed;
-    inset-block: 0;
+    inset-block: 3rem 0;
     left: 0;
     z-index: 45;
     box-shadow: var(--orb-shadow-3);
@@ -560,10 +584,13 @@ html[data-left='hidden'] .orb-open-left {
   .orb-frame:has(.orb-panel) .orb-open-left {
     display: contents;
   }
+  .orb-frame:has(.orb-panel) .orb-close-left {
+    display: none;
+  }
   html .orb-frame[data-left-over='true']:has(.orb-panel) .orb-left {
     display: flex;
     position: fixed;
-    inset-block: 0;
+    inset-block: 3rem 0;
     left: 0;
     z-index: 45;
     box-shadow: var(--orb-shadow-3);

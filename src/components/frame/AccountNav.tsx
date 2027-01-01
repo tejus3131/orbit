@@ -1,28 +1,15 @@
-// The parts of your account, on top of each of them: the account has no left
-// pane (ADR-0060).
-import { For, createEffect } from 'solid-js';
+// The parts of your account, as the tabs of one page; each has its address. A phone
+// shows them on two lines, none of them out of sight.
+import { For } from 'solid-js';
 
 import { ACCOUNT_SECTIONS, accountPath, type AccountSection } from '../../lib/nav/addresses';
 import { FOCUS } from '../ui/styles';
 import { ACCOUNT_SECTION_LABELS } from './account-sections';
 
 export function AccountNav(props: { current: AccountSection }) {
-  let list!: HTMLUListElement;
-  // A phone has no room for all of them: the row scrolls to the open one.
-  createEffect(
-    () => props.current,
-    () => {
-      list
-        .querySelector('[aria-current]')
-        ?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-    },
-  );
   return (
-    <nav aria-label="Account" class="mb-orb-5 border-b border-orb-line max-[599px]:-mr-4">
-      <ul
-        ref={list}
-        class="-mb-px flex gap-x-orb-3 overflow-x-auto [scrollbar-width:none] min-[600px]:gap-x-orb-4"
-      >
+    <nav aria-label="Account" class="border-b border-orb-line">
+      <ul class="-mb-px flex flex-wrap gap-x-orb-4">
         <For each={ACCOUNT_SECTIONS}>
           {(section) => (
             <li>

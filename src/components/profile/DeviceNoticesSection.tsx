@@ -38,26 +38,30 @@ export function DeviceNoticesSection() {
     });
 
   return (
-    <Section title="This device">
-      <p class="mb-orb-3 text-orb-text-2">
-        <Switch
-          fallback={`Messages, mentions and requests reach you here with ${brand.name} closed.`}
-        >
-          <Match when={here() === 'off'}>
-            Notifications are off here. Turn them on to hear of messages and mentions with{' '}
-            {brand.name} closed.
-          </Match>
-          <Match when={here() === 'blocked'}>
-            This browser blocks notifications from {brand.name}. Allow them in the browser’s
-            settings for this site, then reload.
-          </Match>
-          <Match when={here() === 'home-screen'}>
-            On an iPhone or iPad, notifications need {brand.name} on your Home Screen. In Safari,
-            tap Share, then “Add to Home Screen”. Open it from there and turn them on.
-          </Match>
-          <Match when={here() === 'unsupported'}>This browser cannot show notifications.</Match>
-        </Switch>
-      </p>
+    <Section
+      title="This device"
+      hint={
+        <>
+          <Switch
+            fallback={`Messages, mentions and requests reach you here with ${brand.name} closed.`}
+          >
+            <Match when={here() === 'off'}>
+              Notifications are off here. Turn them on to hear of messages and mentions with{' '}
+              {brand.name} closed.
+            </Match>
+            <Match when={here() === 'blocked'}>
+              This browser blocks notifications from {brand.name}. Allow them in the browser’s
+              settings for this site, then reload.
+            </Match>
+            <Match when={here() === 'home-screen'}>
+              On an iPhone or iPad, notifications need {brand.name} on your Home Screen. In Safari,
+              tap Share, then “Add to Home Screen”. Open it from there and turn them on.
+            </Match>
+            <Match when={here() === 'unsupported'}>This browser cannot show notifications.</Match>
+          </Switch>
+        </>
+      }
+    >
       <Show when={here() === 'on' || here() === 'off'}>
         <div class="flex flex-wrap items-center gap-orb-3">
           <Show

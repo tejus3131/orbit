@@ -24,8 +24,8 @@ Ask what the person is doing with the thing. The first "yes" wins.
 | Do you **decide, then it's gone**?          | overlay                | command palette, menu, dialog                       |
 | Did something **happen that you can undo**? | toast, over the middle | "Finished #12 · Undo"                               |
 
-Three things never move: the left pane's order, the bell (far right) and
-search (just left of it).
+What never moves: the left pane's order, you (far right), the bell beside you
+and search beside that.
 
 ## The frame
 
@@ -36,24 +36,27 @@ only when something is opened. Public pages (`/`, `/auth`, `/terms`, `/privacy`,
 a session: signed out, it goes to `/auth` and comes back after sign-in.
 
 ```
-┌ left ──────────┬ ⟳ ← →                    [ Search or jump ⌘K ]  Bell ┐
-│ [A] Acme ▾     ├ middle ──────────────────────┬ right panel ─────────┤
-│                │ the thing you work in        │ one thing at a time  │
+┌ ⟳ ← →        ▯ │ Acme / Roadmap    [ Search or jump ⌘K ]  Bell  You ┐
+├ left ──────────┼ middle ──────────────────────┬ right panel ─────────┤
+│ [A] Acme ▾     │ the thing you work in        │ one thing at a time  │
 │ Boards       + │                              │                      │
 │  Roadmap       │                              │                      │
 │ Channels     + │                              │                      │
 │  # general     │                              │                      │
 │ Direct msgs  + │                              │                      │
 │  Olivia        │                              │                      │
-│ You            │                              │                      │
 └────────────────┴──────────────────────────────┴──────────────────────┘
 ```
 
 **Only a workspace has a left pane:** its name on top, then Boards, Channels and
-Direct messages, then you. The name opens a menu: People, Tags and Settings, the
-other workspaces, New workspace. Home, the account, search and the settings of a
-workspace have no left pane; there, your picture is at the right end of the top
-bar. ([ADR-0060](../../decisions/0060-only-a-workspace-has-a-left-pane.md))
+Direct messages. The name opens a menu: People, Tags and Settings, the other
+workspaces, New workspace. Home, the account and search have no left pane.
+([ADR-0060](../../decisions/0060-only-a-workspace-has-a-left-pane.md))
+
+**Nothing jumps from page to page:** the top bar spans the window, with the mark
+and back at the left and you at the right, on every page. Every page has the
+same width, and its title stands in the same place.
+([ADR-0061](../../decisions/0061-one-top-bar-and-one-page-width.md))
 
 | Thing                                         | Its one home                      | Key          |
 | --------------------------------------------- | --------------------------------- | ------------ |
@@ -63,9 +66,9 @@ bar. ([ADR-0060](../../decisions/0060-only-a-workspace-has-a-left-pane.md))
 | Boards, new board                             | left pane                         | `[` hides it |
 | People and teams, tags, workspace settings    | menu of the workspace's name      |              |
 | Sprints (later, #198)                         | left pane, above Boards           |              |
-| You: profile, status, theme, agents, sign out | bottom of left pane, or top right |              |
+| You: profile, status, theme, agents, sign out | your picture, far right           |              |
 | Search and every action                       | the search box, top right         | `⌘K`         |
-| What is waiting on you                        | bell, far right                   | `G` `N`      |
+| What is waiting on you                        | bell, beside your picture         | `G` `N`      |
 | Back and forward through where you were       | top bar, left                     | browser keys |
 | Offline, saving, something didn't save        | top bar, only while true          |              |
 | Update ready, install Orbit                   | bottom of left pane, only if true |              |
@@ -160,6 +163,6 @@ Details are in the [RFC](../../rfcs/2026-12-ui-redesign-foundations.md).
 | under 600 | button; opens over           | the whole screen  |
 
 On a phone the middle is what you see. A button at the start of
-the top bar opens the left pane over it, and nothing stays at the side
+the top bar opens the left pane over it, under the bar, and closes it, and nothing stays at the side
 ([ADR-0048](../../decisions/0048-no-side-strip.md)). The
-top bar keeps back, search and the bell. There is no bottom tab bar.
+top bar keeps back, search, the bell and you. There is no bottom tab bar.

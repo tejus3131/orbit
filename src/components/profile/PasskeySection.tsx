@@ -66,13 +66,17 @@ export function PasskeySection(props: { profile: () => MeProfile }) {
   };
 
   return (
-    <Section title="Passkeys">
-      <p class="text-orb-text-2">
-        Sign in with Face&nbsp;ID, Touch&nbsp;ID, Windows&nbsp;Hello or a security key instead of an
-        email link.
-      </p>
+    <Section
+      title="Passkeys"
+      hint={
+        <>
+          Sign in with Face&nbsp;ID, Touch&nbsp;ID, Windows&nbsp;Hello or a security key instead of
+          an email link.
+        </>
+      }
+    >
       <Show when={passkeys()?.length}>
-        <ul class="mt-orb-3 divide-y divide-orb-line rounded-orb-md border border-orb-line">
+        <ul class="divide-y divide-orb-line rounded-orb-md border border-orb-line">
           <For each={passkeys()!}>
             {(passkey) => (
               <li class="flex flex-wrap items-center gap-orb-2 px-orb-3 py-orb-2">

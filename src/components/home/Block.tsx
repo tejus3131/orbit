@@ -9,10 +9,10 @@ import { useOffline } from '../../lib/use-offline';
 import { SectionTitle } from '../ui/SectionTitle';
 import { ErrorState } from '../ui/States';
 
-export function Block(props: { title: string; children: JSX.Element }) {
+export function Block(props: { title: string; actions?: JSX.Element; children: JSX.Element }) {
   return (
     <section class="mt-orb-5" aria-label={props.title}>
-      <SectionTitle>{props.title}</SectionTitle>
+      <SectionTitle actions={props.actions}>{props.title}</SectionTitle>
       {props.children}
     </section>
   );

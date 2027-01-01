@@ -175,7 +175,7 @@ export default function TagsPage(props: RouteProps<'/w/:workspaceId/tags'>) {
   };
 
   return (
-    <Page width="3xl">
+    <Page>
       <Title>Tags - {brand.name}</Title>
       <Show
         when={detail()}

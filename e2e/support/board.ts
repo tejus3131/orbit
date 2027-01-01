@@ -116,9 +116,6 @@ export async function openInWorkspace(
   what: 'People' | 'Tags' | 'Settings',
 ): Promise<void> {
   const pane = page.getByRole('navigation', { name: 'Main' });
-  // The settings have no left pane, and a way back.
-  const back = page.getByRole('link', { name: /^Back to / });
-  if (await back.isVisible()) await back.click();
   await pane.getByRole('button', { name: /workspace menu/ }).click();
   await pane.getByRole('menuitem', { name: what }).click();
 }

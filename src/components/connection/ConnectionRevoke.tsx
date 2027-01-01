@@ -2,6 +2,7 @@
 // The op and its busy flag stay with the route.
 import { askFirst } from '../../lib/confirm';
 import { PanelBoundary } from '../PanelBoundary';
+import { Section } from '../profile/Section';
 import { OfflineNote } from '../OfflineNote';
 import { Button } from '../ui/Button';
 
@@ -10,12 +11,15 @@ export function ConnectionRevoke(props: { busy: boolean; offline: boolean; onRev
   // boundary.
   return (
     <PanelBoundary name="revoke" route="connection">
-      <div class="mt-orb-6 border-t border-orb-line pt-orb-4 text-orb-md">
-        <h2 class="mb-orb-1 text-orb-base font-semibold">Revoke connection</h2>
-        <p class="mb-orb-3 text-orb-text-2">
-          Revoking signs the agent out immediately. To keep using it, you'll need to reconnect the
-          MCP client through the sign-in flow and grant access again.
-        </p>
+      <Section
+        title="Revoke connection"
+        hint={
+          <>
+            Revoking signs the agent out immediately. To keep using it, you'll need to reconnect the
+            MCP client through the sign-in flow and grant access again.
+          </>
+        }
+      >
         <Button
           variant="secondary"
           busy={props.busy}
@@ -33,7 +37,7 @@ export function ConnectionRevoke(props: { busy: boolean; offline: boolean; onRev
           {props.busy ? 'Revoking…' : 'Revoke this connection…'}
         </Button>
         <OfflineNote />
-      </div>
+      </Section>
     </PanelBoundary>
   );
 }

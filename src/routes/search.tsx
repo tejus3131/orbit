@@ -207,7 +207,7 @@ export default function SearchPage() {
       : `${hits().length} card${hits().length === 1 ? '' : 's'}`;
 
   return (
-    <Page width="3xl">
+    <Page>
       <MembershipWatch />
       <Title>Search - {brand.name}</Title>
       <div class="flex flex-col gap-orb-3">

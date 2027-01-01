@@ -32,13 +32,16 @@ export function SecuritySection() {
   };
 
   return (
-    <Section title="Sessions">
-      <p class="font-medium">Sign out of all devices</p>
-      <p class="text-orb-text-2">
-        The menu's Sign out ends only the device you're on. This ends every session for your
-        account, on every browser and device — for when a shared or lost device stays signed in.
-      </p>
-      <div class="mt-orb-3 flex items-center gap-orb-2">
+    <Section
+      title="Sessions"
+      hint={
+        <>
+          The menu's Sign out ends only the device you're on. This ends every session for your
+          account, on every browser and device — for when a shared or lost device stays signed in.
+        </>
+      }
+    >
+      <div class="flex items-center gap-orb-2">
         <Button
           variant="secondary"
           disabled={offline()}

@@ -59,12 +59,26 @@ export function createChatScroll({
   let lastNewest: string | null = null;
   let following = true;
   let watched: HTMLElement | undefined;
+  // A preview or a picture that arrives late makes its row taller.
+  const sizes =
+    typeof ResizeObserver === 'undefined'
+      ? null
+      : new ResizeObserver(() => {
+          if (watched && following && !landing) watched.scrollTop = watched.scrollHeight;
+        });
+  onCleanup(() => sizes?.disconnect());
   const watch = (el: HTMLElement) => {
     if (watched === el) return;
     watched = el;
+    let top = el.scrollTop;
     el.addEventListener(
       'scroll',
-      () => (following = el.scrollTop + el.clientHeight >= el.scrollHeight - 2),
+      () => {
+        // Only going up stops it: a row may have grown since the jump down.
+        const atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
+        following = atEnd || (following && el.scrollTop >= top);
+        top = el.scrollTop;
+      },
       { passive: true },
     );
   };
@@ -79,6 +93,7 @@ export function createChatScroll({
         el.scrollTop = el.scrollHeight;
         following = true;
         watch(el);
+        for (const child of el.children) sizes?.observe(child);
       });
     },
   );

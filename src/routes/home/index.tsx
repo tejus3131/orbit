@@ -1,6 +1,6 @@
 // `/home`: where Orbit opens (ADR-0060). Your workspaces, then what needs you
-// and your cards across all of them; beside that, messages, boards you used
-// lately and the blog. This page has no left pane.
+// and your cards across all of them; beside that, messages and boards you used
+// lately; then the blog. This page has no left pane.
 import { Title } from '@solidjs/meta';
 import { For, Show, createMemo, lazy } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
@@ -15,7 +15,7 @@ import { CreateWorkspaceCard } from '../../components/dashboard/CreateWorkspaceC
 import { Skeleton } from '../../components/ui/Feedback';
 import { Workspaces } from '../../components/home/Workspaces';
 import { LazyPanel } from '../../components/LazyPanel';
-import { SectionHead } from '../../components/frame/SectionHead';
+import { FOCUS } from '../../components/ui/styles';
 import { NeedsYou } from '../../components/home/NeedsYou';
 import { CardRow } from '../../components/members/CardRow';
 import { myCards } from '../../lib/activity';
@@ -31,8 +31,8 @@ import {
   workspacePath,
 } from '../../lib/nav/addresses';
 
-const ConversationLists = lazy(() => import('../../components/conversations/ConversationLists'));
-const RecentBoards = lazy(() => import('../../components/frame/RecentBoards'));
+const Messages = lazy(() => import('../../components/home/Messages'));
+const RecentBoards = lazy(() => import('../../components/home/RecentBoards'));
 
 const MORE = [
   ['Blog', BLOG],
@@ -62,11 +62,13 @@ function Home(props: { me: () => MeProfile | null }) {
   const noWorkspace = () => boards() !== null && boards()!.workspaces().length === 0;
 
   return (
-    <Page width="5xl">
+    <Page foot={<Foot />}>
       <Title>Home - {brand.name}</Title>
       <h1 class="mb-orb-4 text-orb-xl font-semibold text-orb-text">Home</h1>
       <OfflineNote label="You’re offline: this is what was saved on this device" />
-      <Show when={me()}>{(profile) => <PasskeyPrompt profile={profile} />}</Show>
+      <div class="mb-orb-4 empty:hidden">
+        <Show when={me()}>{(profile) => <PasskeyPrompt profile={profile} />}</Show>
+      </div>
 
       <Show
         when={!noWorkspace()}
@@ -77,8 +79,8 @@ function Home(props: { me: () => MeProfile | null }) {
         </Show>
       </Show>
 
-      <div class="grid gap-x-10 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <div class="min-w-0">
+      <div class="grid gap-x-orb-4 lg:grid-cols-3">
+        <div class="min-w-0 lg:col-span-2">
           <NeedsYou meId={me()?.id ?? null} />
 
           <BlockFailure when={cards.failed()} what="your cards" onRetry={cards.retry} />
@@ -101,51 +103,58 @@ function Home(props: { me: () => MeProfile | null }) {
             </Block>
           </Show>
         </div>
-        <aside aria-label="Also here" class="mt-orb-5 min-w-0">
-          <Show when={boards()?.workspaces()[0]}>
-            {(first) => (
-              <LazyPanel name="conversation-lists" route="home">
-                <ConversationLists workspaceId={first().id} everywhere />
-              </LazyPanel>
-            )}
+        <div class="min-w-0">
+          <Show when={boards()?.workspaces().length}>
+            <LazyPanel name="messages" route="home">
+              <Messages workspaces={boards()!.workspaces()} />
+            </LazyPanel>
           </Show>
           <LazyPanel name="recent-boards" route="home">
             <RecentBoards />
           </LazyPanel>
-          <SectionHead title={`From the ${brand.name} blog`} href={BLOG} />
-          <ul>
-            <For each={posts.slice(0, 3)}>
-              {(post) => (
-                <li>
-                  <a
-                    href={postPath(post.slug)}
-                    class="flex min-h-8 items-center rounded-orb-sm px-orb-2 py-orb-1 text-orb-md text-orb-text-2 hover:bg-orb-bg-2 hover:text-orb-text pointer-coarse:min-h-11"
-                  >
-                    {post.title}
-                  </a>
-                </li>
-              )}
-            </For>
-          </ul>
-        </aside>
+        </div>
       </div>
 
-      <nav aria-label={`About ${brand.name}`} class="mt-10 border-t border-orb-line pt-orb-4">
-        <ul class="flex flex-wrap gap-x-orb-4 text-orb-sm text-orb-text-2">
-          <For each={MORE}>
-            {([label, href]) => (
+      <Block title="From the blog">
+        <ul class="grid gap-orb-4 md:grid-cols-3">
+          <For each={posts.slice(0, 3)}>
+            {(post) => (
               <li>
                 <a
-                  href={href}
-                  class="inline-flex min-h-8 items-center hover:text-orb-text pointer-coarse:min-h-11"
+                  href={postPath(post.slug)}
+                  class={`block h-full rounded-orb-md border border-orb-line bg-orb-surface p-orb-4 hover:border-orb-line-2 ${FOCUS}`}
                 >
-                  {label}
+                  <span class="block text-orb-md font-medium text-orb-text">{post.title}</span>
+                  <span class="mt-orb-1 line-clamp-2 text-orb-sm text-orb-text-2">
+                    {post.description}
+                  </span>
                 </a>
               </li>
             )}
           </For>
         </ul>
-      </nav>
+      </Block>
     </Page>
+  );
+}
+
+function Foot() {
+  return (
+    <nav aria-label={`About ${brand.name}`} class="border-t border-orb-line pt-orb-3">
+      <ul class="flex flex-wrap gap-x-orb-4 text-orb-sm text-orb-text-2">
+        <For each={MORE}>
+          {([label, href]) => (
+            <li>
+              <a
+                href={href}
+                class="inline-flex min-h-8 items-center hover:text-orb-text pointer-coarse:min-h-11"
+              >
+                {label}
+              </a>
+            </li>
+          )}
+        </For>
+      </ul>
+    </nav>
   );
 }

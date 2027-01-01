@@ -78,14 +78,18 @@ export function WorkHoursSection() {
   };
 
   return (
-    <Section title="Work hours">
-      <p class="text-orb-text-2">
-        Outside these hours Orbit itself only speaks up when somebody names you, answers you or
-        sends you a direct message. The rest waits in your list. Notifications to your devices still
-        come; a status with do not disturb stops them.
-      </p>
+    <Section
+      title="Work hours"
+      hint={
+        <>
+          Outside these hours Orbit itself only speaks up when somebody names you, answers you or
+          sends you a direct message. The rest waits in your list. Notifications to your devices
+          still come; a status with do not disturb stops them.
+        </>
+      }
+    >
       <Show when={loaded()}>
-        <div class="mt-orb-3 flex flex-wrap items-center gap-orb-2">
+        <div class="flex flex-wrap items-center gap-orb-2">
           <span class="w-28">
             <TimePicker
               label="Work hours start"

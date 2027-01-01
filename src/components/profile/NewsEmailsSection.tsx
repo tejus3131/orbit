@@ -39,11 +39,15 @@ export function NewsEmailsSection() {
   };
 
   return (
-    <Section title="Email">
-      <p class="mb-orb-3 text-orb-text-2">
-        A short email when Orbit gets something new or has new posts on its blog. Sign-in links,
-        invitations and changes to the terms or the privacy policy always come.
-      </p>
+    <Section
+      title="Email"
+      hint={
+        <>
+          A short email when Orbit gets something new or has new posts on its blog. Sign-in links,
+          invitations and changes to the terms or the privacy policy always come.
+        </>
+      }
+    >
       <Show when={on() !== null}>
         <div class="flex flex-wrap items-center gap-orb-3">
           <Switch

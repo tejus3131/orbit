@@ -50,9 +50,8 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
     return getMyWorkspaces();
   });
   const pathWorkspace = () => location.pathname.match(/^\/w\/([^/]+)/)?.[1] ?? null;
-  /** In a workspace, but not in its settings (ADR-0060). */
-  const hasPane = () =>
-    pathWorkspace() !== null && !/^\/w\/[^/]+\/settings\/?$/.test(location.pathname);
+  /** Only a workspace has one (ADR-0060). */
+  const hasPane = () => pathWorkspace() !== null;
   const workspaceId = () =>
     pathWorkspace() ?? (workspaces().find((w) => w.current) ?? workspaces()[0])?.id ?? null;
   // For the back arrow: the workspaces may still be on their way.
@@ -139,13 +138,7 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
     openPalette: () => setPalette((open) => !open),
     openShortcuts: () => setShortcuts(true),
     toggleLeft,
-    openYou: () => {
-      const pane = document.querySelector<HTMLElement>('.orb-left');
-      if (pane && !pane.offsetParent && !over()) toggleLeft();
-      requestAnimationFrame(() =>
-        document.querySelector<HTMLButtonElement>('[data-you-menu]')?.click(),
-      );
-    },
+    openYou: () => document.querySelector<HTMLButtonElement>('[data-you-menu]')?.click(),
   });
 
   onSettled(() => {
@@ -178,35 +171,30 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
   return (
     <BoardsContext value={boards}>
       <div class="orb-frame bg-orb-bg text-orb-text" data-left-over={over() ? 'true' : 'false'}>
-        <Show when={over()}>
-          <div class="fixed inset-0 z-40 bg-black/20" onClick={() => setOver(false)} />
-        </Show>
-        <Show when={hasPane()}>
-          <Loading fallback={<nav class="orb-left border-r border-orb-line bg-orb-bg-1" />}>
-            <Errored
-              fallback={(error) => {
-                if (!isAuthRequired(error())) throw error();
-                return <nav class="orb-left border-r border-orb-line bg-orb-bg-1" />;
-              }}
-            >
-              <LeftPane
-                me={props.me}
-                workspaceId={workspaceId}
-                workspaces={workspaces}
-                onCollapse={toggleLeft}
-              />
-            </Errored>
-          </Loading>
-        </Show>
-        <div class="flex min-w-0 flex-1 flex-col">
-          <TopBar
-            me={props.me}
-            pane={hasPane}
-            workspaceId={shownWorkspace}
-            workspaceName={shownWorkspaceName}
-            onSearch={() => setPalette(true)}
-            onOpenLeft={toggleLeft}
-          />
+        <TopBar
+          me={props.me}
+          pane={hasPane}
+          workspaceId={shownWorkspace}
+          workspaceName={shownWorkspaceName}
+          onSearch={() => setPalette(true)}
+          onToggleLeft={toggleLeft}
+        />
+        <div class="orb-body">
+          <Show when={over()}>
+            <div class="fixed inset-0 top-12 z-40 bg-black/20" onClick={() => setOver(false)} />
+          </Show>
+          <Show when={hasPane()}>
+            <Loading fallback={<nav class="orb-left border-r border-orb-line bg-orb-bg-1" />}>
+              <Errored
+                fallback={(error) => {
+                  if (!isAuthRequired(error())) throw error();
+                  return <nav class="orb-left border-r border-orb-line bg-orb-bg-1" />;
+                }}
+              >
+                <LeftPane me={props.me} workspaceId={workspaceId} workspaces={workspaces} />
+              </Errored>
+            </Loading>
+          </Show>
           <div class="orb-content">
             {props.children}
             <Show when={mounted() && foreign()} keyed>

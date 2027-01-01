@@ -1,6 +1,6 @@
 # ADR-0060: Only a workspace has a left pane, and Orbit opens on Home
 
-**Status:** Accepted · **Date:** 2027-01-01 · **Implementation:** implemented (`src/components/frame/LeftPane.tsx`, `WorkspaceMenu.tsx`, `src/routes/home/index.tsx`, `src/routes/open.tsx`)
+**Status:** Accepted; where you are, and the settings of a workspace, are changed by [ADR-0061](./0061-one-top-bar-and-one-page-width.md) · **Date:** 2027-01-01 · **Implementation:** implemented (`src/components/frame/LeftPane.tsx`, `WorkspaceMenu.tsx`, `src/routes/home/index.tsx`, `src/routes/open.tsx`)
 
 **Type:** Decision · **Owner:** Tejus Gupta · **Describes:** current · **Last verified:** 2027-01-01
 

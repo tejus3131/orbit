@@ -12,7 +12,7 @@ import { Match, Show, Switch, createMemo } from 'solid-js';
 import { getMe } from '../../lib/auth';
 import { brand } from '../../lib/brand';
 import { ACCOUNT_SECTION_LABELS } from '../../components/frame/account-sections';
-import { ACCOUNT_SECTIONS, type AccountSection } from '../../lib/nav/addresses';
+import { ACCOUNT_SECTIONS, HOME, type AccountSection } from '../../lib/nav/addresses';
 import { AccountNav } from '../../components/frame/AccountNav';
 import { Page } from '../../components/frame/Page';
 import { CursorSwitch } from '../../components/frame/CursorSwitch';
@@ -24,6 +24,7 @@ import { ThemePicker } from '../../components/ThemePicker';
 import { StatusPage } from '../../components/StatusPage';
 import { PanelBoundary } from '../../components/PanelBoundary';
 import { OfflineFallback } from '../../components/OfflineFallback';
+import { BackLink } from '../../components/frame/BackLink';
 import { Section } from '../../components/profile/Section';
 import { PictureNameSection } from '../../components/profile/PictureNameSection';
 import { PriorityColorsSection } from '../../components/profile/PriorityColorsSection';
@@ -73,14 +74,15 @@ export default function AccountPage(props: RouteProps<'/home/:section'>) {
       {(profile) => (
         <Show when={section()} fallback={<StatusPage variant="404" />}>
           {(name) => (
-            <Page width="2xl">
+            <Page>
               <Title>
                 {ACCOUNT_SECTION_LABELS[name()].label} - {brand.name}
               </Title>
+              <BackLink href={HOME} to="Home" />
+              <h1 class="text-orb-xl font-semibold text-orb-text">Your account</h1>
+              <p class="mb-orb-4 truncate text-orb-sm text-orb-text-2">{profile().email}</p>
               <AccountNav current={name()} />
-              <h1 class="text-orb-xl font-semibold text-orb-text">
-                {ACCOUNT_SECTION_LABELS[name()].label}
-              </h1>
+              <h2 class="sr-only">{ACCOUNT_SECTION_LABELS[name()].label}</h2>
 
               {/* The page's one panel boundary (card #118): a failure in the
                   sections below keeps the header and the sign-out escape. */}
@@ -90,7 +92,7 @@ export default function AccountPage(props: RouteProps<'/home/:section'>) {
                     <Match when={name() === 'profile'}>
                       <PictureNameSection profile={profile} />
                       <p class="border-t border-orb-line pt-orb-4 text-orb-sm text-orb-text-3">
-                        Signed in as {profile().email} · member since{' '}
+                        Member since{' '}
                         {new Date(profile().created_at).toLocaleDateString(undefined, {
                           month: 'long',
                           year: 'numeric',
@@ -104,11 +106,10 @@ export default function AccountPage(props: RouteProps<'/home/:section'>) {
                       <NewsEmailsSection />
                     </Match>
                     <Match when={name() === 'appearance'}>
-                      <Section title="Theme">
-                        <p class="mb-orb-3 text-orb-text-2">
-                          Defaults to your system, follows you across devices, and switches
-                          everywhere instantly.
-                        </p>
+                      <Section
+                        title="Theme"
+                        hint="Defaults to your system, follows you across devices, and switches everywhere instantly."
+                      >
                         <ThemePicker theme={() => profile().theme} />
                       </Section>
                       <PriorityColorsSection on={profile().priority_colors} />
@@ -120,7 +121,7 @@ export default function AccountPage(props: RouteProps<'/home/:section'>) {
                       </Section>
                     </Match>
                     <Match when={name() === 'security'}>
-                      <div class="mt-orb-4">
+                      <div class="mt-orb-4 empty:hidden">
                         <PasskeyPrompt profile={profile} />
                       </div>
                       <PasskeySection profile={profile} />

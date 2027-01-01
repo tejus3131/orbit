@@ -169,7 +169,7 @@ function Overview(props: { workspaceId: string }) {
       ?.workspaces()
       .find((w) => w.id === props.workspaceId);
   return (
-    <Page width="4xl">
+    <Page>
       <Title>
         {workspace()?.name ?? 'Workspace'} - {brand.name}
       </Title>

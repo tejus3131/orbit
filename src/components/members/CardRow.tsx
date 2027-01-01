@@ -29,7 +29,13 @@ export function CardRow(props: {
           <span class="line-clamp-2 text-orb-base text-orb-text">{props.title}</span>
           <span class="block truncate text-orb-sm text-orb-text-2">{props.where}</span>
         </span>
-        <Show when={props.priority}>{(priority) => <PriorityPill priority={priority()} />}</Show>
+        <Show when={props.priority}>
+          {(priority) => (
+            <span class="self-center">
+              <PriorityPill priority={priority()} />
+            </span>
+          )}
+        </Show>
       </a>
     </li>
   );

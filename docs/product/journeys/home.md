@@ -31,12 +31,18 @@ On `/home`, across all workspaces:
 | **Your cards**    | open cards assigned to you (later, to your teams), urgent first | finish, move, open         |
 | **Messages**      | direct messages of every workspace, with what is unread         | open; write a new one      |
 | **Recent boards** | boards you used lately, each with what changed since you looked | open; pin a board          |
+| **From the blog** | the three newest posts                                          | read                       |
 
 On `/w/:ws`: the boards, then **Around you**, a feed of what happened on
 things you can see.
 
+On a wide window Needs you and Your cards take two thirds, Messages and Recent
+boards the third beside them, under the cards of the workspaces. The links to
+the public pages stand at the bottom of the window, or of the page where it is
+longer.
+
 Each block hides itself when empty, except Needs you, which says "You're
-caught up".
+caught up", and Messages.
 
 ## Needs you is the bell
 

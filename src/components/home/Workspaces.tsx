@@ -30,7 +30,7 @@ export function Workspaces(props: { workspaces: MyWorkspace[] }) {
     <>
       <ul
         aria-label="Workspaces"
-        class="mt-orb-4 grid gap-orb-3 min-[480px]:grid-cols-2 lg:grid-cols-3"
+        class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-orb-4"
       >
         <For each={props.workspaces} keyed={(one) => one.id}>
           {(one) => (

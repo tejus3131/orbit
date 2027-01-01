@@ -30,11 +30,15 @@ export function PriorityColorsSection(props: { on: boolean }) {
   };
 
   return (
-    <Section title="Cards">
-      <p class="mb-orb-3 text-orb-text-2">
-        Give each priority its own card colour, so urgent work stands out on a board. Only you see
-        it, on all your devices.
-      </p>
+    <Section
+      title="Cards"
+      hint={
+        <>
+          Give each priority its own card colour, so urgent work stands out on a board. Only you see
+          it, on all your devices.
+        </>
+      }
+    >
       <div class="flex flex-wrap items-center gap-orb-3">
         <Switch
           label="Colour cards by priority"

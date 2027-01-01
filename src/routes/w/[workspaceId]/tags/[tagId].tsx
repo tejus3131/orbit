@@ -198,7 +198,7 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
   });
 
   return (
-    <Page width="4xl">
+    <Page>
       <Title>{tag() ? `#${tag()?.name} - ${brand.name}` : `Tag - ${brand.name}`}</Title>
       <Show when={detail()} fallback={<EntityLoading label="Loading tag" />}>
         <>

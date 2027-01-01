@@ -35,7 +35,7 @@ export function ConnectionHeader(props: {
                 </Show>
               </p>
 
-              <div class="mt-orb-4">
+              <div class="my-orb-4 max-w-sm">
                 <Field label="Connection name">
                   <Input
                     value={props.name}

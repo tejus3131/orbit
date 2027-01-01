@@ -111,7 +111,7 @@ const APP_PAGES: SweptPage[] = [
     key: '/home/profile',
     route: '/home/profile',
     ready: async (page) => {
-      await expect(page.locator('h1')).toContainText('Profile');
+      await expect(page.locator('h1')).toContainText('Your account');
     },
   },
   {

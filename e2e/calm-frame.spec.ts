@@ -67,6 +67,11 @@ test('a phone gives the page its whole width, and a button opens the left pane',
   expect(await page.getByRole('main').boundingBox()).toMatchObject({ x: 0, width: 390 });
   await page.getByRole('button', { name: 'Open the left pane' }).click();
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+  // It opens under the top bar: the same place closes it.
+  await page.getByRole('button', { name: 'Collapse the left pane' }).click();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeHidden();
+  await page.getByRole('button', { name: 'Open the left pane' }).click();
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeHidden();
 });

@@ -1,5 +1,4 @@
-// You, at the bottom of the left pane, or in the top bar where there is no pane:
-// status, theme, the account pages and
+// You, at the right end of the top bar on every page: status, theme, the account pages and
 // signing out. Click-away and Escape close it.
 import { revalidate, useAction, useNavigate } from '@solidjs/router';
 import { For, Show, createEffect, createSignal, onSettled } from 'solid-js';
@@ -21,7 +20,7 @@ import { showToast } from '../lib/toasts';
 import type { Theme } from '../lib/theme';
 import { chooseTheme, themeChoice } from '../lib/theme-choice';
 import { dndActive, myStatus, refreshMyStatus } from '../lib/status';
-import { ACCOUNT_SECTIONS, accountPath } from '../lib/nav/addresses';
+import { ACCOUNT_SECTIONS, HOME, accountPath } from '../lib/nav/addresses';
 import { ACCOUNT_SECTION_LABELS } from './frame/account-sections';
 import { StatusDialog } from './status/StatusDialog';
 import { IconButton } from './ui/Button';
@@ -37,11 +36,7 @@ const QUICK_THEMES: { value: Theme; icon: IconName; label: string }[] = [
 
 const ITEM = `flex min-h-(--orb-control-md) w-full items-center gap-orb-2 rounded-orb-sm px-orb-2 text-left hover:bg-orb-bg-2 disabled:opacity-50 pointer-coarse:min-h-11 ${FOCUS}`;
 
-export function UserMenu(props: {
-  profile: () => MeProfile;
-  /** In the top bar: the picture alone, and the menu below it. */
-  inBar?: boolean;
-}) {
+export function UserMenu(props: { profile: () => MeProfile }) {
   const [open, setOpen] = createSignal(false);
   const [passkeyBusy, setPasskeyBusy] = createSignal(false);
   // #273 — the browser's push endpoint, captured when the menu opens so
@@ -144,7 +139,7 @@ export function UserMenu(props: {
         data-you-menu
         aria-expanded={open() ? 'true' : 'false'}
         title={props.profile().display_name ?? props.profile().email}
-        class={[ITEM, 'text-orb-md', { 'justify-center': !!props.inBar }]}
+        class={[ITEM, 'text-orb-md', 'justify-center']}
         onClick={() => {
           const next = !open();
           setOpen(next);
@@ -159,18 +154,13 @@ export function UserMenu(props: {
           email={props.profile().email}
           size="sm"
         />
-        <span class={props.inBar ? 'sr-only' : 'min-w-0 flex-1 truncate'}>
-          {props.profile().display_name || props.profile().email}
-        </span>
+        <span class="sr-only">{props.profile().display_name || props.profile().email}</span>
       </button>
 
       <Show when={open()}>
         <div
           role="menu"
-          class={[
-            'absolute z-50 w-56 rounded-orb-md border border-orb-line bg-orb-surface-2 p-orb-1 text-orb-md text-orb-text shadow-orb-2',
-            props.inBar ? 'top-full right-0 mt-2' : 'bottom-full left-0 mb-2',
-          ]}
+          class="absolute top-full right-0 z-50 mt-2 w-56 rounded-orb-md border border-orb-line bg-orb-surface-2 p-orb-1 text-orb-md text-orb-text shadow-orb-2"
         >
           <a
             role="menuitem"
@@ -238,6 +228,10 @@ export function UserMenu(props: {
             </span>
           </div>
 
+          <a role="menuitem" href={HOME} class={ITEM} onClick={() => setOpen(false)}>
+            <Icon name="house" />
+            Home
+          </a>
           <For each={ACCOUNT_SECTIONS}>
             {(section) => (
               <a

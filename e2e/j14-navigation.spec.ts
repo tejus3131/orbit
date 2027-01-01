@@ -1,6 +1,8 @@
 // J14 — moving around the frame (ADR-0036): the address holds the page and
 // the right panel, back and refresh return to them, old addresses forward,
 // and the palette and its keys go where they say.
+import type { Locator } from '@playwright/test';
+
 import { expect, test } from './support/test';
 
 import { card, gotoHydrated, openInWorkspace, openWorkspace } from './support/board';
@@ -111,12 +113,54 @@ test('Orbit opens on Home, and only a workspace has a left pane', async ({ page 
   await expect(page).toHaveURL(`/w/${WORKSPACE_ALPHA}`);
   await expect(pane).toBeVisible();
 
-  // The settings of a workspace have none, and lead back.
+  // So do its settings, as its people and tags.
   await openInWorkspace(page, 'Settings');
   await expect(page).toHaveURL(`/w/${WORKSPACE_ALPHA}/settings`);
-  await expect(pane).toHaveCount(0);
-  await page.getByRole('link', { name: 'Back to Seed Alpha' }).click();
   await expect(pane).toBeVisible();
+});
+
+test('going from page to page moves neither the top bar nor the page', async ({ page }) => {
+  const places = async () => {
+    const x = async (what: Locator) => Math.round((await what.boundingBox())!.x);
+    return {
+      mark: await x(page.getByRole('link', { name: 'Home', exact: true }).first()),
+      back: await x(page.getByRole('button', { name: 'Back', exact: true })),
+      you: await x(page.locator('[data-you-menu]')),
+    };
+  };
+  const title = async () =>
+    Math.round((await page.getByRole('heading', { level: 1 }).boundingBox())!.x);
+  const inWorkspace = ['', '/people', '/tags', '/settings', '/channels'].map(
+    (part) => `/w/${WORKSPACE_ALPHA}${part}`,
+  );
+  const outside = ['/home', '/home/profile', '/home/data', '/search'];
+  for (const width of [1600, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    let bar: Awaited<ReturnType<typeof places>> | undefined;
+    for (const group of [inWorkspace, outside]) {
+      let left: number | undefined;
+      for (const path of group) {
+        await gotoHydrated(page, path);
+        await expect(page.locator('[data-you-menu]')).toBeVisible();
+        bar ??= await places();
+        expect(await places(), `${path} at ${width}`).toEqual(bar);
+        left ??= await title();
+        expect(await title(), `${path} at ${width}`).toBe(left);
+      }
+    }
+  }
+});
+
+test('the account leads back to Home', async ({ page }) => {
+  await gotoHydrated(page, '/home/data');
+  await page.getByRole('link', { name: 'Back to Home' }).click();
+  await expect(page).toHaveURL('/home');
+  // Short or long, the page ends with its links at the bottom.
+  const foot = page.getByRole('navigation', { name: /^About / });
+  await foot.scrollIntoViewIfNeeded();
+  const box = (await foot.boundingBox())!;
+  const height = page.viewportSize()!.height;
+  expect(height - (box.y + box.height)).toBeLessThan(40);
 });
 
 test('the palette and the go keys', async ({ page }) => {
