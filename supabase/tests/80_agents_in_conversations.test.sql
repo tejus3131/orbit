@@ -5,7 +5,7 @@
 -- members. Nora is in A and in none of these.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(34);
+select plan(38);
 
 create temp table made (k text primary key, v text) on commit drop;
 grant all on made to authenticated;
@@ -83,6 +83,14 @@ select alike(pg_temp.ask(pg_temp.writing(), 'delete_conversation_message', jsonb
 select is(pg_temp.ask(pg_temp.writing(), 'delete_conversation_message', jsonb_build_object('message_id', pg_temp.got('answer')))->>'deleted', 'true', 'its own it may');
 select ok((pg_temp.ask(pg_temp.writing(), 'mark_conversation_read', jsonb_build_object('conversation_id', pg_temp.got('ours')))->>'read_to_seq')::int > 0, 'marks it as read when asked to');
 select is(pg_temp.ask(pg_temp.writing(), 'open_direct_message', jsonb_build_object('workspace_id', '5eed0000-0000-4000-8001-00000000000a', 'person_ids', jsonb_build_array(pg_temp.got('vic'))))->>'conversation_id', pg_temp.got('ours'), 'the same people are the same conversation');
+
+-- ── who wrote it (0184) ──────────────────────────────────────────────────
+select is(pg_temp.ask(pg_temp.writing(), 'post_conversation_message', jsonb_build_object('conversation_id', pg_temp.got('ours'), 'body', 'who'))->'message'->>'author_id', pg_temp.got('mia'), 'the answer names her person, as the list does');
+select is(pg_temp.ask(array['post_board_message'], 'post_board_message', '{"board_id": "5eed0000-0000-4000-8003-000000000001", "body": "who"}')->'message'->>'author_id', pg_temp.got('mia'), 'in a board''s chat too');
+select is(pg_temp.ask(array['add_comment'], 'add_comment', jsonb_build_object('card_id', (select c.id from public.cards c where c.board_id = '5eed0000-0000-4000-8003-000000000001' order by c.id limit 1), 'body', 'who'))->'message'->>'author_id', pg_temp.got('mia'), 'and on a card');
+select set_config('orbit.agent', '', true);
+select pg_temp.be('5eed0000-0000-4000-8000-000000000003');
+select is(public.post_message(pg_temp.got('ours')::uuid, 'herself')->'message'->>'author_id', '5eed0000-0000-4000-8000-000000000003', 'the app still gets the account it compares with');
 
 -- ── channels ─────────────────────────────────────────────────────────────
 insert into made values ('channel', pg_temp.ask(pg_temp.writing(), 'create_channel', '{"workspace_id": "5eed0000-0000-4000-8001-00000000000a", "name": "agent made 80", "private": true}')->>'conversation_id');
