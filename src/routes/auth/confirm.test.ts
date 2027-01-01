@@ -81,12 +81,12 @@ describe('GET /auth/confirm', () => {
       ]);
     });
 
-    it('comes again for changed terms, never on the way to your data', async () => {
-      acceptedTerms = '2025-01-01';
-      expect(await land()).toBe('https://x.test/welcome?next=%2Fopen');
+    it('never comes on the way to your data, or to someone who agreed before', async () => {
+      acceptedTerms = null;
       expect(await land('ob_next=%2Fhome%2Fdata')).toBe('https://x.test/home/data');
-      acceptedTerms = TERMS_VERSION;
-      expect(await land()).toBe('https://x.test/open');
+      for (acceptedTerms of ['2025-01-01', TERMS_VERSION]) {
+        expect(await land()).toBe('https://x.test/open');
+      }
     });
   });
 

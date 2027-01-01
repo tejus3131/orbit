@@ -89,6 +89,7 @@ decision as ADR-000N below.
 | [0061](./0061-one-top-bar-and-one-page-width.md)            | One top bar and one page width, so nothing jumps                                                             | Accepted                                            | done                                       |
 | [0062](./0062-approved-emails-wait-in-a-queue.md)           | Approved emails wait in one queue, six hours apart                                                           | Accepted                                            | done                                       |
 | [0063](./0063-a-display-name-in-analytics.md)               | Analytics shows a display name, after a yes                                                                  | Accepted                                            | done                                       |
+| [0064](./0064-changed-terms-ask-in-a-popup.md)              | Changed terms ask in a small popup; the welcome page is for new people; visitors are not asked               | Accepted                                            | done                                       |
 
 ## Adding a decision
 

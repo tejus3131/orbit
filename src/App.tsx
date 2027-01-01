@@ -21,7 +21,7 @@ import { endServerSession, getMe, signOut } from './lib/auth';
 import { isAuthRequired } from './lib/auth-required';
 import { clearSentTo } from './lib/signin-sent';
 import { closedCountry } from './lib/closed-country';
-import { mustAcceptTerms } from './lib/consent-rules';
+import { neverAccepted } from './lib/consent-rules';
 import { signInHref } from './lib/next-path';
 import { isShellDocument } from './lib/offline-query';
 import { connectivity, onConnectivityChange } from './lib/offline-state';
@@ -324,12 +324,12 @@ export default function App() {
             if (to) navigate(to, { replace: true });
           },
         );
-        // Nobody uses the app before they accepted the terms in force. A new
+        // Nobody uses the app before they agreed to the terms once. A new
         // sign-in is sent there by the server; this catches everyone else. A page
         // load, not a move inside the app: the answer often comes while this page
         // is still hydrating, and its frame would stay above the new page.
         createEffect(
-          () => needsTerms(location.pathname) && mustAcceptTerms(me()),
+          () => needsTerms(location.pathname) && neverAccepted(me()),
           (first) => {
             if (first) window.location.replace(welcomeHref(location.pathname + location.search));
           },
@@ -413,7 +413,7 @@ export default function App() {
                   applies whenever it's safe, signed in or not). */}
                 <SwUpdateChip />
                 <Loading fallback={null}>
-                  <TrackingNotice me={me} />
+                  <TrackingNotice me={me} signOut={signOut} />
                 </Loading>
                 {/* The offline banner — passive, never blocks editing. */}
                 <ConnectionBanner />

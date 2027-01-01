@@ -1,5 +1,5 @@
-// The question (ADR-0044): the same for everyone, once for a visitor, again for
-// an account only when the server says so, and never without analytics.
+// The question (ADR-0044): only for somebody signed in, and only when the server
+// says it is time. A visitor is never asked (ADR-0064).
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { createRouter } from '@solidjs/router';
 import { createSignal } from 'solid-js';
@@ -10,7 +10,7 @@ vi.mock('../lib/telemetry', () => ({ trackingAvailable: () => world.available, t
 vi.mock('../lib/consent', () => ({ saveConsent: world.save }));
 vi.mock('../lib/supabase-client', () => ({ browserClient: () => ({ getChannels: () => [] }) }));
 
-import type { MeProfile } from '../lib/auth';
+import { signOut, type MeProfile } from '../lib/auth';
 import { TERMS_VERSION, type Consent } from '../lib/consent-rules';
 import { readTrackingChoice, trackingNoticeOpen } from '../lib/tracking-choice';
 import { TrackingNotice } from './TrackingNotice';
@@ -23,7 +23,7 @@ const account = (consent: Partial<Consent>) =>
     consent: { terms: TERMS_VERSION, tracking: null, askAgain: false, ...consent },
   }) as MeProfile;
 const show = (me: () => MeProfile | null) =>
-  render(() => <Router>{() => <TrackingNotice me={me} />}</Router>);
+  render(() => <Router>{() => <TrackingNotice me={me} signOut={signOut} />}</Router>);
 const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
 
 beforeEach(() => {
@@ -35,30 +35,12 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-describe('a visitor', () => {
-  it('is asked with two equal answers, and a no is kept', async () => {
-    show(() => null);
-    await waitFor(() => expect(notice()).not.toBeNull());
-    expect(trackingNoticeOpen()).toBe(true);
-    const [yes, no] = ['Allow', 'Don’t allow'].map((name) => screen.getByRole('button', { name }));
-    expect(yes!.className).toBe(no!.className);
-    fireEvent.click(no!);
-    await waitFor(() => expect(notice()).toBeNull());
-    expect(readTrackingChoice()).toBe('off');
-    expect(trackingNoticeOpen()).toBe(false);
-    expect(world.save).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ['already answered', () => localStorage.setItem('orbit:tracking', 'off')],
-    ['no analytics in this build', () => void (world.available = false)],
-    ['signing in', () => window.history.replaceState({}, '', '/auth')],
-  ])('is left alone: %s', async (_, arrange) => {
-    arrange();
-    show(() => null);
-    await settle();
-    expect(notice()).toBeNull();
-  });
+it.each([null, 'on', 'off'])('never asks a visitor, whose answer was %s', async (answer) => {
+  if (answer) localStorage.setItem('orbit:tracking', answer);
+  show(() => null);
+  await settle();
+  expect(notice()).toBeNull();
+  expect(readTrackingChoice()).toBe(answer);
 });
 
 describe('an account', () => {
@@ -74,8 +56,14 @@ describe('an account', () => {
 
   it('is asked again when it is time, and the answer goes to the account', async () => {
     show(() => account({ tracking: false, askAgain: true }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Allow' }));
+    await waitFor(() => expect(trackingNoticeOpen()).toBe(true));
+    const [yes, no] = await Promise.all(
+      ['Allow', 'Don’t allow'].map((name) => screen.findByRole('button', { name })),
+    );
+    expect(yes!.className).toBe(no!.className);
+    fireEvent.click(yes!);
     await waitFor(() => expect(notice()).toBeNull());
+    expect(trackingNoticeOpen()).toBe(false);
     expect(world.save).toHaveBeenCalledWith({ tracking: true, place: 'again' });
   });
 
@@ -85,6 +73,27 @@ describe('an account', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Allow' }));
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(readTrackingChoice()).toBe('off');
+  });
+
+  it.each([
+    ['no analytics in this build', () => void (world.available = false)],
+    ['on the page with the switch', () => window.history.replaceState({}, '', '/usage-data')],
+  ])('is left alone: %s', async (_, arrange) => {
+    arrange();
+    show(() => account({ tracking: false, askAgain: true }));
+    await settle();
+    expect(notice()).toBeNull();
+  });
+
+  it('gets the popup instead when the terms changed, on the pages that need them', async () => {
+    show(() => account({ terms: '2025-01-01', tracking: false, askAgain: true }));
+    await settle();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    cleanup();
+    window.history.replaceState({}, '', '/home');
+    show(() => account({ terms: '2025-01-01', tracking: false, askAgain: true }));
+    expect(await screen.findByRole('dialog', { name: 'Our terms have changed' })).toBeTruthy();
+    expect(notice()).toBeNull();
   });
 
   it('is not asked before it accepted the terms', async () => {

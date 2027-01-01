@@ -114,31 +114,46 @@ test('an invitation goes on after the welcome page', async ({ page, browser }) =
   }
 });
 
-test('someone from before agrees once, on whatever page they open', async ({ page }) => {
+test('changed terms are asked about in a popup, over the page they opened', async ({
+  page,
+  context,
+}) => {
   const email = address('older');
   await signInWithMagicLink(page, email);
   stackSql(
-    `update public.account_consents set terms_version = '2025-01-01'
+    `update public.account_consents set terms_version = '2025-01-01', tracking = true
       where account_id = (select id from public.accounts where email = '${email}');
      update public.accounts set created_at = now() - interval '90 days' where email = '${email}'`,
   );
+  const popup = page.getByRole('dialog', { name: 'Our terms have changed' });
   // Their data and the way out stay open without agreeing.
   await gotoHydrated(page, '/home/data');
   await expect(page.getByRole('heading', { name: 'Your data', level: 2 })).toBeVisible();
-  // A slow connection: the page is still starting up when the answer is known.
-  await page.route(/\/Frame-[^/]*\.js/, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 1_000));
-    await route.continue();
-  });
-  await page.goto('/home/profile');
-  await expect(page).toHaveURL('/welcome?next=%2Fhome%2Fprofile');
-  await expectOnePage(page, 'Before you go on');
-  await page.waitForFunction(
-    () => (globalThis as { _$HY?: { done?: boolean } })._$HY?.done === true,
-  );
-  await page.getByRole('checkbox', { name: /I am 18 or older/ }).check();
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(popup).toHaveCount(0);
+  // The welcome page is for new people.
+  await page.goto('/welcome?next=%2Fhome%2Fprofile');
   await expect(page).toHaveURL('/home/profile');
+  await expect(popup).toBeVisible();
+  // Esc, as often as you like, is not an answer.
+  for (let times = 0; times < 3; times += 1) await page.keyboard.press('Escape');
+  await expect(popup).toBeVisible();
+  // Without a connection what was saved stays readable.
+  await context.setOffline(true);
+  await expect(popup).toHaveCount(0);
+  await context.setOffline(false);
+  await expect(popup).toBeVisible();
+  // An older yes does not cover what is recorded now.
+  await expect(popup.getByRole('checkbox')).not.toBeChecked();
+  await popup.getByRole('link', { name: 'Export or delete your data' }).click();
+  await expect(page).toHaveURL('/home/data');
+  await expect(popup).toHaveCount(0);
+  await page.goBack();
+  await popup.getByRole('button', { name: 'Agree and continue' }).click();
+  await expect(popup).toHaveCount(0);
+  await expect(page).toHaveURL('/home/profile');
+  expect(consentOf(email)).toBe('(t,f,4)');
+  await gotoHydrated(page, '/home/profile');
+  await expect(popup).toHaveCount(0);
 });
 
 test.describe('in a country Orbit is not open in', () => {

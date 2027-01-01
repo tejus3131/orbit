@@ -1,6 +1,6 @@
 # ADR-0063: Analytics shows a display name, after a yes
 
-**Status:** Accepted · **Date:** 2027-01-01 · **Implementation:** implemented (`src/lib/consent-rules.ts`, `src/lib/telemetry-sdk.ts`, `src/components/FlagSync.tsx`)
+**Status:** Accepted; who said yes before is asked in a popup since [0064](./0064-changed-terms-ask-in-a-popup.md) · **Date:** 2027-01-01 · **Implementation:** implemented (`src/lib/consent-rules.ts`, `src/lib/telemetry-sdk.ts`, `src/components/FlagSync.tsx`)
 
 **Type:** Decision · **Owner:** Tejus Gupta · **Describes:** current · **Last verified:** 2027-01-01
 

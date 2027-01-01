@@ -1,4 +1,4 @@
-// What the question says. Its own chunk: most visits never show it.
+// Whether we may record how somebody uses Orbit, asked once more after a no.
 import { Show, createSignal } from 'solid-js';
 
 import { brand } from '../lib/brand';
@@ -7,7 +7,7 @@ import { USAGE_DATA } from '../lib/nav/addresses';
 import { useOffline } from '../lib/use-offline';
 import { Button } from './ui/Button';
 
-export function TrackingNoticeView(props: { again: boolean; onClose: () => void }) {
+export function TrackingNoticeView(props: { onClose: () => void }) {
   const [busy, setBusy] = createSignal(false);
   const [failed, setFailed] = createSignal(false);
   const offline = useOffline();
@@ -15,7 +15,7 @@ export function TrackingNoticeView(props: { again: boolean; onClose: () => void 
     setBusy(true);
     setFailed(false);
     try {
-      await answerTracking(on, props.again ? 'again' : 'visitor');
+      await answerTracking(on, 'again');
       props.onClose();
     } catch {
       setFailed(true);
@@ -23,7 +23,7 @@ export function TrackingNoticeView(props: { again: boolean; onClose: () => void 
       setBusy(false);
     }
   };
-  const disabled = () => busy() || (props.again && offline());
+  const disabled = () => busy() || offline();
   return (
     <section
       aria-label="How your use is recorded"
@@ -31,8 +31,8 @@ export function TrackingNoticeView(props: { again: boolean; onClose: () => void 
     >
       <h2 class="font-semibold">Help make {brand.name} better?</h2>
       <p class="mt-orb-1 text-orb-text-2">
-        May we record how you use it{props.again ? ', with your name' : ''}: pages, clicks, errors,
-        and the screen with all text hidden? Never what you write, and we never sell it.{' '}
+        May we record how you use it, with your name: pages, clicks, errors, and the screen with all
+        text hidden? Never what you write, and we never sell it.{' '}
         <a href={USAGE_DATA} class="underline underline-offset-2 hover:text-orb-text">
           How it works
         </a>

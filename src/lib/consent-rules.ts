@@ -1,9 +1,10 @@
 // What people agree to, and when they may be asked again (ADR-0044). Pure: the
 // server, the browser and the tests share it.
 
-/** The terms and privacy policy in force. A new value sends everyone through
- *  the welcome page once more, so change it only when the text changes in a way
- *  people must agree to. */
+/** The terms and privacy policy in force. A new value asks everyone to agree
+ *  again, in a small popup (ADR-0064), so change it only when the text changes
+ *  in a way people must agree to. When what we record changes too, set
+ *  RECORDING_VERSION (recording-version.ts) to the same. */
 export const TERMS_VERSION = '2027-01-02';
 
 /** What someone answered, as their account has it. */
@@ -57,6 +58,16 @@ export function consentOf(
  *  nothing, and the next answer from the server does. */
 export function mustAcceptTerms(me: { consent?: Consent } | null | undefined): boolean {
   return !!me?.consent && me.consent.terms !== TERMS_VERSION;
+}
+
+/** Never agreed to any terms: the welcome page, which also asks who they are. */
+export function neverAccepted(me: { consent?: Consent } | null | undefined): boolean {
+  return me?.consent?.terms === null;
+}
+
+/** Agreed before, and the terms changed since: the popup. */
+export function termsChanged(me: { consent?: Consent } | null | undefined): boolean {
+  return mustAcceptTerms(me) && !neverAccepted(me);
 }
 
 /** The name analytics may show for someone: only after a yes to terms that say
