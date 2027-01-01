@@ -3,7 +3,7 @@
 -- members. Bea belongs elsewhere.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(55);
+select plan(56);
 
 create temp table who (k text primary key, account uuid, person uuid) on commit drop;
 insert into who
@@ -91,6 +91,7 @@ select is(pg_temp.bell('two'), 'message two', 'the bell has one line for it, wit
 select is((select named from public.my_conversations() where id = pg_temp.id('two')), false, 'which does not count as being named');
 select public.read_conversation(pg_temp.id('two'), 1);
 select is(pg_temp.unread('two'), 1, 'reading one leaves one');
+select is(pg_temp.bell('two'), 'message two', 'and the notice of the one not read yet');
 select public.read_conversation(pg_temp.id('two'), 99);
 select is(pg_temp.unread('two'), 0, 'reading all leaves none');
 select is(pg_temp.bell('two'), null, 'and the bell has nothing new');

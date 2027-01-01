@@ -10,14 +10,8 @@
 // page with no service worker at all stays silent instead of throwing.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  __testReset,
-  armSignOut,
-  broadcastSessionEnded,
-  homeLandingPending,
-  homeLandingSettled,
-  onSessionEnded,
-} from './session-events';
+import { __testReset, armSignOut, broadcastSessionEnded, onSessionEnded } from './session-events';
+import { afterSessionEnd, homeLandingPending, homeLandingSettled } from './next-path';
 
 const CHANNEL = 'orbit-session';
 
@@ -64,8 +58,10 @@ describe('session-events (#114)', () => {
     // The sibling's flip is imminent: the board route's sign-in bounce
     // must yield to the home landing.
     expect(homeLandingPending()).toBe(true);
+    expect(afterSessionEnd('/home')).toBe('/');
     homeLandingSettled();
     expect(homeLandingPending()).toBe(false);
+    expect(afterSessionEnd('/home')).toBe('/auth?next=%2Fhome');
   });
 
   it('a weak end leaves no home landing', async () => {

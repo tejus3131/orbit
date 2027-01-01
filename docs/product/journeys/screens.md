@@ -15,14 +15,14 @@ Marks: **(new)** needs something Orbit does not have today.
 
 Ask what the person is doing with the thing. The first "yes" wins.
 
-| Question                                    | It goes                | Examples                                            |
-| ------------------------------------------- | ---------------------- | --------------------------------------------------- |
-| Is it a place you **go to**?                | left pane              | boards, channels, direct messages                   |
-| Is it about **where you are** right now?    | top bar                | back, title, who's here, filter, chat, search, bell |
-| Do you **work in it**?                      | middle                 | Home, a board, a tag, people, settings              |
-| Do you **look at it beside your work**?     | right panel            | a card, chat, notifications, search results         |
-| Do you **decide, then it's gone**?          | overlay                | command palette, menu, dialog                       |
-| Did something **happen that you can undo**? | toast, over the middle | "Finished #12 · Undo"                               |
+| Question                                    | It goes                | Examples                                      |
+| ------------------------------------------- | ---------------------- | --------------------------------------------- |
+| Is it a place you **go to**?                | left pane              | boards, channels, direct messages             |
+| Is it about **where you are** right now?    | top bar                | title, who's here, filter, chat, search, bell |
+| Do you **work in it**?                      | middle                 | Home, a board, a tag, people, settings        |
+| Do you **look at it beside your work**?     | right panel            | a card, chat, notifications, search results   |
+| Do you **decide, then it's gone**?          | overlay                | command palette, menu, dialog                 |
+| Did something **happen that you can undo**? | toast, over the middle | "Finished #12 · Undo"                         |
 
 What never moves: the left pane's order, you (far right), the bell beside you
 and search beside that.
@@ -54,7 +54,7 @@ workspaces, New workspace. Home, the account and search have no left pane.
 ([ADR-0060](../../decisions/0060-only-a-workspace-has-a-left-pane.md))
 
 **Nothing jumps from page to page:** the top bar spans the window, with the mark
-and back at the left and you at the right, on every page. Every page has the
+at the left and you at the right, on every page. Every page has the
 same width, and its title stands in the same place.
 ([ADR-0061](../../decisions/0061-one-top-bar-and-one-page-width.md))
 
@@ -69,7 +69,7 @@ same width, and its title stands in the same place.
 | You: profile, status, theme, agents, sign out | your picture, far right           |              |
 | Search and every action                       | the search box, top right         | `⌘K`         |
 | What is waiting on you                        | bell, beside your picture         | `G` `N`      |
-| Back and forward through where you were       | top bar, left                     | browser keys |
+| Back and forward through where you were       | the browser, or a right-click     | browser keys |
 | Offline, saving, something didn't save        | top bar, only while true          |              |
 | Update ready, install Orbit                   | bottom of left pane, only if true |              |
 
@@ -165,4 +165,4 @@ Details are in the [RFC](../../rfcs/2026-12-ui-redesign-foundations.md).
 On a phone the middle is what you see. A button at the start of
 the top bar opens the left pane over it, under the bar, and closes it, and nothing stays at the side
 ([ADR-0048](../../decisions/0048-no-side-strip.md)). The
-top bar keeps back, search, the bell and you. There is no bottom tab bar.
+top bar keeps the name of the page, search, the bell and you. There is no bottom tab bar.

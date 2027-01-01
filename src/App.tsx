@@ -22,17 +22,12 @@ import { isAuthRequired } from './lib/auth-required';
 import { clearSentTo } from './lib/signin-sent';
 import { closedCountry } from './lib/closed-country';
 import { neverAccepted } from './lib/consent-rules';
-import { signInHref } from './lib/next-path';
 import { isShellDocument } from './lib/offline-query';
 import { connectivity, onConnectivityChange } from './lib/offline-state';
 import { flushPendingSignOut, pendingSignOut } from './lib/offline-identity';
 import { mountOfflineQueue } from './lib/offline-queue';
-import {
-  armSignOut,
-  broadcastSessionEnded,
-  homeLandingSettled,
-  onSessionEnded,
-} from './lib/session-events';
+import { armSignOut, broadcastSessionEnded, onSessionEnded } from './lib/session-events';
+import { homeLandingSettled, afterSessionEnd } from './lib/next-path';
 import {
   ensureServiceWorker,
   swNavigated,
@@ -119,7 +114,7 @@ function AppBoundaryError(props: {
     // sign-in with the return path — the same document load as the
     // route boundary, for the same stale getMe-cache reason.
     if (isAuthRequired(props.error()) && !import.meta.env.SSR) {
-      window.location.assign(signInHref(location.pathname + location.search));
+      window.location.assign(afterSessionEnd(location.pathname + location.search));
     }
   });
   return (

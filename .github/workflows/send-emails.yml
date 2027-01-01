@@ -54,6 +54,7 @@ jobs:
           GAP: ${{ inputs.gap }}
         run: |
           [ "$NOW" = "true" ] && echo "**Goes out now, before all others.**" >> "$GITHUB_STEP_SUMMARY"
+          [ "$NOW" != "true" ] && [ -n "$EMAILS" ] && echo "Approved, it waits its turn: six hours after the one before it. **To send it at once** [open send-emails]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/send-emails.yml), choose Run workflow, write \`$EMAILS\`, tick Send now, and approve that run." >> "$GITHUB_STEP_SUMMARY"
           [ -n "$GAP" ] && echo "From now on \`$GAP\` hours between two emails." >> "$GITHUB_STEP_SUMMARY"
           node scripts/send-emails.mjs show $EMAILS >> "$GITHUB_STEP_SUMMARY"
 

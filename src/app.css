@@ -494,9 +494,19 @@ textarea:where(:not([data-orb])) {
 /* ── the app frame (ADR-0036) ───────────────────────────────────────────── */
 .orb-frame {
   display: flex;
-  height: 100dvh;
+  height: var(--orb-height, 100dvh);
   flex-direction: column;
   overflow: hidden;
+}
+/* An iPhone fades what is under its status bar, unless something fixed with a
+   colour of its own is there. */
+@media (pointer: coarse) {
+  .orb-frame {
+    position: fixed;
+    inset: 0 0 auto;
+    /* With the keyboard (lib/keyboard-room.ts), on the curve it moves on. */
+    transition: height var(--orb-glide, 0ms) cubic-bezier(0.38, 0.7, 0.125, 1);
+  }
 }
 /* Under the top bar: the left pane and the page. */
 .orb-body {
@@ -600,8 +610,9 @@ html[data-left='hidden'] .orb-close-left {
   .orb-panel {
     position: fixed;
     top: 3rem;
-    bottom: 0;
     right: 0;
+    height: calc(var(--orb-height, 100dvh) - 3rem);
+    transition: height var(--orb-glide, 0ms) cubic-bezier(0.38, 0.7, 0.125, 1);
     z-index: 40;
     max-width: 100%;
     box-shadow: var(--orb-shadow-2);

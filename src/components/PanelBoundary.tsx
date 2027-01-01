@@ -24,7 +24,7 @@ import { injectedFault } from '../lib/errors/dev-fault';
 import { readOrbitError } from '../lib/errors/catalogue';
 import { isNetworkFailure, OFFLINE_MESSAGE } from '../lib/errors/network';
 import { reportClientError } from '../lib/errors/report';
-import { signInHref } from '../lib/next-path';
+import { afterSessionEnd } from '../lib/next-path';
 import { connectivity } from '../lib/offline-state';
 
 /** The human label per panel name — the error sentence's noun. A name
@@ -118,7 +118,7 @@ function PanelError(props: {
     // the panel cannot recover by re-mounting; send the person to
     // sign-in (which carries `next` back here) instead of an error.
     if (isAuthRequired(props.error())) {
-      window.location.assign(signInHref(window.location.pathname + window.location.search));
+      window.location.assign(afterSessionEnd(window.location.pathname + window.location.search));
     }
   });
   return (

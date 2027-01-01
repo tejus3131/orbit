@@ -869,6 +869,26 @@ isOneToOne: false
       referencedColumns: ["change_id"]
     }
                   ]
+                },"pages_in_front": {
+                  Row: {
+                    "account_id": string,"page": string,"until": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_id": string,"page": string,"until": string
+                  }
+                  Update: {
+                    "account_id"?: string,"page"?: string,"until"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "pages_in_front_account_id_fkey"
+      columns: ["account_id"]
+isOneToOne: false
+      referencedRelation: "accounts"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"panel_codes": {
                   Row: {
                     "code_hash": string,"expires_at": string,"token_id": string
@@ -2052,6 +2072,9 @@ isOneToOne: false
                            },
 "set_conversation_level":
 { Args: { "p_channel_id": string,"p_level": string }; Returns: undefined
+                           },
+"set_in_front":
+{ Args: { "p_here": boolean,"p_page": string }; Returns: undefined
                            },
 "set_my_status":
 { Args: { "p_arg": Json }; Returns: undefined

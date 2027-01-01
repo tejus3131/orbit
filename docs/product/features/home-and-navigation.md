@@ -13,9 +13,17 @@ do with it."
 ## Rules & limits
 
 - **The top bar is the same on every page** and spans the window: the mark (which leads
-  Home), back and forward at the left; search, the bell and your picture at the right
+  Home) and the button for the left pane at the left; search, the bell and your picture at the right
   ([ADR-0061](../../decisions/0061-one-top-bar-and-one-page-width.md)). Your picture
   opens your status, the theme, the account pages and sign-out.
+- **The name of a board or a conversation stands in the top bar**, and nowhere else
+  ([ADR-0065](../../decisions/0065-one-bar-names-the-page.md)). A press on a board's
+  name renames it; on a conversation's name opens all that can be done to it. Other pages
+  have their own title, and a phone shows the way up from them in the bar.
+- **On a phone** the left pane is pulled in from the left and pushed back with a finger
+  (`src/components/frame/pane-swipe.ts`). From the outermost edge the phone may go back a
+  page instead. With the keyboard open the page becomes shorter: the top bar and the
+  newest messages stay in sight (`src/lib/keyboard-room.ts`).
 - **Only a workspace has a left pane**
   ([ADR-0060](../../decisions/0060-only-a-workspace-has-a-left-pane.md)): its boards,
   channels and direct messages. Its name opens People, Tags, Settings, your other

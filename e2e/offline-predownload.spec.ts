@@ -152,7 +152,7 @@ test('the predownload saves a never-opened board and a never-visited screen; bot
   await ctx.setOffline(true);
   await gotoHydrated(page, `/b/${BOARDS.announcements}`).catch(() => {});
 
-  await expect(page.getByRole('main').getByText('Announcements', { exact: true })).toBeVisible({
+  await expect(page.getByRole('banner').getByText('Announcements', { exact: true })).toBeVisible({
     timeout: 15_000,
   });
   await expect(column(page, 'To do')).toBeVisible();

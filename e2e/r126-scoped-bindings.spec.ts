@@ -92,6 +92,8 @@ function collectRefetches(page: Page, watchBoardReads = false): () => string[] {
     // presence/relay poll): bookkeeping, not a data refetch. A rotate only
     // renames the topic; rows still arrive through the envelopes.
     if (url.includes('realtime_topic_versions')) return;
+    // The word that this page is in front (src/lib/in-front.ts).
+    if (url.includes('set_in_front')) return;
     seen.push(url.replace(/^https?:\/\/[^/]+/, '').split('?')[0]);
   };
   page.on('request', onRequest);

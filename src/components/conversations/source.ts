@@ -1,5 +1,6 @@
 // The messages of one direct message or channel, live: the newest page, and
 // after that only the messages a notice names.
+import { isLooking, onLookingChange } from '../../lib/open-scopes';
 import type { ChatSource } from '../board/chat/source';
 import type { BoardMessageRow } from '../../lib/boards';
 import { cachedStream, cancelSignal, cancellable } from '../../lib/cache';
@@ -125,13 +126,12 @@ export function conversationSource(conversation: () => Conversation | undefined)
   };
 }
 
-/** Behind another tab nothing is read yet. */
+/** Behind another tab or window nothing is read yet. */
 function whenSeen(run: () => void): void {
-  if (document.visibilityState === 'visible') return run();
-  const look = () => {
-    if (document.visibilityState !== 'visible') return;
-    document.removeEventListener('visibilitychange', look);
+  if (isLooking()) return run();
+  const stop = onLookingChange(() => {
+    if (!isLooking()) return;
+    stop();
     run();
-  };
-  document.addEventListener('visibilitychange', look);
+  });
 }

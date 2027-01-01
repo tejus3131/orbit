@@ -1,5 +1,5 @@
-// Extracted from the board route (card #137): the board header — the
-// back link, rename flow, view-only badge, chat/settings buttons with
+// Extracted from the board route (card #137): the board's tools — its name
+// stands in the top bar — view-only badge, chat/settings buttons with
 // the unread dot, presence avatars, connection chips, the sync status
 // chip and the list/card counts. A panel is its own module so the route
 // stays a wiring file (L5 rule 6); the JSX is the route's, verbatim —
@@ -7,13 +7,14 @@
 import { For, Show } from 'solid-js';
 
 import { watermarkSeam } from '../../../lib/board-watermarks';
+import { titlePage } from '../../../lib/nav/page-name';
 import { useOffline } from '../../../lib/use-offline';
 import { Avatar } from '../../Avatar';
 import { SyncStatusChip } from '../../SyncStatusChip';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
-import { Input } from '../../ui/Input';
 import { FOCUS } from '../../ui/styles';
+import { BoardTitle } from './BoardTitle';
 import { FilterButtons } from './BoardFilterBar';
 import type { BoardActions } from './create-board-actions';
 import type { BoardFilterState } from './create-board-filters';
@@ -48,49 +49,20 @@ export function BoardHeader(props: {
     !offline() &&
     props.failures.list().length === 0 &&
     !props.engine.ops().some((op) => op.status === 'inFlight' && !op.remote);
+  titlePage(
+    () => props.boardId,
+    () => (
+      <BoardTitle
+        name={props.view().board.name}
+        canEdit={props.canEdit()}
+        renaming={props.renamingBoard()}
+        setRenaming={props.setRenamingBoard}
+        rename={props.renameBoard}
+      />
+    ),
+  );
   return (
     <header class="@container flex items-center gap-orb-2 border-b border-orb-line px-orb-3 py-orb-2">
-      <Show
-        when={!props.renamingBoard()}
-        fallback={
-          <form
-            class="flex w-64 max-w-full items-center"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const name = String(new FormData(event.currentTarget).get('name') ?? '').trim();
-              if (name) props.renameBoard(name);
-              props.setRenamingBoard(false);
-            }}
-          >
-            <Input
-              name="name"
-              value={props.view().board.name}
-              aria-label="Board name"
-              autofocus
-              onBlur={() => props.setRenamingBoard(false)}
-            />
-          </form>
-        }
-      >
-        <Show
-          when={props.canEdit()}
-          fallback={
-            <h1 class="truncate px-orb-2 py-orb-1 text-orb-lg font-semibold text-orb-text">
-              {props.view().board.name || '…'}
-            </h1>
-          }
-        >
-          <button
-            type="button"
-            class={`min-w-0 truncate rounded-orb-sm px-orb-2 py-orb-1 text-orb-lg font-semibold text-orb-text hover:bg-orb-bg-2 ${FOCUS}`}
-            title="Rename board"
-            onClick={() => props.setRenamingBoard(true)}
-          >
-            {props.view().board.name || '…'}
-          </button>
-        </Show>
-      </Show>
-
       {/* Not before the board has answered: until then nobody can edit, and
           "View only" would be a guess. */}
       <Show when={!props.canEdit() && (props.engine.resolved() || props.view().lists.length > 0)}>

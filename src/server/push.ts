@@ -7,6 +7,7 @@ import 'server-only';
 import { env } from 'virtual:solid-env/server';
 
 import { sendEvents } from './events';
+import { runDetached } from './exceptions';
 import { createSupabaseServiceClient } from './supabase';
 import { brand } from '../lib/brand';
 import { logError } from '../lib/logger';
@@ -29,6 +30,10 @@ export type PushPayload = {
 };
 
 type SubRow = { endpoint: string; p256dh: string; auth: string };
+
+/** A page in front is known for 20 seconds after its last word (0190), and the
+ *  Worker may go on for 30 after its answer. */
+const LOOK_AGAIN_MS = 21_000;
 
 const encoder = new TextEncoder();
 const b64url = (buffer: ArrayBuffer | Uint8Array): string => {
@@ -195,6 +200,7 @@ async function sendOne(sub: SubRow, payload: PushPayload): Promise<number> {
 export async function pushToUsers(
   userIds: string[],
   payload: PushPayload,
+  again = false,
 ): Promise<'sent' | 'quiet' | 'nowhere'> {
   const unique = [...new Set(userIds)].filter(Boolean);
   if (unique.length === 0 || !keysReady()) return 'nowhere';
@@ -217,7 +223,17 @@ export async function pushToUsers(
         )
         .map((row) => row.account_id),
     );
-    const recipients = silenced.size > 0 ? unique.filter((id) => !silenced.has(id)) : unique;
+    // In front of somebody on any device, the page itself says it (0189).
+    const { data: pages } = payload.always
+      ? { data: [] }
+      : await supabase
+          .from('pages_in_front')
+          .select('account_id')
+          .gt('until', new Date().toISOString())
+          .in('account_id', unique);
+    const inFront = new Set((pages ?? []).map((row) => row.account_id));
+    if (inFront.size > 0 && !again) void runDetached(pushIfMissed([...inFront], payload));
+    const recipients = unique.filter((id) => !silenced.has(id) && !inFront.has(id));
     if (recipients.length === 0) return 'quiet';
     const { data: subs } = await supabase
       .from('push_subscriptions')
@@ -268,5 +284,25 @@ export async function pushToUsers(
   } catch (error) {
     logError('pushToUsers', 'push_failed', error);
     return 'nowhere';
+  }
+}
+
+/** Held back for a page in front. They may have left it a moment later, or the
+ *  phone put it to sleep before it could say so: whoever is gone by then, and has
+ *  not read it, gets the push after all. */
+async function pushIfMissed(accounts: string[], payload: PushPayload): Promise<void> {
+  try {
+    const since = new Date(Date.now() - 5_000).toISOString();
+    await new Promise((resolve) => setTimeout(resolve, LOOK_AGAIN_MS));
+    const { data } = await createSupabaseServiceClient()
+      .from('notifications')
+      .select('account_id')
+      .in('account_id', accounts)
+      .is('seen_at', null)
+      .gt('created_at', since);
+    const missed = new Set(((data ?? []) as { account_id: string }[]).map((row) => row.account_id));
+    for (const account of missed) await pushToUsers([account], payload, true);
+  } catch (error) {
+    logError('pushIfMissed', 'push_failed', error);
   }
 }

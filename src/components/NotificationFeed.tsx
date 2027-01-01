@@ -11,7 +11,7 @@ import { markNotificationSeen, type NotificationRow } from '../lib/notifications
 import { isQuietRow, isTalkRow, hrefToPath, notificationHref } from '../lib/notification-place';
 import { inboxOpen, inboxRows } from '../lib/inbox-rows';
 import { isRowSeen, readNotification } from '../lib/inbox-seen';
-import { isScopeOpen } from '../lib/open-scopes';
+import { isLooking, isScopeOpen, onLookingChange } from '../lib/open-scopes';
 import { resolveAccessRequest } from '../lib/access';
 import { getMe } from '../lib/auth';
 import { captureNotificationClicked, track } from '../lib/telemetry';
@@ -71,8 +71,10 @@ async function wordsFor(
  *  another one need not say it a second time. */
 async function pushComesHere(): Promise<boolean> {
   try {
+    // Some browsers never answer.
+    const late = new Promise<null>((resolve) => setTimeout(() => resolve(null), 2000));
     const registration = await navigator.serviceWorker?.getRegistration();
-    return Boolean(await registration?.pushManager?.getSubscription());
+    return Boolean(await Promise.race([registration?.pushManager?.getSubscription(), late]));
   } catch {
     return false;
   }
@@ -114,8 +116,6 @@ async function systemNotification(
   }
 }
 
-const inFront = () => document.visibilityState === 'visible';
-
 /** The toast stack — mounted once at the app level. */
 export function NotificationFeed() {
   const navigate = useNavigate();
@@ -133,6 +133,7 @@ export function NotificationFeed() {
   // forever, holding the socket to tab close.
   let owned: CancellableStream<NotificationRow[]> | null = null;
   let disposed = false;
+  let untell: (() => void) | undefined;
   onCleanup(() => {
     disposed = true;
     owned?.cancel();
@@ -196,11 +197,16 @@ export function NotificationFeed() {
     }
     // Back in front of a conversation that went on meanwhile: it is being read.
     const onReturn = () => {
-      if (!inFront()) return;
+      if (!isLooking()) return;
       for (const row of inboxRows())
         if (isTalkRow(row) && !isRowSeen(row) && isScopeOpen(row)) readNotification(row.id);
     };
-    document.addEventListener('visibilitychange', onReturn);
+    const unlook = onLookingChange(onReturn);
+    void import('../lib/in-front')
+      .then(({ tellInFront }) => {
+        if (!disposed) untell = tellInFront();
+      })
+      .catch(() => {});
     void (async () => {
       try {
         // The adopt point (#241): the shell may unmount (sign-out) while
@@ -234,7 +240,7 @@ export function NotificationFeed() {
           for (const row of fresh) warmNotificationTarget(row);
           // Looking at that chat already? No toast, no sound — the row
           // is quietly read (Slack's "you're already there").
-          const here = (row: NotificationRow) => isTalkRow(row) && inFront() && isScopeOpen(row);
+          const here = (row: NotificationRow) => isTalkRow(row) && isLooking() && isScopeOpen(row);
           const visible = fresh.filter((row) => !here(row));
           for (const row of fresh) if (here(row)) readNotification(row.id);
           if (visible.length === 0) continue;
@@ -256,14 +262,17 @@ export function NotificationFeed() {
           const meId = me()?.id ?? null;
           const lines = await wordsFor(fresh, meId);
           if (disposed) return;
-          // Behind another tab or app the system says it, once.
-          if (!inFront()) {
-            if (await pushComesHere()) continue;
-            chime();
-            fresh.slice(0, 3).forEach((row, at) => void systemNotification(row, lines[at]!));
-            continue;
-          }
-          chime();
+          // Behind another tab or app the system says it, once: by the push, or
+          // by the page where none comes. A page in sight beside that app says it
+          // as well, for who has the system's notices turned off.
+          if (isLooking()) chime();
+          else
+            void pushComesHere().then((pushed) => {
+              if (pushed) return;
+              chime();
+              fresh.slice(0, 3).forEach((row, at) => void systemNotification(row, lines[at]!));
+            });
+          if (document.visibilityState !== 'visible') continue;
           const added = fresh.map((row, at) => ({ ...row, key: row.id, ...lines[at]! }));
           const same = (one: Toast, other: Toast) =>
             one.key === other.key || Boolean(one.channel_id && one.channel_id === other.channel_id);
@@ -284,7 +293,8 @@ export function NotificationFeed() {
       }
     })();
     return () => {
-      document.removeEventListener('visibilitychange', onReturn);
+      untell?.();
+      unlook();
       cleanup?.();
     };
   });

@@ -2,19 +2,18 @@
 // list and the text box are the board chat's.
 import { Title } from '@solidjs/meta';
 import { useLocation, useNavigate } from '@solidjs/router';
-import { For, Show, createEffect, createMemo, untrack } from 'solid-js';
+import { Show, createEffect, createMemo, untrack } from 'solid-js';
 
 import { getMe, type MeProfile } from '../../lib/auth';
 import { brand } from '../../lib/brand';
 import { chatRowKey } from '../../lib/chat-rows';
 import type { Conversation } from '../../lib/conversations/api';
-import { openConversationDialog } from '../../lib/conversations/dialogs';
 import {
   conversationById,
   conversationTitle,
   conversationsAnswered,
 } from '../../lib/conversations/store';
-import { namePage } from '../../lib/nav/page-name';
+import { namePage, titlePage } from '../../lib/nav/page-name';
 import { withPanel } from '../../lib/nav/panel';
 import { copyMessageLink } from '../../lib/nav/share-link';
 import { openTalk } from '../../lib/open-scopes';
@@ -29,11 +28,9 @@ import { SendFailure } from '../board/SendFailure';
 import { StatusPage } from '../StatusPage';
 import { Button } from '../ui/Button';
 import { PageLoading } from '../ui/Feedback';
-import { Icon } from '../ui/Icon';
-import { Menu } from '../ui/Popover';
 import { EmptyState } from '../ui/States';
-import { conversationItems, join, levelItems } from './actions';
-import { ConversationMark } from './ConversationMark';
+import { join } from './actions';
+import { ConversationTitle } from './ConversationTitle';
 import { conversationSource } from './source';
 import { createWorkspaceWords } from './workspace-words';
 
@@ -176,6 +173,11 @@ function OpenConversation(props: { id: string; first: Conversation; me: () => Me
     land,
   );
 
+  titlePage(
+    () => props.id,
+    () => <ConversationTitle of={one()} />,
+  );
+
   const readOnly = () => (
     <div class="flex flex-wrap items-center justify-center gap-orb-3 text-orb-md text-orb-text-2">
       <Show
@@ -198,62 +200,11 @@ function OpenConversation(props: { id: string; first: Conversation; me: () => Me
 
   return (
     <>
-      <header class="flex min-h-12 shrink-0 items-center gap-orb-2 border-b border-orb-line px-orb-4 py-orb-1">
-        <ConversationMark of={one()} size={24} />
-        <div class="min-w-0 flex-1">
-          <h1 class="truncate text-orb-base font-semibold text-orb-text">
-            <Show when={one().kind === 'dm'} fallback={one().name}>
-              <For each={one().people ?? []} keyed={(person) => person.person_id}>
-                {(person, at) => (
-                  <>
-                    <Show when={at() > 0}>, </Show>
-                    <span data-user-id={person().account_id ?? undefined}>{person().name}</span>
-                  </>
-                )}
-              </For>
-            </Show>
-          </h1>
-          <Show when={one().topic}>
-            <p class="truncate text-orb-sm text-orb-text-2" title={one().topic}>
-              {one().topic}
-            </p>
-          </Show>
-        </div>
-        <Show when={!offline()}>
-          <Show when={one().kind === 'channel'}>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => openConversationDialog({ kind: 'people', id: props.id })}
-            >
-              People
-            </Button>
-          </Show>
-          <Show when={one().joined}>
-            <Menu
-              variant="ghost"
-              size="sm"
-              label="What you are told about"
-              button={<Icon name="bell" />}
-              title="Tell me about"
-              items={levelItems(one())}
-            />
-          </Show>
-          <Menu
-            variant="ghost"
-            size="sm"
-            label="Conversation actions"
-            button={<Icon name="dots-three" />}
-            items={conversationItems(one())}
-          />
-        </Show>
-      </header>
-
       <MessageList
         class={MIDDLE}
         empty={
           one().kind === 'dm'
-            ? 'Only the people named above can read what is written here.'
+            ? 'Only the people in it can read what is written here.'
             : 'Nothing here yet. Say hello.'
         }
         engine={chat.engine}

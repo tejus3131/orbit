@@ -20,9 +20,8 @@ test('a direct message reaches the other person, and only them', async ({ page, 
   await test.step('Olivia writes to Mia', async () => {
     await page.getByRole('button', { name: 'New message' }).click();
     const dialog = page.getByRole('dialog', { name: 'New message' });
-    await dialog.getByRole('button', { name: 'Add people' }).click();
-    await page.getByRole('option', { name: /Mia Member/ }).click();
-    await page.keyboard.press('Escape');
+    await dialog.getByRole('combobox', { name: 'To' }).fill('mia');
+    await dialog.getByRole('option', { name: /Mia Member/ }).click();
     await dialog.getByRole('button', { name: 'Open conversation' }).click();
     await expect(page).toHaveURL(/\/w\/[^/]+\/c\//);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Mia Member');
@@ -57,6 +56,31 @@ test('a direct message reaches the other person, and only them', async ({ page, 
     const answer = page.locator('[data-msg-id]').filter({ hasText: `${run} here` });
     await expect(answer).toBeVisible();
     await expect(answer.locator('[data-quote]')).toContainText('are you there?');
+  });
+
+  await test.step('in sight behind another window, she is told and nothing is read', async () => {
+    const away = (gone: boolean) =>
+      mia.evaluate((value) => {
+        document.hasFocus = () => !value;
+        window.dispatchEvent(new Event(value ? 'blur' : 'focus'));
+      }, gone);
+    const row = mia
+      .getByRole('list', { name: 'Direct messages' })
+      .getByRole('link', { name: /Olivia Owner/ });
+    // A browser that never says whether it takes pushes must not keep it back.
+    await mia.evaluate(() => {
+      PushManager.prototype.getSubscription = () => new Promise(() => {});
+    });
+    await away(true);
+    await page.locator('[data-placeholder^="Message "]').click();
+    await page.keyboard.type(`${run} still there?`);
+    await page.keyboard.press('Enter');
+    await expect(
+      mia.getByRole('button', { name: new RegExp(`sent you a message ${run} still`) }),
+    ).toBeVisible();
+    await expect(row).toContainText('unread');
+    await away(false);
+    await expect(row).not.toContainText('unread');
   });
 
   await test.step('a third person cannot open it', async () => {
@@ -109,7 +133,9 @@ test('a channel is made, found, joined, named in the bell and archived', async (
     await dialog.getByLabel('Topic (optional)').fill('What we ship next');
     await dialog.getByRole('button', { name: 'Create channel' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(run);
-    await expect(page.locator('main').getByText('What we ship next')).toBeVisible();
+    await expect(
+      page.getByRole('navigation', { name: 'You are here' }).getByTitle('What we ship next'),
+    ).toBeVisible();
   });
 
   await test.step('Mia finds it, reads it and joins', async () => {
@@ -152,7 +178,7 @@ test('a channel is made, found, joined, named in the bell and archived', async (
   });
 
   await test.step('an archived channel can only be read', async () => {
-    await page.getByRole('button', { name: 'Conversation actions' }).click();
+    await page.getByRole('button', { name: /conversation actions$/ }).click();
     await page.getByRole('menuitem', { name: 'Archive channel…' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Archive channel' }).click();
     await expect(page.getByText('This channel is archived.')).toBeVisible();

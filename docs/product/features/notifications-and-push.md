@@ -72,6 +72,12 @@ quiet, and each chat can be set to as loud or quiet as I like."
   (`push_subscriptions`, `0022`). Endpoints that answer 404/410 are
   deleted. It's only on if `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` are
   set (`env.ts`). Without them, notifications are in-app only.
+- **No push while Orbit is in front of you**, on any device (`0189`): the page says it
+  there. A page tells the server every 12 seconds while it is visible, has the focus and
+  was touched in the last three minutes (`src/lib/in-front.ts`), and takes it back when
+  you leave. Without a word it lapses after 20 seconds (`0190`). What was held back is
+  looked at again after 21: if you have left and not read it, the push comes after all
+  (`pushIfMissed`, `src/server/push.ts`).
 - **What a push says** (`payloadFor`, `src/server/notify.ts`): who and where in
   the title, what was said as plain words below, and the sender's picture. The
   service worker draws the picture, or the initials, as a round icon; iPhones
@@ -80,7 +86,9 @@ quiet, and each chat can be set to as loud or quiet as I like."
   the lock screen (`clearShown`).
 - **Said once:** with Orbit in front the toast says it and the worker stays
   quiet, except in Safari, which takes the permission away from a silent push.
-  Behind another tab the push says it and the page stays quiet.
+  Behind another tab the push says it and the page stays quiet. A page in sight
+  beside the window you work in is not in front (`src/lib/open-scopes.ts`): the push says
+  it, the page shows it too, and nothing is marked as read.
 - **An iPhone or iPad** gives push only to an app on the Home Screen.
   **Settings → Notifications → This device** says so, and sends a test.
 - **Push for what agents do** (`0162`): an agent writes through the MCP
@@ -108,7 +116,7 @@ quiet, and each chat can be set to as loud or quiet as I like."
 
 `notifications` (`account_id`, `event_id`, `seen_at`, `created_at`);
 everything shown comes from the event (`events`: kind, board, card, actor,
-subject team, body and link in `detail`, `agent`). `push_subscriptions`, `channel_state`, `teams` (person-status columns), `status_settings`.
+subject team, body and link in `detail`, `agent`). `push_subscriptions`, `pages_in_front`, `channel_state`, `teams` (person-status columns), `status_settings`.
 
 ## Web surface
 
