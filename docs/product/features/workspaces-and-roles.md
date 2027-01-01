@@ -1,6 +1,6 @@
 # Feature: Workspaces and roles
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-08 · **Describes:** current · **Cards:** #76, #222, #234, #235
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2027-01-01 · **Describes:** current · **Cards:** #76, #222, #234, #235
 **Purpose:** The tenancy unit: who belongs, with what role, how people join, and what owners control.
 
 ## What it does (user's words)
@@ -62,7 +62,7 @@ email domains can be invited."
   Resend button and MCP `invite_member` both re-upsert the row with a
   fresh window (the link is unchanged). The People page marks expired
   invites. Only workspace owners and admins can write invite rows.
-- **Delete guard** (`guard_workspace_delete`, latest in `0119`): refuses
+- **Delete guard** (`guard_workspace_delete`, latest in `0144`): refuses
   while other members remain or while any board holds work — a card or a
   chat message (`#268`). The bulk purge left the settings page with it:
   boards retire instead (nothing lost, revivable), and a workspace
@@ -94,10 +94,9 @@ Notifications of kind `invite`, `role_changed`, `team_added`,
   the window before the boards stream answers; the "no boards in this
   workspace" message paints only once it has (a warm open may paint the
   cached list first, revalidating behind it — #234).
-- The zero-workspace state (`CreateWorkspaceCard`,
-  `src/routes/index.tsx`): a new account's whole first run. One form
+- The zero-workspace state (`CreateWorkspaceCard`, on `src/routes/home/index.tsx`): a new account's whole first run. One form
   creates the workspace (`createWorkspace` writes `ob_ws` server-side)
-  and lands on its empty dashboard with no reload — the `workspaces` and
+  and lands on its page with no reload — the `workspaces` and
   `boards` queries revalidate on the spot. A failed create shows the
   error and keeps the typed name; the submit shows its pending state
   and can't be double-sent (#235, held by the J7 journeys).
@@ -163,5 +162,5 @@ fact), and `days_since_invite` comes from the invite row server-side.
   owners. Only an owner grants or removes `owner` and the last owner can't
   be demoted. A transfer is two steps: promote, then have the new owner
   demote you.
-- **A workspace created via MCP is unusable by that connection** (#76):
-  the token's scope doesn't grow to include it.
+- A connection made before per-workspace permissions cannot use a workspace it creates
+  ([ADR-0021](../../decisions/0021-created-workspace-joins-connection-scope.md)); others can.

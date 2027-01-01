@@ -1,6 +1,6 @@
 # Feature: Search
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-01 · **Describes:** current · **Cards:** n/a
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2027-01-01 · **Describes:** current · **Cards:** n/a
 **Purpose:** Finding cards on the web and, through MCP, cards, comments, messages, and boards, always limited to what the person can see.
 
 ## The palette (`⌘K`)
@@ -40,8 +40,7 @@ current workspace; other workspaces are a "Workspace: …" row away.
 from the workspace detail (saved copy first); offline cards from the saved
 board snapshots.
 
-**Not yet:** channels (they do not exist), messages and comments (agent-only),
-back closing the palette, and pinned results in the right panel.
+**Not yet:** messages and comments (agents can search them), back closing the palette, and pinned results in the right panel.
 
 ## What it does (user's words)
 
@@ -138,7 +137,7 @@ paint from the `ws-detail:<id>` cache.
 
 ## Telemetry
 
-`search_used` is in the playbook taxonomy but not in code.
+`search_done` (`filters`, `has_words`, `results`, `offline`, `ms`), never the words.
 
 ## Known gaps
 

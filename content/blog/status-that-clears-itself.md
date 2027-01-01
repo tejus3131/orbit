@@ -31,7 +31,7 @@ notifications when you are back.
 
 ## Work hours
 
-In **Home → Notifications** you can set your work hours and days. Outside them,
+In **your profile picture → Notifications** you can set your work hours and days. Outside them,
 only messages that mention you directly interrupt you. The rest waits in your
 notifications.
 

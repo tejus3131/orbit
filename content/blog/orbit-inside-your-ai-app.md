@@ -33,7 +33,7 @@ A panel takes room, so it appears only when you ask to see something. If you ask
 "how many cards are left?", your agent should answer in words.
 
 Panels are off until you tick **Show a panel when I ask** for that connection,
-in **Home → Agents**.
+in **your profile picture → Agents**.
 
 ## Whose click was it?
 

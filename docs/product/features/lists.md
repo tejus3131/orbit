@@ -121,6 +121,3 @@ None specific to lists.
 - No list description editing surface on the web yet — descriptions are
   set through the MCP `update_list` tool. When an editor lands it must
   pre-validate with `listDescriptionError` before sending (#272).
-- The account data export reads `lists` through the same RLS gate, so a
-  deleted list is absent from it while its resolved cards are not —
-  their `list_id` dangles in the export.

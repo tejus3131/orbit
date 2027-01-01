@@ -22,7 +22,7 @@ export default function PrivacyPolicy() {
         `${brand.name} is a personal project, not a business. It is free, shows no ads, and never sells your data.`,
         'If you say yes, we record how you use it, linked to your account, to make it better. If you say no, everything still works.',
         'What you write is never sent to analytics.',
-        'Direct messages and private channels are only for the people in them. Workspace owners cannot read them. When somebody in them puts the link of a message into another conversation, everyone there can read that one message. An AI agent can only if a person in them allowed their own agent to.',
+        'Direct messages and private channels are only for the people in them. Workspace owners cannot read them. An AI agent can read them only if a person in them allowed their own agent to. When somebody in them puts the link of a message into another conversation, everyone there can read that one message.',
         'You can export your data, delete your account and turn recording off yourself.',
         'Usage records are kept for up to a year, screen recordings for up to 30 days. Deleting your account deletes them too.',
       ]}
@@ -169,7 +169,7 @@ export default function PrivacyPolicy() {
           <li>
             <strong>Resend</strong> (email) — sends invite and sign-in emails when you request them,
             changes to our terms and this policy, and news about {brand.name} unless you turn it off
-            (Home → Notifications).
+            (your profile picture → Notifications).
           </li>
         </ul>
         <p>
@@ -179,10 +179,12 @@ export default function PrivacyPolicy() {
 
       <LegalSection n="5" title="International transfers">
         <p>
-          The service is hosted in the United States. Where personal data leaves the EEA/UK:
-          Cloudflare, PostHog, and Resend are certified under the EU–US Data Privacy Framework;
-          Supabase relies on Standard Contractual Clauses. You can request the current transfer
-          documentation for any vendor at {brand.contactEmail}.
+          The database and the files are stored in South Korea (Supabase, Seoul). Cloudflare serves
+          the app from its network around the world, and PostHog keeps usage records in the United
+          States. Where personal data leaves the EEA/UK: Cloudflare, PostHog, and Resend are
+          certified under the EU–US Data Privacy Framework; Supabase relies on Standard Contractual
+          Clauses. You can request the current transfer documentation for any vendor at{' '}
+          {brand.contactEmail}.
         </p>
       </LegalSection>
 
@@ -221,21 +223,21 @@ export default function PrivacyPolicy() {
         <p>
           You have the rights GDPR grants: access, rectification, erasure, restriction, portability,
           and objection. You can withdraw your consent to being recorded at any time, below or in
-          Home → Your data; it holds on all your devices, and what was recorded before stays lawful.
-          You must be 18 or older to use {brand.name}, and we do not knowingly keep data about
-          anyone younger. Two more are self-service:
+          your profile picture → Your data; it holds on all your devices, and what was recorded
+          before stays lawful. You must be 18 or older to use {brand.name}, and we do not knowingly
+          keep data about anyone younger. Two more are self-service:
         </p>
         <ul>
           <li>
-            <strong>Export</strong> — Home → Your data → "Export my data" downloads a
-            machine-readable copy of your account and the content you can access (JSON/CSV) — your
-            profile, your memberships, and the boards, lists and cards visible to you under your
-            workspaces' permissions.
+            <strong>Export</strong> — your profile picture → Your data → "Export my data" downloads
+            a machine-readable copy (JSON): your account, your memberships, and the boards, lists
+            and cards you can see. Comments, messages and files are not in it yet; email us and we
+            send you yours.
           </li>
           <li>
-            <strong>Erasure</strong> — Home → Your data → "Delete account" schedules the deletion 30
-            days out. What is erased and what stays with shared workspaces is described above; email
-            us to have your name and photo removed from content that stays.
+            <strong>Erasure</strong> — your profile picture → Your data → "Delete account" schedules
+            the deletion 30 days out. What is erased and what stays with shared workspaces is
+            described above; email us to have your name and photo removed from content that stays.
           </li>
         </ul>
         <p>

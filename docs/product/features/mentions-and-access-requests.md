@@ -38,7 +38,8 @@ points at an id, and the label is resolved at render time:
   (`src/lib/orbit-links.ts`) asks for its name under the writer's own rights. A
   bare address in a text shows as the chip when the reader's screen knows the
   thing (`src/lib/markdown.ts`).
-- **Where mentions work:** board chat, card comments, card descriptions.
+- **Where mentions work:** board chat, card comments, card descriptions, channels and direct
+  messages.
 - **Who is notified:** only people who can see the board.
   `notify_chat_mentions` (`0113`, the audience resolver both write
   paths run; the rows themselves land through the comment and message

@@ -19,7 +19,7 @@ mcp:  agent → edge function (supabase/functions/mcp/index.ts) → mcp_exec (se
 
 **One write path (ADR-5):** the web server fn and `mcp_exec` call the same
 `mcp_<op>()` function, and `mcp_exec` is a thin dispatcher (latest
-definition: `0119_retire_boards.sql`). The exceptions still written from
+definition: `0183_agents_in_conversations.sql`). The exceptions still written from
 TypeScript are listed in
 [L4's known violations](../architecture/layers/l4-domain.md#known-violations);
 `scripts/check-write-path.mjs` fails a new direct write.
