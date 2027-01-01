@@ -145,6 +145,13 @@ export type ToolCases = { happy: HappyCase; invalid: ErrorCase; scope: ErrorCase
 
 // ── shared shape checks ────────────────────────────────────────────────────
 
+/** What was just written names its author as the lists do: by the person. */
+const byOwner = (d: Record<string, unknown>) =>
+  assert(
+    (d.message as Record<string, unknown>).author_id === world.ownerPerson,
+    'author_id is not the person_id',
+  );
+
 const PULL = 'https://github.com/acme/app/pull/12';
 /** What the conversation tools made, for the ones after them. */
 const talk = { channel: '', message: '' };
@@ -484,6 +491,7 @@ export const CASES: Record<string, ToolCases> = {
       }),
       check: (d) => {
         uuid(d, 'comment_id');
+        byOwner(d);
       },
     },
     invalid: { args: () => ({ card_id: missingId(), body: 'x' }), code: 'NOT_FOUND' },
@@ -844,6 +852,7 @@ export const CASES: Record<string, ToolCases> = {
       }),
       check: (d) => {
         uuid(d, 'message_id');
+        byOwner(d);
       },
     },
     invalid: { args: () => ({ board_id: missingId(), body: 'x' }), code: 'NOT_FOUND' },
@@ -1064,6 +1073,7 @@ export const CASES: Record<string, ToolCases> = {
       args: () => ({ conversation_id: talk.channel, body: 'probe talk' }),
       check: (d) => {
         talk.message = uuid(d, 'message_id');
+        byOwner(d);
       },
     },
     invalid: {
