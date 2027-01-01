@@ -42,7 +42,7 @@ export type PermissionEntity = {
   id: string;
   label: string;
   description: string;
-  /** Ticked by its own name only: no default and no "everything" has it. */
+  /** In no default: only "everything", or its own name, ticks it. */
   apart?: boolean;
   actions: PermissionAction[];
 };
@@ -172,13 +172,14 @@ export const WORKSPACE_ENTITIES: PermissionEntity[] = [
   {
     id: 'conversations',
     label: 'Direct messages & channels',
-    description: 'Private talk, with what others wrote to you there. Off unless you tick it here.',
+    description:
+      'Private talk, with what others wrote to you there. Off until you choose it, or everything.',
     apart: true,
     actions: [
       R(
         'Read them',
         ['list_conversations', 'get_conversation', 'list_conversation_messages'],
-        'What others wrote to you there too. “Everything” never includes this',
+        'What others wrote to you there too',
       ),
       write(
         'post',
@@ -318,8 +319,8 @@ export const WORKSPACE_ENTITIES: PermissionEntity[] = [
   },
 ];
 
-/** What a default, or "everything", is made of. */
-export const EVERYTHING = WORKSPACE_ENTITIES.filter((entity) => !entity.apart);
+/** What a default is made of. */
+export const BY_DEFAULT = WORKSPACE_ENTITIES.filter((entity) => !entity.apart);
 
 /** Actions granted at ACCOUNT level (no single workspace). */
 export const ACCOUNT_ENTITIES: PermissionEntity[] = [
@@ -635,7 +636,7 @@ export function toggleWorkspaceInSelection(
   cap: WorkspaceCap,
 ): PermissionSelection {
   const current = selection.workspaces[wsId];
-  const allOn = EVERYTHING.every((entity) => {
+  const allOn = WORKSPACE_ENTITIES.every((entity) => {
     const offered = offeredActions(entity, cap);
     if (offered.length === 0) return true;
     const sel = current?.[entity.id] ?? [];
@@ -646,7 +647,7 @@ export function toggleWorkspaceInSelection(
     // off → default read-only set
     const sel: WorkspaceSelection = {};
     next.workspaces[wsId] = sel;
-    for (const entity of EVERYTHING) {
+    for (const entity of BY_DEFAULT) {
       const reads = entity.actions.filter(
         (a) => (a.id === 'read' || a.id === 'check') && actionOffered(a, cap),
       );
@@ -659,10 +660,12 @@ export function toggleWorkspaceInSelection(
     next.workspaces = { ...next.workspaces };
   } else {
     // partial → everything offered
-    for (const entity of EVERYTHING) {
+    for (const entity of WORKSPACE_ENTITIES) {
       const offered = offeredActions(entity, cap).map((a) => a.id);
-      const sel = current?.[entity.id] ?? [];
-      if (!offered.every((id) => sel.includes(id))) {
+      // An entity that is off takes two: its reads, then the rest.
+      for (let press = 0; press < 2; press++) {
+        const sel = next.workspaces[wsId]?.[entity.id] ?? [];
+        if (offered.every((id) => sel.includes(id))) break;
         next = toggleEntityInSelection(next, 'workspaces', wsId, entity.id, cap);
       }
     }
@@ -767,7 +770,7 @@ export function normalizeSelection(selection: PermissionSelection): PermissionSe
 /** The default per-workspace selection: every entity's read actions. */
 export const defaultWorkspaceSelection = (): WorkspaceSelection =>
   Object.fromEntries(
-    EVERYTHING.filter((entity) =>
+    BY_DEFAULT.filter((entity) =>
       entity.actions.some((a) => a.id === 'read' || a.id === 'check'),
     ).map((entity) => [
       entity.id,

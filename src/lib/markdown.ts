@@ -6,7 +6,7 @@
 import { marked, type Parser, type Token } from 'marked';
 import DOMPurify from 'dompurify';
 
-import { orbitTarget } from './nav/orbit-url';
+import { orbitTarget, type OrbitTarget } from './nav/orbit-url';
 import { LABEL } from './reference-label';
 
 marked.setOptions({ gfm: true, breaks: true });
@@ -191,6 +191,9 @@ export interface MarkdownContext {
   /** The workspace's tag vocabulary — tag chips show their CURRENT name
    *  (renames update everywhere, like member and team chips). */
   tags?: { id: string; name: string }[];
+  /** What an address names that none of these lists knows: undefined while
+   *  nobody knows, null when it is not there for this reader. */
+  nameOf?: (target: OrbitTarget) => { kind: string; id: string; label: string } | null | undefined;
 }
 
 /**
@@ -269,8 +272,8 @@ export function renderMarkdown(source: string, context?: MarkdownContext): strin
 }
 
 /** A bare address of this Orbit, from before a paste became a mention or from
- *  an agent, reads as what it points to. Only for what this reader's screen
- *  knows by name; anything else stays the address it is. */
+ *  an agent, reads as what it points to: by what this reader's screen knows,
+ *  then by asking. Until the answer comes it stays the address it is. */
 function nameAddresses(doc: Document, context: MarkdownContext): void {
   for (const link of [...doc.querySelectorAll('a[href]')]) {
     const href = link.getAttribute('href') ?? '';
@@ -303,6 +306,25 @@ function nameAddresses(doc: Document, context: MarkdownContext): void {
       );
       const id = person?.person_id ?? target.id;
       if (person || context.teams?.some((team) => team.id === id)) point('data-team-id', id, '');
+    }
+    if (link.textContent !== href || !context.nameOf) continue;
+    const found = context.nameOf(target);
+    if (found === undefined) continue;
+    if (!found) {
+      const shut = doc.createElement('span');
+      shut.className = 'orb-locked-ref';
+      shut.textContent = `private ${target.kind === 'user' || target.kind === 'team' ? 'profile' : target.kind}`;
+      // A message shows itself below when it was shared to everyone here.
+      if (target.kind === 'message' || target.kind === 'comment')
+        shut.textContent = `a ${target.kind}`;
+      link.replaceWith(shut);
+    } else if (found.kind === 'message' || found.kind === 'comment') {
+      point(`data-${found.kind}-id`, found.id, found.label);
+    } else {
+      // Its own address takes you there; the name is all that changes.
+      const sign = { tag: '#', team: '@' }[found.kind] ?? '';
+      link.className = 'orb-board-ref';
+      link.textContent = `${sign}${found.label}`;
     }
   }
 }

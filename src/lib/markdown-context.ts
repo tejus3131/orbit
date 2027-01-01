@@ -3,6 +3,7 @@
 import type { CardView, CrossCard } from './boards';
 import { useEntities } from './entity-store';
 import type { MarkdownContext } from './markdown';
+import { namedAddress } from './orbit-links';
 
 /** The names come from the entity store at render time (#134, #136, ui-data
  *  rules 1–2): reading them inside the returned function is what tracks a
@@ -33,6 +34,7 @@ export function createMarkdownContext(props: {
       tags: entities.tagsOfWorkspace(workspaceId),
       cardNumbers: numbered.map(([number]) => number),
       cardRefs: new Map(numbered),
+      nameOf: namedAddress,
       accessibleCardIds: new Set([...props.cards, ...props.crossCards].map((c) => c.id)),
       crossCards: new Map(
         [

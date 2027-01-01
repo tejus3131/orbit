@@ -100,7 +100,11 @@ export function pasteAddress(view: EditorView, href: string, lookUp = referenceF
         return at < 0;
       });
       if (at < 0) return;
-      const chip = N.reference.create({ href: `${found.kind}:${found.id}`, label: found.label });
+      const stays = found.kind === 'conversation' || found.kind === 'workspace';
+      const chip = N.reference.create({
+        href: stays ? href : `${found.kind}:${found.id}`,
+        label: found.label,
+      });
       view.dispatch(view.state.tr.replaceWith(at, at + href.length, chip));
     });
 }

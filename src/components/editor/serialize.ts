@@ -202,6 +202,8 @@ function writeNode(node: Node, way: Way): string {
   if (node.type === N.reference) {
     const { kind, id } = chipOf(node);
     if (kind === 'cite') return `#${id}`;
+    // In brackets, so that the next word cannot become part of it.
+    if (kind === 'place') return `<${id}>`;
     return `[${kind === 'tag' ? '#' : ''}${encodeLabel(node.attrs.label)}](${node.attrs.href})`;
   }
   if (node.type === N.image) {

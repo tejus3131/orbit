@@ -277,7 +277,7 @@ export const TOOLS: { title: string; text: string; tools: Tool[] }[] = [
   },
   {
     title: 'Direct messages and channels',
-    text: 'Private talk. You tick this for a connection by name: nothing else includes it.',
+    text: 'Private talk. Off until you tick it for a connection, or allow everything.',
     tools: [
       {
         name: 'list_conversations',

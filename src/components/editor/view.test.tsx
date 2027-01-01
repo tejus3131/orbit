@@ -266,6 +266,14 @@ describe('pasting', () => {
     await vi.waitFor(() => expect(text()).toBe(`see [Mia: hello](message:${ID})`));
   });
 
+  it('a conversation reads as its name, and is stored as its address', async () => {
+    const { view, text } = open('in ');
+    const href = 'https://orbit.dev/s/abc';
+    pasteAddress(view, href, async () => ({ kind: 'conversation', id: ID, label: '#launch' }));
+    await vi.waitFor(() => expect(view.dom.textContent).toContain('#launch'));
+    expect(text()).toBe(`in <${href}>`);
+  });
+
   it('stays a link when nobody knows it or it is gone by then', async () => {
     const { view, text } = open();
     pasteAddress(view, 'https://orbit.dev/s/x', async () => null);

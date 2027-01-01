@@ -3,7 +3,11 @@
 // detection, the connection-name guess, and the "everything" selection.
 // Pure code motion: the logic is exactly what it was when it lived in
 // the route; no behavior change.
-import { ACCOUNT_ENTITIES, EVERYTHING, type PermissionSelection } from '../../lib/mcp-permissions';
+import {
+  ACCOUNT_ENTITIES,
+  WORKSPACE_ENTITIES,
+  type PermissionSelection,
+} from '../../lib/mcp-permissions';
 
 /** A search param read as the trimmed string the flow expects. */
 export function trimmedParam(value: unknown): string {
@@ -75,15 +79,15 @@ export function suggestConnectionName(host: string, loopback: boolean): string {
   return lower || 'MCP connection';
 }
 
-/** 'Everything': every action of every entity in every workspace (private talk
- *  is ticked apart) + the account bucket (the explicit full-power shortcut). */
+/** 'Everything': every action of every entity in every workspace,
+ *  private talk too, + the account bucket (the explicit full-power shortcut). */
 export function allEverythingSelection(wsIds: string[]): PermissionSelection {
   return {
     workspaces: Object.fromEntries(
       wsIds.map((id) => [
         id,
         Object.fromEntries(
-          EVERYTHING.map((entity) => [entity.id, entity.actions.map((a) => a.id)]),
+          WORKSPACE_ENTITIES.map((entity) => [entity.id, entity.actions.map((a) => a.id)]),
         ),
       ]),
     ),

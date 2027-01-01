@@ -1,7 +1,7 @@
 // The kinds of chip a text can hold, each stored as `[name](kind:id)`. A new
 // kind is one more row here.
 export type ReferenceKind =
-  'team' | 'all' | 'tag' | 'card' | 'board' | 'message' | 'comment' | 'cite';
+  'team' | 'all' | 'tag' | 'card' | 'board' | 'message' | 'comment' | 'cite' | 'place';
 
 export const REFERENCE_KINDS: Record<ReferenceKind, { prefix: string; chip: string }> = {
   team: { prefix: '@', chip: 'orb-chip orb-chip-user' },
@@ -13,6 +13,9 @@ export const REFERENCE_KINDS: Record<ReferenceKind, { prefix: string; chip: stri
   comment: { prefix: '', chip: 'orb-chip orb-chip-card' },
   /** `#12`, a card by its number. Stored without a link. */
   cite: { prefix: '#', chip: 'orb-chip orb-chip-card' },
+  /** A conversation or a workspace. Stored as its address, and named for each
+   *  reader when it is shown: a private name must not stand in the text. */
+  place: { prefix: '', chip: 'orb-chip orb-chip-card' },
 };
 
 const HREF =

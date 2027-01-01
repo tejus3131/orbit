@@ -1,6 +1,6 @@
 # ADR-0056: An agent reads private talk only when its person ticked exactly that
 
-**Status:** Accepted · **Date:** 2027-01-01 · **Implementation:** implemented (`0183`, `supabase/functions/mcp/tools/conversations.ts`, `src/lib/mcp-permissions.ts`)
+**Status:** Accepted, amended by [ADR-0058](./0058-everything-includes-private-talk.md) · **Date:** 2027-01-01 · **Implementation:** implemented (`0183`, `supabase/functions/mcp/tools/conversations.ts`, `src/lib/mcp-permissions.ts`)
 
 **Type:** Decision · **Owner:** Tejus Gupta · **Describes:** current · **Last verified:** 2027-01-01
 

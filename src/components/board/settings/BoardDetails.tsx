@@ -2,6 +2,7 @@
 import { Show, createSignal } from 'solid-js';
 
 import { renderMarkdown } from '../../../lib/markdown';
+import { namedAddress } from '../../../lib/orbit-links';
 import { refusedOffline } from '../../OfflineToast';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
@@ -98,7 +99,7 @@ export function BoardDetails(props: {
                 <div
                   class="prose-card text-orb-base"
                   // oxlint-disable-next-line solid/no-innerhtml -- renderMarkdown() sanitizes (DOMPurify)
-                  innerHTML={renderMarkdown(props.board.description)}
+                  innerHTML={renderMarkdown(props.board.description, { nameOf: namedAddress })}
                 />
               </Show>
             }

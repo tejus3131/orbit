@@ -2,7 +2,7 @@
 // is told, and who is shut out.
 import { gotoHydrated } from './support/board';
 import { messageMenu } from './support/message';
-import { WORKSPACE_ALPHA, authFile } from './support/seed';
+import { BOARDS, WORKSPACE_ALPHA, authFile } from './support/seed';
 import { stackQuery } from './support/stack';
 import { expect, test } from './support/test';
 
@@ -65,6 +65,29 @@ test('a direct message reaches the other person, and only them', async ({ page, 
     await gotoHydrated(ada, address);
     await expect(ada.getByText('you are not in it')).toBeVisible();
     await third.close();
+  });
+
+  await test.step('a message she links to can be read where the link is', async () => {
+    const answer = page.locator('[data-msg-id]').filter({ hasText: `${run} here` });
+    const link = `${new URL(page.url()).origin}${address}`;
+    const said = `${link}?chat=${await answer.getAttribute('data-msg-id')}`;
+    await gotoHydrated(page, `/b/${BOARDS.roadmap}?chat=1`);
+    await page.locator('[data-placeholder^="Message "]').click();
+    await page.keyboard.insertText(`from ${link} see ${said}`);
+    await page.keyboard.press('Enter');
+    const shared = page.locator('[data-shared-message]').filter({ hasText: `${run} here` });
+    await expect(shared.getByRole('link', { name: 'Open in a direct message' })).toBeVisible();
+
+    const third = await browser.newContext({ storageState: authFile('admin') });
+    const ada = await third.newPage();
+    await gotoHydrated(ada, `/b/${BOARDS.roadmap}?chat=1`);
+    const row = ada.locator('[data-msg-id]').filter({ hasText: `${run} here` });
+    await expect(row.locator('[data-shared-message]')).toContainText('From a direct message');
+    await expect(row.locator('[data-shared-message]').getByRole('link')).toHaveCount(0);
+    await expect(row).toContainText('from private conversation see a message');
+    await third.close();
+    await shared.getByRole('link', { name: 'Open in a direct message' }).click();
+    await expect(page).toHaveURL(new RegExp(`${address}\\?chat=`));
   });
   await other.close();
 });
