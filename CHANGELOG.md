@@ -100,6 +100,7 @@ fixes bumps the patch.
 ### Fixed
 
 - When something can't be saved, the message says what, not a status number
+- In a panel in your AI app, a mention or a file in a comment shows its name, not its link
 - On a phone, the notification card no longer covers **Allow access**
 - A board you open for the first time shows its shape while it loads, not an empty board
   marked "View only"

@@ -132,6 +132,10 @@ h1:focus-visible{outline:none}
       return { card, comments, lists: lists ? (await call('get_board', { board_id: card.board_id }).catch(() => ({}))).lists : undefined };
     },
   };
+  /** A mention or a file is stored as [name](team:id): show its name. Names
+   *  keep their special characters as &#91; and the like. */
+  const readable = (text) => (text || '').replace(/\[([^[\]\n]{1,300})\]\((team|all|card|board|tag|message|comment|file|channel):[\w-]+\)/g, (_, name, kind) =>
+    ({ team: '@', all: '@', file: 'File: ' }[kind] || '') + name.replace(/&#(38|60|91|92|93|96|124);/g, (_, code) => String.fromCharCode(Number(code))));
   const plain = (text) => text.replace(/^(Error: )?(ORB_[A-Z_]+ — )?/, '');
   /** Read several views in one request: an app may wait a second around each.
    *  The first also asks whether clicks count as the person's. */
@@ -487,7 +491,7 @@ h1:focus-visible{outline:none}
         if ((card.questions || []).length) questions(add(view, 'div', '', 'box'), card.questions, answers && card.id, held);
         if (open.length && !held && mayEdit && !card.resolved_at) whyNot(view);
         if (partly) add(view, 'p', 'Loading the rest…', 'soft');
-        if (card.description) add(view, 'p', card.description, 'text');
+        if (card.description) add(view, 'p', readable(card.description), 'text');
         for (const link of card.links || [])
           if (canOpen && /^https?:/i.test(link.url)) button(add(view, 'div'), link.title || link.url, () => openLink(link.url), 'link');
           else add(view, 'p', link.url, 'soft');
@@ -522,7 +526,7 @@ h1:focus-visible{outline:none}
           const box = add(view, 'div', '', 'box');
           const who = (comment.author_name || 'Someone') + (comment.agent ? "'s agent" : '');
           add(box, 'span', [who, when(comment.created_at)].filter(Boolean).join(' · '), 'soft');
-          add(box, 'p', comment.deleted_at ? 'Deleted' : comment.body, 'text');
+          add(box, 'p', comment.deleted_at ? 'Deleted' : readable(comment.body), 'text');
         }
         if (comments.error) return;
         const body = add(add(view, 'div', '', 'bar entry'), 'textarea');
