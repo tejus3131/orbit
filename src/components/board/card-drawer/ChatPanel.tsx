@@ -20,6 +20,7 @@ import { MessageEdit } from '../MessageEdit';
 import { MessageFiles } from '../../files/FileView';
 import { createUploads } from '../../files/uploads';
 import { LinkPreviews } from '../LinkPreviews';
+import { SharedMessages } from '../SharedMessages';
 import { SendFailure } from '../SendFailure';
 import { MessageActions, MessageQuote, ReplyTo } from '../message-reply';
 import { tombstoneLine } from '../lines';
@@ -285,6 +286,14 @@ export function ChatPanel(props: {
                             files={splitFiles(comment.body).files}
                             row={comment.id}
                             mine={mine()}
+                          />
+                          <SharedMessages
+                            host={comment.id}
+                            saved={comment.seq != null}
+                            body={comment.body}
+                            mine={mine()}
+                            markdownContext={props.markdownContext}
+                            onBodyClick={props.onBodyClick}
                           />
                           <LinkPreviews body={splitFiles(comment.body).text} mine={mine()} />
                         </Show>

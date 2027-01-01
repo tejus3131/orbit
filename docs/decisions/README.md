@@ -84,6 +84,7 @@ decision as ADR-000N below.
 | [0056](./0056-agents-in-private-talk-only-when-named.md)    | An agent reads private talk only when its person ticked exactly that                                         | Accepted                                            | done                                       |
 | [0057](./0057-every-notification-goes-one-way.md)           | Every notification goes one way, into one list                                                               | Accepted                                            | done                                       |
 | [0058](./0058-everything-includes-private-talk.md)          | "Everything" for an agent includes private talk                                                              | Accepted                                            | done                                       |
+| [0059](./0059-a-linked-message-is-shared.md)                | The link of a message shares that one message                                                                | Accepted                                            | done                                       |
 
 ## Adding a decision
 

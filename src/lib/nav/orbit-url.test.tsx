@@ -32,6 +32,10 @@ describe('orbitTarget', () => {
     [`/t/${OTHER}`, { kind: 'team', id: OTHER }],
     [`/p/${OTHER}`, { kind: 'team', id: OTHER }],
     [`/u/${OTHER}`, { kind: 'user', id: OTHER }],
+    [`/w/${WS}`, { kind: 'workspace', id: WS }],
+    [`/c/${OTHER}`, { kind: 'conversation', id: OTHER }],
+    [`/w/${WS}/c/${OTHER}`, { kind: 'conversation', id: OTHER }],
+    [`/w/${WS}/c/${OTHER}?chat=${SAID}`, { kind: 'message', id: SAID }],
   ])('reads %s', (path, target) => {
     expect(at(path)).toEqual(target);
   });
@@ -49,7 +53,7 @@ describe('orbitTarget', () => {
     expect(orbitTarget(`${brand.url}.evil.test/b/${BOARD}`)).toBeNull();
   });
 
-  it.each(['/home', `/w/${WS}`, `/w/${WS}/people`, '/b/not-an-id', '/s/nonsense', '/search?q=x'])(
+  it.each(['/home', `/w/${WS}/people`, '/b/not-an-id', '/s/nonsense', '/search?q=x'])(
     'has nothing to name in %s',
     (path) => {
       expect(at(path)).toBeNull();

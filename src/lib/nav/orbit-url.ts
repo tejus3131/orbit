@@ -5,7 +5,7 @@ import { boardIn } from './panel';
 import { decodeShare } from './share';
 
 export type OrbitTarget =
-  | { kind: 'board' | 'card' | 'team' | 'tag' | 'user'; id: string }
+  | { kind: 'board' | 'card' | 'team' | 'tag' | 'user' | 'conversation' | 'workspace'; id: string }
   /** `boardId` when the address says it. */
   | { kind: 'message'; id: string; boardId?: string }
   | { kind: 'comment'; id: string; boardId?: string; cardId?: string };
@@ -51,9 +51,17 @@ export function orbitTarget(address: string): OrbitTarget | null {
     if (message) return { kind: 'message', id: message, boardId };
     return { kind: 'board', id: boardId };
   }
+  if (first === 'w' && !kind) {
+    const workspace = idOf(second);
+    return workspace ? { kind: 'workspace', id: workspace } : null;
+  }
   const [page, thing] = first === 'w' ? [kind, last] : [first, second];
   const id = idOf(thing);
   if (!id) return null;
+  if (page === 'c') {
+    const message = query('chat');
+    return message ? { kind: 'message', id: message } : { kind: 'conversation', id };
+  }
   if (page === 'tags') return { kind: 'tag', id };
   if (page === 't' || page === 'p') return { kind: 'team', id };
   if (page === 'u') return { kind: 'user', id };

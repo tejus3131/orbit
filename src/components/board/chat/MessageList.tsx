@@ -18,6 +18,7 @@ import type { FilePlace } from '../../../lib/files';
 import { MessageEdit } from '../MessageEdit';
 import { MessageFiles } from '../../files/FileView';
 import { LinkPreviews } from '../LinkPreviews';
+import { SharedMessages } from '../SharedMessages';
 import { MessageActions, MessageQuote } from '../message-reply';
 import { tombstoneLine } from '../lines';
 import { chatRowKey } from '../../../lib/chat-rows';
@@ -303,6 +304,14 @@ export function MessageList(props: {
                           files={splitFiles(message.body).files}
                           row={message.id}
                           mine={mine()}
+                        />
+                        <SharedMessages
+                          host={message.id}
+                          saved={message.seq != null}
+                          body={message.body}
+                          mine={mine()}
+                          markdownContext={props.markdownContext}
+                          onBodyClick={props.onBodyClick}
                         />
                         <LinkPreviews body={splitFiles(message.body).text} mine={mine()} />
                       </Show>

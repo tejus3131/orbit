@@ -1,5 +1,6 @@
 // A click on a message's chip. Its address (`/m/:id`) works everywhere; here
 // the conversation is one step away, so the board does not close and open again.
+import { showToast } from '../../lib/toasts';
 import { messageHref, messagePlace } from '../../lib/nav/message-place';
 
 /** True when the click was on such a chip and is being answered. */
@@ -24,10 +25,13 @@ export function openMessageChip(
     return true;
   event.preventDefault();
   void messagePlace(id)
-    .catch(() => null)
+    // No answer: the page behind the address says why.
+    .catch(() => undefined)
     .then((place) => {
-      // The page behind the address says why it cannot be opened.
-      if (!place) here.navigate(`/m/${id}`);
+      // What was shared of it stands here already; there is nowhere to go.
+      if (place === undefined) here.navigate(`/m/${id}`);
+      else if (!place)
+        showToast({ message: 'Only people in that conversation can open it.', tone: 'plain' });
       else if (
         place.channelId
           ? place.channelId === here.channelId

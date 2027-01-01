@@ -38,6 +38,8 @@ I see what is new, and my phone tells me when somebody writes to me."
 - **Live:** a notice names the conversation and the message, never the words
   (`src/lib/conversations/live.ts`). The app then reads that one message under its
   own rights.
+- **Sharing a message:** its link, in any message or comment, shows that one
+  message below to everyone there ([ADR-0059](../../decisions/0059-a-linked-message-is-shared.md)).
 - **Offline:** what was open before can be read. Nothing can be sent.
 
 ## Checks

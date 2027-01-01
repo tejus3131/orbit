@@ -12,7 +12,9 @@ export function chipOf(node: Node) {
   const href = node.attrs.href as string;
   return href.startsWith('cite:')
     ? { kind: 'cite' as const, id: href.slice(5) }
-    : referenceOf(href)!;
+    : /^https?:/.test(href)
+      ? { kind: 'place' as const, id: href }
+      : referenceOf(href)!;
 }
 
 /** What a chip says when nobody knows a newer name. */
