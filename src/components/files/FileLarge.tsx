@@ -53,7 +53,7 @@ export function FileBody(props: { file: FileInfo; url: string }) {
       </Match>
       <Match when={kind() === 'pdf' && showsPdf()}>
         <iframe
-          src={props.url}
+          src={`${props.url}#navpanes=0`}
           title={props.file.name}
           class="h-[75vh] w-full rounded-orb-sm border border-orb-line bg-white"
         />

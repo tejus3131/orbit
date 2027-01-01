@@ -43,13 +43,14 @@ const SERVER_INFO = {
 function opAllowed(
   workspaceOps: Record<string, string[]> | null | undefined,
   allowedOps: string[] | null | undefined,
-  op: string,
+  op: string | string[],
 ): boolean {
+  const wanted = [op].flat();
   if (workspaceOps !== null && workspaceOps !== undefined) {
-    return Object.values(workspaceOps).some((ops) => ops.includes(op));
+    return Object.values(workspaceOps).some((ops) => wanted.some((one) => ops.includes(one)));
   }
   if (allowedOps === null || allowedOps === undefined) return true;
-  return allowedOps.includes(op);
+  return wanted.some((one) => allowedOps.includes(one));
 }
 
 /** The workspace boundary mcp_exec enforces (fail-closed since 0089):

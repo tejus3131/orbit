@@ -9,8 +9,10 @@ import { describe, expect, it } from 'vitest';
 import {
   ACCOUNT_ENTITIES,
   BASELINE_OPS,
+  EVERYTHING,
   WORKSPACE_ENTITIES,
   capSelection,
+  defaultWorkspaceSelection,
   emptySelection,
   normalizeSelection,
   opsToWorkspaceSelection,
@@ -434,10 +436,11 @@ describe('capWorkspaceOps', () => {
 // store for an owner with everything ticked — every workspace entity op
 // plus the baseline pair — so a taxonomy change that forgets the SQL
 // side fails here instead of shipping an auto-grant that lags behind.
+// Private talk is not in "everything", so not in this grant either (ADR-0056).
 describe('SQL parity — orb_workspace_ops_all() ↔ the taxonomy', () => {
   const expected = [
     ...new Set([
-      ...WORKSPACE_ENTITIES.flatMap((entity) => entity.actions.flatMap((action) => action.ops)),
+      ...EVERYTHING.flatMap((entity) => entity.actions.flatMap((action) => action.ops)),
       ...BASELINE_OPS,
     ]),
   ].sort();
@@ -472,5 +475,29 @@ describe('SQL parity — orb_workspace_ops_all() ↔ the taxonomy', () => {
       'public.orb_workspace_ops_all() is defined in supabase/migrations',
     ).not.toBeNull();
     expect(sqlOps).toEqual(expected);
+  });
+});
+
+describe('private talk', () => {
+  const OPS = WORKSPACE_ENTITIES.find((entity) => entity.id === 'conversations')!.actions.flatMap(
+    (action) => action.ops,
+  );
+  const has = (s: PermissionSelection) =>
+    workspaceOps(s.workspaces[WS] ?? {}).some((op) => OPS.includes(op));
+  const cap = { role: 'owner' as const, canCreateBoards: true };
+
+  it('is in no default, and in no "everything"', () => {
+    expect(has({ workspaces: { [WS]: defaultWorkspaceSelection() }, account: {} })).toBe(false);
+    const reads = toggleWorkspaceInSelection(emptySelection(), WS, cap);
+    const all = toggleWorkspaceInSelection(reads, WS, cap);
+    expect([has(reads), has(all)]).toEqual([false, false]);
+    // The whole workspace is on without it: the next press turns it off.
+    expect(toggleWorkspaceInSelection(all, WS, cap).workspaces[WS]).toBeUndefined();
+  });
+
+  it('is ticked by its own name', () => {
+    const reads = toggleWorkspaceInSelection(emptySelection(), WS, cap);
+    const talks = toggleEntityInSelection(reads, 'workspaces', WS, 'conversations', cap);
+    expect(talks.workspaces[WS]!.conversations).toEqual(['read']);
   });
 });

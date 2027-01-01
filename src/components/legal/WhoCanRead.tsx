@@ -24,8 +24,12 @@ export function WhoCanRead(props: { n: string }) {
       </ul>
       <p>
         The owner of a workspace cannot open a private channel or a direct message they are not in,
-        and cannot see that it exists. AI agents cannot read or write in any channel or direct
-        message.
+        and cannot see that it exists.
+      </p>
+      <p>
+        An AI agent cannot read or write in any channel or direct message, unless the person it
+        works for allows exactly that. It can then read what that person can read there, which
+        includes what you wrote to them.
       </p>
       <p>
         Messages are encrypted on their way and where they are stored, but not end to end: whoever

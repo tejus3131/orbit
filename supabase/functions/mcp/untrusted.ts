@@ -33,6 +33,8 @@ const UNTRUSTED_TEXT_FIELDS = new Set([
   'name',
   'title',
   'description',
+  // What a channel is about.
+  'topic',
   'body',
   'display_name',
   'username',

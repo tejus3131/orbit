@@ -4,7 +4,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const TOOLS_DIR = 'supabase/functions/mcp/tools';
-const namesIn = (text) => [...text.matchAll(/^\s*(?:\{ )?name: '([a-z_]+)'/gm)].map((m) => m[1]);
+const namesIn = (text) =>
+  [...text.matchAll(/^\s*(?:(?:\{ )?name: |tool\(\s*)'([a-z_]+)'/gm)].map((m) => m[1]);
 const served = readdirSync(TOOLS_DIR).flatMap((file) =>
   namesIn(readFileSync(`${TOOLS_DIR}/${file}`, 'utf8')),
 );
@@ -20,7 +21,7 @@ describe('the MCP tools', () => {
   it('are the only ones the skill tells agents to call', () => {
     const skill = readFileSync('.agents/skills/orbit/SKILL.md', 'utf8');
     const verbs = new Set(served.map((name) => name.split('_')[0]));
-    const fields = ['claim_token', 'client_op', 'list_id'];
+    const fields = ['claim_token', 'client_op', 'list_id', 'open_url'];
     const former = ['delete_board', 'delete_team', 'change_board_access', 'resolve_access_request'];
     const called = [...skill.matchAll(/`([a-z]+(?:_[a-z]+)+)(?:\([^`]*\))?`/g)].map((m) => m[1]);
     const unknown = called.filter(

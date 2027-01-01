@@ -42,6 +42,8 @@ export type PermissionEntity = {
   id: string;
   label: string;
   description: string;
+  /** Ticked by its own name only: no default and no "everything" has it. */
+  apart?: boolean;
   actions: PermissionAction[];
 };
 
@@ -168,6 +170,38 @@ export const WORKSPACE_ENTITIES: PermissionEntity[] = [
     ],
   },
   {
+    id: 'conversations',
+    label: 'Direct messages & channels',
+    description: 'Private talk, with what others wrote to you there. Off unless you tick it here.',
+    apart: true,
+    actions: [
+      R(
+        'Read them',
+        ['list_conversations', 'get_conversation', 'list_conversation_messages'],
+        'What others wrote to you there too. “Everything” never includes this',
+      ),
+      write(
+        'post',
+        'Write in them',
+        ['post_conversation_message', 'edit_conversation_message', 'open_direct_message'],
+        { implies: 'read', hint: 'As you, marked as written by an agent' },
+      ),
+      write('delete', 'Delete messages', ['delete_conversation_message'], { implies: 'read' }),
+      write(
+        'level',
+        'Mark as read & choose what notifies you',
+        ['mark_conversation_read', 'set_conversation_level'],
+        { implies: 'read' },
+      ),
+      write(
+        'channels',
+        'Create & manage channels',
+        ['create_channel', 'update_channel', 'join_channel', 'set_channel_person'],
+        { implies: 'read', hint: 'Only what you may do in that channel yourself' },
+      ),
+    ],
+  },
+  {
     id: 'search',
     label: 'Search',
     description: 'Search across this workspace\u2019s boards.',
@@ -283,6 +317,9 @@ export const WORKSPACE_ENTITIES: PermissionEntity[] = [
     actions: [write('edit', 'Change settings', ['update_workspace'], { role: 'owner' })],
   },
 ];
+
+/** What a default, or "everything", is made of. */
+export const EVERYTHING = WORKSPACE_ENTITIES.filter((entity) => !entity.apart);
 
 /** Actions granted at ACCOUNT level (no single workspace). */
 export const ACCOUNT_ENTITIES: PermissionEntity[] = [
@@ -598,7 +635,7 @@ export function toggleWorkspaceInSelection(
   cap: WorkspaceCap,
 ): PermissionSelection {
   const current = selection.workspaces[wsId];
-  const allOn = WORKSPACE_ENTITIES.every((entity) => {
+  const allOn = EVERYTHING.every((entity) => {
     const offered = offeredActions(entity, cap);
     if (offered.length === 0) return true;
     const sel = current?.[entity.id] ?? [];
@@ -609,7 +646,7 @@ export function toggleWorkspaceInSelection(
     // off → default read-only set
     const sel: WorkspaceSelection = {};
     next.workspaces[wsId] = sel;
-    for (const entity of WORKSPACE_ENTITIES) {
+    for (const entity of EVERYTHING) {
       const reads = entity.actions.filter(
         (a) => (a.id === 'read' || a.id === 'check') && actionOffered(a, cap),
       );
@@ -622,7 +659,7 @@ export function toggleWorkspaceInSelection(
     next.workspaces = { ...next.workspaces };
   } else {
     // partial → everything offered
-    for (const entity of WORKSPACE_ENTITIES) {
+    for (const entity of EVERYTHING) {
       const offered = offeredActions(entity, cap).map((a) => a.id);
       const sel = current?.[entity.id] ?? [];
       if (!offered.every((id) => sel.includes(id))) {
@@ -730,7 +767,7 @@ export function normalizeSelection(selection: PermissionSelection): PermissionSe
 /** The default per-workspace selection: every entity's read actions. */
 export const defaultWorkspaceSelection = (): WorkspaceSelection =>
   Object.fromEntries(
-    WORKSPACE_ENTITIES.filter((entity) =>
+    EVERYTHING.filter((entity) =>
       entity.actions.some((a) => a.id === 'read' || a.id === 'check'),
     ).map((entity) => [
       entity.id,

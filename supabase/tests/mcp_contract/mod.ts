@@ -458,7 +458,7 @@ async function toolCases(): Promise<void> {
     if (!cases) continue; // the coverage check below reports it.
 
     await run(group, `${tool} happy: valid input, output shape`, async () => {
-      const result = await callTool(tokens.all!, tool, cases.happy.args());
+      const result = await callTool(tokens[cases.happy.token ?? 'all']!, tool, cases.happy.args());
       if (cases.happy.error) {
         expectError(result, cases.happy.error.replace(/^ORB_/, ''));
         return;
@@ -648,6 +648,11 @@ async function untrustedContentCases(): Promise<void> {
       marks(result.data ?? {}, ...expected);
     });
   }
+  await run(group, 'conversations mark theirs, a topic and the names included', async () => {
+    const asked = { workspace_id: world.ws1, open_channels: true };
+    const talk = await callTool(tokens.readOnly!, 'list_conversations', asked);
+    marks(talk.data ?? {}, 'name', 'topic');
+  });
 
   await run(group, 'a list sent as text is read as the list, never left out', async () => {
     const card = await callTool(tokens.all!, 'create_card', {
