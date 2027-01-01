@@ -51,7 +51,7 @@ workspaces you picked. This changes nothing.
 
 ## Change or revoke access
 
-Open **Home → Agents** in Orbit. You can edit what a connection may do, or
+Open **your profile picture → Agents** in Orbit. You can edit what a connection may do, or
 revoke it. A revoked agent is signed out at once.
 
 ## If something fails

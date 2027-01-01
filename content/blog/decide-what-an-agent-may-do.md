@@ -37,7 +37,7 @@ can prepare work, but not mark any of it as done.
 
 ## Change your mind at any time
 
-Open **Home → Agents** and pick the connection. A change works on the agent's next
+Open **your profile picture → Agents** and pick the connection. A change works on the agent's next
 call, without connecting again. When an agent tries something you did not allow,
 it gets a clear refusal and is told to ask you.
 

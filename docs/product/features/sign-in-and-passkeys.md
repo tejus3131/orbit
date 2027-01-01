@@ -189,13 +189,12 @@ through the router's submission record for the action.
 
 ## Telemetry
 
-`user_signed_up` (by method) is in the playbook taxonomy but not in
-code.
+`user_signed_up`, once per new account, and `signed_in_with_passkey`. The others are in
+[welcome and consent](./welcome-and-consent.md#events).
 
 ## Known gaps
 
 - **Cross-device iCloud Keychain** isn't offered natively on iOS
   (audit A-24, card #35).
-- **The auth guard checks cookie presence only.** Verifying the JWT
-  (`getClaims`) is a separate card. 58 `auth.getUser()` calls each make
-  a network round trip (audit A-33).
+- **The guard of page addresses checks that a cookie is there, not that it is valid.** Every read
+  and write behind it checks the session itself (see Session verification).

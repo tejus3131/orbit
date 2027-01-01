@@ -71,8 +71,8 @@ export default function Terms() {
           <strong>Recording is your choice.</strong> If you agree to help make {brand.name} better,
           we record how you use it: pages, clicks, errors, the screen with all text hidden, and what
           your agents do, as the <a href="/privacy">privacy policy</a> describes. If you refuse,
-          everything works the same. You can change your answer at any time in Home → Your data. We
-          never sell your data.
+          everything works the same. You can change your answer at any time under your profile
+          picture → Your data. We never sell your data.
         </p>
       </LegalSection>
 
@@ -127,13 +127,13 @@ export default function Terms() {
 
       <LegalSection n="8" title="Termination and your data">
         <p>
-          You can ask to delete your account at any time (Home → Your data → Delete account); it is
-          deleted 30 days later, and signing in before then cancels the request. Content you added
-          to a workspace shared with others belongs to that workspace and stays there under your
-          name and photo after you leave or delete your account. The privacy policy describes what
-          is erased, what stays and how to ask for your name and photo to be removed. We may suspend
-          or terminate accounts for acceptable-use violations. On termination, your right to use the
-          service ends.
+          You can ask to delete your account at any time (your profile picture → Your data → Delete
+          account); it is deleted 30 days later, and signing in before then cancels the request.
+          Content you added to a workspace shared with others belongs to that workspace and stays
+          there under your name and photo after you leave or delete your account. The privacy policy
+          describes what is erased, what stays and how to ask for your name and photo to be removed.
+          We may suspend or terminate accounts for acceptable-use violations. On termination, your
+          right to use the service ends.
         </p>
       </LegalSection>
 

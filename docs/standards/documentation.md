@@ -52,9 +52,9 @@ docs/
   process/               the card lifecycle, the audit, the templates
 ```
 
-Planned but not yet created (create on first use): `rfcs/YYYY-MM-<slug>.md`
-for L/XL proposals and `postmortems/YYYY-MM-DD-<slug>.md`, both from
-[`process/templates/`](../process/templates/).
+Proposals for L/XL work are `rfcs/YYYY-MM-<slug>.md`. Planned but not yet
+created (create on first use): `postmortems/YYYY-MM-DD-<slug>.md`. Both come
+from [`process/templates/`](../process/templates/).
 
 **Which folder?** The [Diátaxis](https://diataxis.fr/) split: _guides_ teach
 a task, _standards_ state rules, _architecture_ explains, _runbooks_

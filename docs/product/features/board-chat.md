@@ -1,6 +1,6 @@
 # Feature: Board chat
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-08 · **Describes:** current · **Cards:** #173, #118, #230
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2027-01-01 · **Describes:** current · **Cards:** #173, #118, #230
 **Purpose:** A conversation attached to each board, for people and agents: posting, editing, deleting with tombstones, unread state, and notification levels.
 
 ## What it does (user's words)
@@ -66,18 +66,13 @@ The board's channel (`channels`, kind `board`) holds `messages`
 (`author` is a person team; `body`, `seq`, `client_op`, `edited_at`,
 `deleted_*`, `agent`, `connection_name`). `channel_state` keeps each person's level and read
 position. One function, `user_channel_access`, answers what a person may
-do ([ADR-0032](../../decisions/0032-every-conversation-is-a-channel.md)). Channels and direct
-messages use the same tables; only their database part exists so far
-([ADR-0054](../../decisions/0054-private-talk-is-closed-in-one-place.md)).
+do ([ADR-0032](../../decisions/0032-every-conversation-is-a-channel.md)). Channels and direct messages use the same tables and the same screen parts ([their spec](./conversations.md)).
 
 ## Web surface
 
 The **Chat** tab of the board's side panel (`BoardChat.tsx`). Deep link
-`?chat=1`; `?chat=<message>` lands on one message. **Reply**, **Copy link**, edit
-and delete are in one bar on the row (`message-reply.tsx`), a menu on touch
-screens. Notification level menu (`ChatPrefMenu.tsx`). The unread dot
-on the chat button. The panel reads the board topic's `chat` slice (the
-latest 100 messages, `boardChatSnapshot`). It doesn't open its own
+`?chat=1`; `?chat=<message>` lands on one message. **Reply**, **Copy link**, edit and delete are in one bar on the row (`message-reply.tsx`), and in its menu on a right-click or a long press. Notification level menu (`ChatPrefMenu.tsx`). The unread dot
+on the chat button. The panel reads the board topic's `chat` slice (the latest 100 messages, `boardChatSnapshot`) and loads older ones as one scrolls up. It stays at the newest message when something above it grows, such as a link preview (`src/components/board/chat/scroll.ts`). It doesn't open its own
 channel.
 
 ## MCP surface
@@ -113,7 +108,3 @@ retires. `board-chat-open` perf mark → `panel_open`.
 ## Known gaps
 
 - **Composer polish** (#173): see the card for the open composer issues.
-- **The web shows only the latest 100 messages.** `boardChatSnapshot`
-  limits to 100, and `BoardChat.tsx` has no scroll-back. Full history is
-  reachable only through MCP `list_board_messages`.
-- No per-panel error boundary yet (#118).

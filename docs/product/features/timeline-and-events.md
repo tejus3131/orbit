@@ -1,6 +1,6 @@
 # Feature: Timeline and events
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-08 · **Describes:** current · **Cards:** n/a
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2027-01-01 · **Describes:** current · **Cards:** n/a
 **Purpose:** The per-card history: what changed, who changed it (human or agent), description diffs, and backlinks. It's backed by one event log.
 
 ## What it does (user's words)
@@ -48,9 +48,7 @@ labelled, so I always know what an agent did and on whose behalf."
 
 ## Web surface
 
-The timeline in the card drawer (`CardDrawer.tsx`). It loads the newest
-100 events (`getCardEvents`, `src/lib/boards/events.ts`) and then takes live
-rows from the board topic's `newEvents`. Description changes render as
+The timeline in the card drawer (`CardDrawer.tsx`). It loads the newest 100 events (`getCardEvents`, `src/lib/boards/events.ts`), older ones on request, and takes live rows from the board topic's `newEvents`. Description changes render as
 a collapsible GitHub-style diff (`DescriptionDiffEvent.tsx`, `diff.ts`).
 Backlink rows link to the exact message or comment. Agent rows carry an
 agent badge with the connection's name. Tag pages read the same log by tag (`tag_event_rows`).
@@ -61,10 +59,7 @@ agent badge with the connection's name. Tag pages read the same log by tag (`tag
 
 ## Network & failure behaviour
 
-Events are written in the same request as the change (web) or the same
-transaction (MCP). The web path calls `log_event` after the write, so a
-failed log after a successful write leaves the change without its event
-(the write isn't rolled back). Live rows arrive through the `events`
+An event is written in the same transaction as its change, from the web and from an agent: both call the same database function. Live rows arrive through the `events`
 INSERT binding on the board topic.
 
 > **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
@@ -77,9 +72,5 @@ The `card-timeline-open` perf mark → `panel_open`.
 
 ## Known gaps
 
-- **The web timeline shows the newest 100 events.** Older ones are
-  reachable only through MCP pagination.
-- **Web writes aren't transactional with their event.** The MCP path is,
-  because the whole op is one `mcp_exec` call.
 - The drawer fetches events directly from a view (`getCardEvents`),
   contrary to the L5 contract (audit A-37).

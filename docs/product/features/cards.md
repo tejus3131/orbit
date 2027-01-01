@@ -1,6 +1,6 @@
 # Feature: Cards
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-29 · **Describes:** current · **Cards:** #144, #118
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2027-01-01 · **Describes:** current · **Cards:** #144, #118
 **Purpose:** The unit of work: creating, editing, numbering, prioritising, moving, and resolving cards. Cards are never deleted.
 
 ## What it does (user's words)
@@ -45,6 +45,8 @@ board but is never lost, and I can bring it back."
   An unknown tag or person, or a link another open card has, refuses the whole
   call. New assignees and people the description mentions are notified, once,
   also when the call is repeated.
+- **Files** belong to the card itself or to one of its comments: see
+  [files and links](./files-and-links.md).
 - **Links** (`0155`): up to 50 web addresses on `cards.links`, in the order
   they were added. `card_link_key` decides when two are the same: `http` and
   `https`, `www.`, a trailing slash and an `#anchor` do not count, and every
@@ -176,10 +178,5 @@ from the same file when a card edit applies a tag the card didn't have
 
 ## Known gaps
 
-- **Web writes aren't atomic.** `updateCard` replaces tags and assignees
-  as a delete followed by an insert, in about 13 sequential calls (audit
-  A-34). A failure part-way can leave a card without its tags.
 - **Due dates don't exist**, although the `card_created` property
   `has_due_date` is sent (always `false`).
-- The persistent outbox (#144) and per-panel error boundaries (#118)
-  aren't shipped yet.

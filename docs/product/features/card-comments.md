@@ -1,6 +1,6 @@
 # Feature: Card comments
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-08 · **Describes:** current · **Cards:** #144, #118, #230
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2027-01-01 · **Describes:** current · **Cards:** #144, #118, #230
 **Purpose:** The conversation on a single card: posting (viewers included), editing, deleting with tombstones, counts, and notification levels.
 
 ## What it does (user's words)
@@ -26,7 +26,8 @@ visible trace."
   author, workspace owner/admin, or team admin
   (`delete_comment` RPC, `0057`). The body is blanked on read, and
   `deleted_by` / `deleted_as` stay.
-- **Answer and link:** as in board chat, within the comments of one card.
+- **Answer, link, files and web previews:** as in [board chat](./board-chat.md), within the
+  comments of one card.
 - **Counts:** `card_counters.comment_count` / `last_comment_at`,
   maintained by trigger and counting only live (non-tombstoned)
   comments (`0074_card_counters.sql`). They drive the unread badge on
@@ -49,8 +50,7 @@ the counts. Notification kinds `comment`, `mention`, `reply`, `chat`.
 ## Web surface
 
 The comments section of the card drawer (`CardDrawer.tsx`, its own
-`commentsEngine`). It shows the latest 30 per card from the board
-topic's `commentPages` digest (the v2 board topic's hub, `src/lib/rt/board-topic.ts`).
+`commentsEngine`). It starts with the latest 30 and loads older ones on request; live changes come from the board topic's `commentPages` digest (the v2 board topic's hub, `src/lib/rt/board-topic.ts`).
 Agent-made comments carry an agent badge with the connection's name, as it
 was when the comment was written (`connection_name`, `0154`).
 
@@ -87,6 +87,4 @@ inaccessible comment answers a typed `NotFoundError`
 
 ## Known gaps
 
-- The drawer shows the latest 30 comments per card. Check scroll-back
-  before claiming full history on the web.
-- No per-panel error boundary (#118).
+- `comment_created` is never sent, so comments are not counted.
