@@ -535,14 +535,14 @@ isOneToOne: false
                   ]
                 },"events": {
                   Row: {
-                    "actor_id": string | null,"agent": boolean,"audience": string,"board_id": string | null,"card_id": string | null,"connection_id": string | null,"connection_name": string | null,"created_at": string,"detail": NonNullable<Json>,"entity_id": string,"entity_type": string,"id": number,"kind": string,"rev": number | null,"subject": string | null,"tag_ids": (string)[],"workspace_id": string | null
+                    "actor_id": string | null,"agent": boolean,"audience": string,"board_id": string | null,"card_id": string | null,"channel_id": string | null,"connection_id": string | null,"connection_name": string | null,"created_at": string,"detail": NonNullable<Json>,"entity_id": string,"entity_type": string,"id": number,"kind": string,"rev": number | null,"subject": string | null,"tag_ids": (string)[],"workspace_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "actor_id"?: string | null,"agent"?: boolean,"audience"?: string,"board_id"?: string | null,"card_id"?: string | null,"connection_id"?: string | null,"connection_name"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"entity_id": string,"entity_type": string,"id"?: never,"kind": string,"rev"?: number | null,"subject"?: string | null,"tag_ids"?: (string)[],"workspace_id"?: string | null
+                    "actor_id"?: string | null,"agent"?: boolean,"audience"?: string,"board_id"?: string | null,"card_id"?: string | null,"channel_id"?: string | null,"connection_id"?: string | null,"connection_name"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"entity_id": string,"entity_type": string,"id"?: never,"kind": string,"rev"?: number | null,"subject"?: string | null,"tag_ids"?: (string)[],"workspace_id"?: string | null
                   }
                   Update: {
-                    "actor_id"?: string | null,"agent"?: boolean,"audience"?: string,"board_id"?: string | null,"card_id"?: string | null,"connection_id"?: string | null,"connection_name"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"entity_id"?: string,"entity_type"?: string,"id"?: never,"kind"?: string,"rev"?: number | null,"subject"?: string | null,"tag_ids"?: (string)[],"workspace_id"?: string | null
+                    "actor_id"?: string | null,"agent"?: boolean,"audience"?: string,"board_id"?: string | null,"card_id"?: string | null,"channel_id"?: string | null,"connection_id"?: string | null,"connection_name"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"entity_id"?: string,"entity_type"?: string,"id"?: never,"kind"?: string,"rev"?: number | null,"subject"?: string | null,"tag_ids"?: (string)[],"workspace_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -562,6 +562,12 @@ isOneToOne: false
       columns: ["card_id"]
 isOneToOne: false
       referencedRelation: "cards"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "events_channel_id_fkey"
+      columns: ["channel_id"]
+isOneToOne: false
+      referencedRelation: "channels"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "events_subject_fkey"
@@ -1364,6 +1370,12 @@ isOneToOne: false
 "connection_read":
 { Args: { "p_done"?: number,"p_token_id": string }; Returns: number
                            },
+"conversation_changed":
+{ Args: { "p_channel_id": string,"p_message_id"?: string,"p_op": string }; Returns: undefined
+                           },
+"conversation_changed_for":
+{ Args: { "p_account_id": string,"p_channel_id": string,"p_message_id"?: string,"p_op": string }; Returns: undefined
+                           },
 "create_channel":
 { Args: { "p_name": string,"p_people"?: (string)[],"p_private"?: boolean,"p_topic"?: string,"p_workspace_id": string }; Returns: string
                            },
@@ -1378,6 +1390,9 @@ isOneToOne: false
                            },
 "delete_message":
 { Args: { "p_entity": string,"p_id": string }; Returns: Json
+                           },
+"edit_conversation_message":
+{ Args: { "p_body": string,"p_id": string }; Returns: undefined
                            },
 "end_membership":
 { Args: { "p_account_id": string,"p_workspace_id": string }; Returns: undefined
@@ -1798,6 +1813,11 @@ isOneToOne: false
 "my_board_ids":
 { Args: Record<PropertyKey, never>; Returns: string[]
                            },
+"my_conversations":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "access": string,"archived": boolean,"id": string,"joined": boolean,"kind": string,"last_at": string,"last_read_seq": number,"last_seq": number,"level": string,"manages": boolean,"name": string,"named": boolean,"people": Json,"private": boolean,"topic": string,"unread": number,"workspace_id": string
+            }[]
+                           },
 "my_waiting_cards":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
@@ -1885,6 +1905,9 @@ isOneToOne: false
 "rate_limit_take_keyed":
 { Args: { "p_key": string,"p_limit": string }; Returns: number
                            },
+"read_conversation":
+{ Args: { "p_channel_id": string,"p_seq": number }; Returns: undefined
+                           },
 "realtime_topic_allows":
 { Args: { "p_topic": string }; Returns: boolean
                            },
@@ -1926,6 +1949,9 @@ isOneToOne: false
                            },
 "set_chat_level":
 { Args: { "p_level": string,"p_scope_id": string,"p_scope_type": string }; Returns: undefined
+                           },
+"set_conversation_level":
+{ Args: { "p_channel_id": string,"p_level": string }; Returns: undefined
                            },
 "set_my_status":
 { Args: { "p_arg": Json }; Returns: undefined
@@ -1986,6 +2012,9 @@ isOneToOne: false
                            },
 "team_is_person":
 { Args: { "p_team_id": string }; Returns: boolean
+                           },
+"tell_of_message":
+{ Args: { "p_message_id": string }; Returns: Json
                            },
 "unresolve_card":
 { Args: { "p_card_id": string }; Returns: Json

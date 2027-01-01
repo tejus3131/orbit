@@ -53,8 +53,11 @@ export function MessageList(props: {
   /** The board's workspace — the edit composer's # menu reads the tag
    *  vocabulary from the entity store when it's present (#136). */
   workspaceId: string;
-  boardId: string;
-  boardName: string;
+  board?: { id: string; name: string };
+  /** For a wide page: its own room at the sides. */
+  class?: string;
+  /** Said while there are no messages. */
+  empty?: string;
   canEditMsg: (message: ChatSnapshot['list'][number]) => boolean;
   canDeleteMsg: (message: ChatSnapshot['list'][number]) => boolean;
   editingKey: string | null;
@@ -105,7 +108,7 @@ export function MessageList(props: {
         props.scrollerRef(el);
       }}
       onScroll={windowed.onScroll}
-      class="min-h-0 flex-1 overflow-y-auto px-4 py-3"
+      class={['min-h-0 flex-1 overflow-y-auto px-4 py-3', props.class]}
     >
       <Show
         when={props.messages.length > 0}
@@ -114,7 +117,7 @@ export function MessageList(props: {
             when={offline() && !props.engine.resolved()}
             fallback={
               <p class="py-8 text-center text-xs text-orb-text-3">
-                No messages yet — say hi, @mention people or teams.
+                {props.empty ?? 'No messages yet — say hi, @mention people or teams.'}
               </p>
             }
           >
@@ -277,8 +280,8 @@ export function MessageList(props: {
                               workspaceId={props.workspaceId}
                               crossCards={props.crossCards}
                               workspaceBoards={props.workspaceBoards}
-                              boardName={props.boardName}
-                              board={{ id: props.boardId, name: props.boardName }}
+                              boardName={props.board?.name}
+                              board={props.board}
                               rows={1}
                               sendOnEnter
                               autofocus

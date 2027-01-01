@@ -51,6 +51,10 @@ export type NotificationRow = {
   card_number: number | null;
   card_title: string | null;
   board_name: string | null;
+  /** The direct message or channel it is about; an older saved copy has none. */
+  channel_id?: string | null;
+  /** The channel's name; empty for a direct message. */
+  channel_name?: string | null;
   /** The invite's LIVE status from workspace_invites (invite rows only,
    *  null elsewhere): the durable record behind the panel's Accepted
    *  badge. An accept from the email link or another device flips it
@@ -98,7 +102,7 @@ async function attachInviteStatus(client: Client, rows: NotificationRow[]): Prom
  *  notification carries nothing of its own: it points at the event that
  *  caused it, and the event names people by their team. */
 const INBOX_SELECT =
-  'id, created_at, seen_at, event:events!notifications_event_id_fkey!inner(kind, board_id, card_id, agent, detail, actor:teams!events_actor_id_fkey(name, account_id), about:teams!events_subject_fkey(id, name, kind, account_id), cards!events_card_id_fkey(number, title), boards!events_board_id_fkey(name))';
+  'id, created_at, seen_at, event:events!notifications_event_id_fkey!inner(kind, board_id, card_id, channel_id, agent, detail, actor:teams!events_actor_id_fkey(name, account_id), about:teams!events_subject_fkey(id, name, kind, account_id), cards!events_card_id_fkey(number, title), boards!events_board_id_fkey(name), channels!events_channel_id_fkey(name))';
 
 type InboxRaw = {
   id: string;
@@ -108,12 +112,14 @@ type InboxRaw = {
     kind: string;
     board_id: string | null;
     card_id: string | null;
+    channel_id: string | null;
     agent: boolean | null;
     detail: { body?: string; href?: string } | null;
     actor: { name: string | null; account_id: string | null } | null;
     about: { id: string; name: string | null; kind: string; account_id: string | null } | null;
     cards: { number: number | null; title: string | null } | null;
     boards: { name: string | null } | null;
+    channels: { name: string | null } | null;
   };
 };
 
@@ -141,6 +147,8 @@ function mapInboxRows(data: InboxRaw[]): NotificationRow[] {
       card_number: event.cards?.number ?? null,
       card_title: event.cards?.title ?? null,
       board_name: event.boards?.name ?? null,
+      channel_id: event.channel_id,
+      channel_name: event.channels?.name ?? null,
     };
   });
 }

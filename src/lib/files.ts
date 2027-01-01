@@ -10,7 +10,8 @@ import { refusal } from './file-refs';
 import { requireUser } from './require-user';
 import { browserClient } from './supabase-client';
 
-export type FilePlace = { boardId: string } | { cardId: string; onCard?: boolean };
+export type FilePlace =
+  { boardId: string } | { cardId: string; onCard?: boolean } | { channelId: string };
 export type FileInfo = {
   id: string;
   name: string;
@@ -74,7 +75,9 @@ async function startFile(place: FilePlace, file: Record<string, string | number>
       ...file,
       ...('cardId' in place
         ? { card_id: place.cardId, on_card: Boolean(place.onCard) }
-        : { board_id: place.boardId }),
+        : 'channelId' in place
+          ? { channel_id: place.channelId }
+          : { board_id: place.boardId }),
     },
   });
   if (error) throw orbitFromPostgrest(error) ?? new Error('Could not add the file');

@@ -6,9 +6,10 @@ import { messageHref, messagePlace } from '../../lib/nav/message-place';
 export function openMessageChip(
   event: MouseEvent,
   here: {
-    /** The conversation on screen: a board's chat, or a card's comments. */
+    /** What is on screen: a board's chat, a card's comments, or a conversation. */
     boardId?: string;
     cardId?: string;
+    channelId?: string;
     land: (messageId: string) => void;
     navigate: (to: string) => void;
   },
@@ -27,7 +28,13 @@ export function openMessageChip(
     .then((place) => {
       // The page behind the address says why it cannot be opened.
       if (!place) here.navigate(`/m/${id}`);
-      else if (place.cardId ? place.cardId === here.cardId : place.boardId === here.boardId)
+      else if (
+        place.channelId
+          ? place.channelId === here.channelId
+          : place.cardId
+            ? place.cardId === here.cardId
+            : place.boardId === here.boardId
+      )
         here.land(id);
       else here.navigate(messageHref(id, place));
     });

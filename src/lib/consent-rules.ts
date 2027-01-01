@@ -4,7 +4,7 @@
 /** The terms and privacy policy in force. A new value sends everyone through
  *  the welcome page once more, so change it only when the text changes in a way
  *  people must agree to. */
-export const TERMS_VERSION = '2026-12-31';
+export const TERMS_VERSION = '2027-01-01';
 
 /** What someone answered, as their account has it. */
 export type Consent = {

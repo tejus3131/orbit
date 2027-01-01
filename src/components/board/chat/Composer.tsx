@@ -2,6 +2,7 @@
 // plus its offline and view-only faces. Render-only: the draft signal
 // and the post op stay with the panel (props in, events out).
 import { OfflineComposer } from '../../OfflineNote';
+import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
 
 import { useOffline } from '../../../lib/use-offline';
@@ -9,6 +10,7 @@ import { SmartTextarea } from '../SmartTextarea';
 import { ReplyTo } from '../message-reply';
 import type { BoardMessageRow, CardView, CrossCard } from '../../../lib/boards';
 import type { FileRef } from '../../../lib/file-refs';
+import type { FilePlace } from '../../../lib/files';
 import { SendButton } from '../../editor/SendButton';
 import { AddFilesButton, FileTray } from '../../files/AddFiles';
 import { createUploads } from '../../files/uploads';
@@ -25,8 +27,14 @@ export function Composer(props: {
    *  vocabulary from the entity store when it's present (#136). */
   workspaceId: string;
   workspaceBoards?: { id: string; name: string }[];
-  boardId: string;
-  boardName: string;
+  /** Where the files of a message go. */
+  filesTo: FilePlace;
+  /** The board the # menu starts with; a direct message has none. */
+  board?: { id: string; name: string };
+  /** "Message ___" */
+  to: string;
+  /** Why there is no box, for somebody who may only read. */
+  readOnly?: JSX.Element;
   draft: string;
   setDraft: (draft: string) => void;
   post: (files?: FileRef[]) => boolean;
@@ -37,7 +45,7 @@ export function Composer(props: {
   myId: string | null;
 }) {
   const offline = useOffline();
-  const uploads = createUploads(() => ({ boardId: props.boardId }));
+  const uploads = createUploads(() => props.filesTo);
   const send = () => {
     if (!uploads.busy() && props.post(uploads.refs())) uploads.clear();
   };
@@ -48,9 +56,11 @@ export function Composer(props: {
         <Show
           when={offline()}
           fallback={
-            <p class="text-center text-orb-sm text-orb-text-2">
-              View only — ask an admin for write access to chat.
-            </p>
+            props.readOnly ?? (
+              <p class="text-center text-orb-sm text-orb-text-2">
+                View only — ask an admin for write access to chat.
+              </p>
+            )
           }
         >
           <OfflineComposer what="chatting" />
@@ -84,12 +94,12 @@ export function Composer(props: {
           workspaceId={props.workspaceId}
           crossCards={props.crossCards}
           workspaceBoards={props.workspaceBoards}
-          boardName={props.boardName}
-          board={{ id: props.boardId, name: props.boardName }}
+          boardName={props.board?.name}
+          board={props.board}
           rows={1}
           sendOnEnter
           onSend={send}
-          placeholder={`Message ${props.boardName}`}
+          placeholder={`Message ${props.to}`}
           actions={
             <>
               <AddFilesButton uploads={uploads} />

@@ -1,22 +1,50 @@
 // What you can do from a person's page: write to them, or, on your own page,
 // change it. The rest sits in the menu.
+import { useNavigate } from '@solidjs/router';
 import { Show, createMemo } from 'solid-js';
 
 import { getMe } from '../../lib/auth';
 import { copyLink } from '../../lib/copy-link';
-import { accountPath, personPath } from '../../lib/nav/addresses';
+import { openDirect } from '../../lib/conversations/api';
+import { refreshConversations } from '../../lib/conversations/store';
+import { errorMessage } from '../../lib/error-message';
+import { accountPath, conversationPath, personPath } from '../../lib/nav/addresses';
 import type { PublicProfile } from '../../lib/profile-view';
-import { buttonClass } from '../ui/Button';
+import { showToast } from '../../lib/toasts';
+import { refusedOffline } from '../OfflineToast';
+import { Button, buttonClass } from '../ui/Button';
 import { Icon } from '../ui/Icon';
 import { Menu } from '../ui/Popover';
 
-export function PersonActions(props: { person: PublicProfile; personId?: string }) {
+export function PersonActions(props: {
+  person: PublicProfile;
+  personId?: string;
+  /** Where they can be written to. */
+  workspaceId?: string;
+}) {
+  const navigate = useNavigate();
   const me = createMemo(() => getMe());
   const link = () =>
     window.location.origin +
     (props.personId ? personPath(props.personId) : `/u/${props.person.id}`);
+  const message = async () => {
+    if (refusedOffline()) return;
+    try {
+      const id = await openDirect(props.workspaceId!, [props.personId!]);
+      await refreshConversations().catch(() => {});
+      navigate(conversationPath(id, props.workspaceId));
+    } catch (error) {
+      showToast({
+        message: errorMessage(error, 'Could not open the conversation.'),
+        tone: 'danger',
+      });
+    }
+  };
   return (
     <>
+      <Show when={props.personId && props.workspaceId && me() && me()!.id !== props.person.id}>
+        <Button onClick={() => void message()}>Message</Button>
+      </Show>
       <Show
         when={me()?.id === props.person.id}
         fallback={

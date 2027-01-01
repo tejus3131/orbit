@@ -68,7 +68,9 @@ export type NotifyKind =
   | 'team_removed'
   | 'workspace_purged'
   | 'invite'
-  | 'waiting';
+  | 'waiting'
+  /** Something new in a direct message or a channel; the bell has no such row. */
+  | 'message';
 
 export type NewNotification = {
   userId: string;
@@ -83,6 +85,8 @@ export type NewNotification = {
   /** A direct click target (invites carry their accept URL). */
   href?: string | null;
   body?: string | null;
+  /** The channel it is about, by name; empty for a direct message. */
+  where?: string | null;
   /** Done by the actor's agent, not by their own hand. */
   agent?: boolean;
 };
@@ -154,6 +158,20 @@ async function contextFor(supabase: Client, row: NewNotification): Promise<Ctx> 
 
 /** The OS-level notification text for a row addressed to `recipient`. */
 function payloadFor(row: NewNotification, ctx: Ctx, recipient: string): PushPayload {
+  if (typeof row.where === 'string') {
+    const place = row.where ? `#${row.where}` : null;
+    const did = row.kind === 'reply' ? 'replied to you' : 'mentioned you';
+    return {
+      title:
+        row.kind === 'message'
+          ? [ctx.actorName, place].filter(Boolean).join(' in ')
+          : `${ctx.actorName} ${did} in ${place ?? 'a direct message'}`,
+      body: excerptOf(row.body ?? ''),
+      url: ctx.url,
+      // One line for each conversation: a new message takes the last one's place.
+      tag: ctx.url.split('?')[0]!,
+    };
+  }
   const where = ctx.cardLabel;
   const fallbackBody = row.body ?? ctx.cardTitle;
   switch (row.kind) {
@@ -230,6 +248,7 @@ function payloadFor(row: NewNotification, ctx: Ctx, recipient: string): PushPayl
         url: '/home',
         tag: 'role',
       };
+    case 'message':
     case 'chat':
       // Quiet activity — never pushed, shown in the inbox's chat section.
       return {

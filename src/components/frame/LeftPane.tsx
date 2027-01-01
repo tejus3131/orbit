@@ -1,8 +1,8 @@
 // The left pane: places you go to (journeys: Where things live). The address
 // decides which one you get — your account under /home, otherwise the
 // workspace of what is shown (ADR-0036).
-import { useLocation, useNavigate } from '@solidjs/router';
-import { For, Loading, Show, createSignal } from 'solid-js';
+import { useLocation } from '@solidjs/router';
+import { For, Loading, Show, createSignal, lazy } from 'solid-js';
 
 import type { MeProfile } from '../../lib/auth';
 import { inboxRows } from '../../lib/inbox-rows';
@@ -23,14 +23,16 @@ import { notificationHref, isChatRow, hrefToPath } from '../../lib/notification-
 import { useOffline } from '../../lib/use-offline';
 import type { MyWorkspace } from '../../lib/workspaces';
 import { mayCreateBoard } from '../../lib/workspaces/rights';
-import { CreateWorkspaceCard } from '../dashboard/CreateWorkspaceCard';
+import { LazyPanel } from '../LazyPanel';
 import { IconButton } from '../ui/Button';
-import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
 import { UserMenu } from '../UserMenu';
 import { WorkspaceSwitcher } from '../WorkspaceSwitcher';
 import { useBoards } from './boards-context';
 import { NavItem } from './NavItem';
+
+const NewWorkspace = lazy(() => import('./NewWorkspace'));
+const ConversationLists = lazy(() => import('../conversations/ConversationLists'));
 
 const SECTION = 'px-orb-2 pt-orb-4 pb-orb-1 text-orb-xs font-medium text-orb-text-3';
 const ACTION =
@@ -39,7 +41,6 @@ const ACTION =
 function AccountPane(props: { workspaces: () => MyWorkspace[] }) {
   const boards = useBoards();
   const offline = useOffline();
-  const navigate = useNavigate();
   const [creating, setCreating] = createSignal(false);
 
   /** Unread bell items by the workspace of the board they concern. */
@@ -113,14 +114,9 @@ function AccountPane(props: { workspaces: () => MyWorkspace[] }) {
         </For>
       </ul>
       <Show when={creating()}>
-        <Dialog open title="New workspace" onClose={() => setCreating(false)}>
-          <CreateWorkspaceCard
-            onCreated={(id) => {
-              setCreating(false);
-              navigate(workspacePath(id));
-            }}
-          />
-        </Dialog>
+        <LazyPanel name="new-workspace" route="app" what="this" onFail={() => setCreating(false)}>
+          <NewWorkspace onClose={() => setCreating(false)} />
+        </LazyPanel>
       </Show>
     </>
   );
@@ -178,6 +174,9 @@ function WorkspacePane(props: {
                 </li>
               </Show>
             </ul>
+            <LazyPanel name="conversation-lists" route="app">
+              <ConversationLists workspaceId={id()} />
+            </LazyPanel>
             <p class={SECTION}>Workspace</p>
             <ul>
               <NavItem href={peoplePath(id())} icon="users" label="People" />

@@ -76,7 +76,7 @@ select is(pg_temp.heard('two'), 0, 'and reads nothing');
 select pg_temp.be('olivia');
 select is(pg_temp.may('two'), null, 'the owner of the workspace may do nothing either');
 select is(pg_temp.heard('two'), 0, 'reads nothing');
-select is((select count(*)::int from public.channels where kind = 'dm'), 0, 'and does not learn that it exists');
+select is((select count(*)::int from public.channels where id = pg_temp.id('two')), 0, 'and does not learn that it exists');
 select is((select count(*)::int from public.channel_access where channel_id = pg_temp.id('two')), 0, 'or who is in it');
 select alike(pg_temp.why($$ select pg_temp.say('two', 'hi') $$), '%NOT_FOUND%', 'cannot write in it');
 select alike(pg_temp.why($$ select public.delete_board_message(pg_temp.id('two said')) $$), '%NOT_FOUND%', 'cannot delete from it');
@@ -156,7 +156,7 @@ select alike(pg_temp.why($$ select public.set_channel_person(pg_temp.id('private
 select pg_temp.be('olivia');
 select is(pg_temp.may('private'), null, 'the owner of the workspace may not read it');
 select is(pg_temp.heard('private'), 0, 'and reads nothing');
-select is((select count(*)::int from public.channels where private), 0, 'and does not learn that it exists');
+select is((select count(*)::int from public.channels where id = pg_temp.id('private')), 0, 'and does not learn that it exists');
 select alike(pg_temp.why($$ select public.join_channel(pg_temp.id('private')) $$), '%NOT_FOUND%', 'cannot join it');
 select alike(pg_temp.why($$ select public.update_channel(pg_temp.id('private'), p_archived => true) $$), '%NOT_FOUND%', 'or change it');
 select lives_ok($$ insert into made values ('same name', public.create_channel('5eed0000-0000-4000-8001-00000000000a', 'Surprise')) $$,

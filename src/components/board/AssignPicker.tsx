@@ -15,6 +15,8 @@ export function AssignPicker(props: {
   /** Names lead to their page, and have a hover card where one is listening. */
   links?: boolean;
   onChange: (assignees: string[]) => void;
+  /** What taking somebody out is called: "Unassign", unless said otherwise. */
+  removeWord?: string;
 }) {
   const assigneeName = useAssigneeName();
   const without = (id: string) => props.assignees.filter((other) => other !== id);
@@ -48,7 +50,7 @@ export function AssignPicker(props: {
               >
                 <Show when={props.canEdit}>
                   <ChipRemove
-                    label={`Unassign ${name()}`}
+                    label={`${props.removeWord ?? 'Unassign'} ${name()}`}
                     onRemove={() => props.onChange(without(teamId))}
                   />
                 </Show>

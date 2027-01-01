@@ -98,7 +98,7 @@ export function moveFocus(menu: HTMLElement, key: string): boolean {
 }
 
 /** What each menu button offers, so that a right-click on its row can offer the
- *  same (under-pointer.ts). */
+ *  same (under-pointer.ts). A row without a button can be here itself. */
 export const menusOfButtons = new WeakMap<Element, () => readonly MenuItem[]>();
 
 export function Menu(

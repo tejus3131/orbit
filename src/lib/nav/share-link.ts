@@ -22,7 +22,5 @@ export async function copyShareLink(pathname: string, search: string): Promise<v
 }
 
 /** The link of one message or comment: it opens the conversation there. */
-export const copyMessageLink = (
-  id: string,
-  place: Pick<MessagePlace, 'boardId' | 'cardId'>,
-): Promise<void> => copyShareLink(messageHref(id, place), '');
+export const copyMessageLink = (id: string, place: Omit<MessagePlace, 'seq'>): Promise<void> =>
+  copyShareLink(messageHref(id, place), '');

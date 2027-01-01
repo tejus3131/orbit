@@ -49,6 +49,14 @@ export function actorOf(
 const finishedOrStopped = (body: string | null | undefined): string =>
   !body || body.startsWith('Done: ') ? 'finished' : 'stopped work on';
 
+/** Where it happened: `#12`, `#general`, the board, or a direct message. */
+export function placeOf(
+  row: Pick<NotificationRow, 'card_number' | 'board_name' | 'channel_id' | 'channel_name'>,
+): string {
+  if (row.channel_id) return row.channel_name ? `#${row.channel_name}` : 'a direct message';
+  return row.card_number !== null ? `#${row.card_number}` : (row.board_name ?? 'a board');
+}
+
 /** One line of prose for the row, plus its supporting detail. */
 export function notificationLine(
   row: NotificationRow,
@@ -58,7 +66,16 @@ export function notificationLine(
   const subject = row.subject_name ?? 'someone';
   const team = row.subject_team_name ?? row.subject_team_id ?? 'a team';
   const board = row.board_name ?? 'a board';
-  const where = row.card_number !== null ? `#${row.card_number}` : board;
+  const where = placeOf(row);
+  if (row.channel_id) {
+    return {
+      text:
+        row.kind === 'reply'
+          ? `${actor} replied to you in ${where}`
+          : `${actor} mentioned you in ${where}`,
+      detail: excerptOf(row.body ?? ''),
+    };
+  }
   switch (row.kind) {
     case 'mention':
       return {

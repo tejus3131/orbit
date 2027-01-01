@@ -53,6 +53,8 @@ export type RtEntity =
   | 'notification'
   | 'user_profile'
   | 'profile'
+  /** A direct message or channel changed; `row` names the message at most. */
+  | 'conversation'
   | 'feed';
 
 /** D2's five tables: the payload is an id-only notice — the transport

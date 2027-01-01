@@ -7,7 +7,8 @@
 import type { BoardChatProps } from './chat/types';
 import { SendFailure } from './SendFailure';
 import { createBoardChatMentionAccess } from './chat/mention-access';
-import { createBoardChatMessages } from './chat/messages';
+import { createChatMessages } from './chat/messages';
+import { boardSource } from './chat/source';
 import { createChatScroll } from './chat/scroll';
 import { createChatChips } from './chat/chips';
 import { chatRowKey } from '../../lib/chat-rows';
@@ -24,7 +25,7 @@ import { Composer } from './chat/Composer';
  */
 export function BoardChat(props: BoardChatProps) {
   const access = createBoardChatMentionAccess(props);
-  const messages = createBoardChatMessages(props, {
+  const messages = createChatMessages(props, boardSource(props), {
     checkBlocked: access.checkBlocked,
     showAccessNote: access.showAccessNote,
   });
@@ -69,8 +70,7 @@ export function BoardChat(props: BoardChatProps) {
         workspaceBoards={props.workspaceBoards}
         workspaceTags={props.workspaceTags}
         workspaceId={props.workspaceId}
-        boardId={props.boardId}
-        boardName={props.boardName}
+        board={{ id: props.boardId, name: props.boardName }}
         canEditMsg={messages.canEditMsg}
         canDeleteMsg={messages.canDeleteMsg}
         editingKey={messages.editingKey()}
@@ -110,8 +110,9 @@ export function BoardChat(props: BoardChatProps) {
           workspaceTags={props.workspaceTags}
           workspaceId={props.workspaceId}
           workspaceBoards={props.workspaceBoards}
-          boardId={props.boardId}
-          boardName={props.boardName}
+          filesTo={{ boardId: props.boardId }}
+          board={{ id: props.boardId, name: props.boardName }}
+          to={props.boardName}
           draft={messages.draft()}
           setDraft={messages.setDraft}
           post={messages.post}

@@ -6,8 +6,8 @@
 //              no session, no frame.
 //  * app     — needs a session and lives in the frame. A thing in a workspace
 //              has ONE canonical address under it: `/w/:ws/b/:board`,
-//              `/w/:ws/p/:person`, `/w/:ws/t/:team`.
-//  * entry   — `/b/:id`, `/m/:id`, `/t/:id`, `/p/:id`, `/u/:id`, `/s/:code`, `/open`
+//              `/w/:ws/p/:person`, `/w/:ws/t/:team`, `/w/:ws/c/:conversation`.
+//  * entry   — `/b/:id`, `/c/:id`, `/m/:id`, `/t/:id`, `/p/:id`, `/u/:id`, `/s/:code`, `/open`
 //              name something without its workspace (an email, a push, a chip,
 //              a shared link). They look it up and replace themselves with
 //              the canonical address.
@@ -57,6 +57,11 @@ export const agentPath = (tokenId: string) => `${HOME}/agents/${tokenId}`;
  *  that finds it. */
 export const boardPath = (boardId: string, workspaceId?: string | null) =>
   workspaceId ? `/w/${workspaceId}/b/${boardId}` : `/b/${boardId}`;
+/** A direct message or a channel. */
+export const conversationPath = (channelId: string, workspaceId?: string | null) =>
+  workspaceId ? `/w/${workspaceId}/c/${channelId}` : `/c/${channelId}`;
+/** The channels of a workspace, to find and join them. */
+export const channelsPath = (workspaceId: string) => `/w/${workspaceId}/channels`;
 export const teamPath = (teamId: string, workspaceId?: string | null) =>
   workspaceId ? `/w/${workspaceId}/t/${teamId}` : `/t/${teamId}`;
 /** `personId` is the person's team in that workspace. */

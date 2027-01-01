@@ -11,38 +11,36 @@ import { refusedOffline } from '../../OfflineToast';
 import { askFirst } from '../../../lib/confirm';
 import { loadDraft, saveDraft } from '../../../lib/draft-store';
 import { createEngine, type OpSpec } from '../../../lib/sync';
-import { stampBoardChatSeen } from '../../../lib/board-chat-seen';
 import { addPendingRow, chatRowKey, mergeChatRows } from '../../../lib/chat-rows';
 import { quoteOf } from '../../../lib/quote';
-import { chatSlice } from '../../../lib/board-slices';
-import { cachedStream, cancellable, cancelSignal } from '../../../lib/cache';
+import { cancellable } from '../../../lib/cache';
 import { CHAT_PAGE, mayHaveEarlier } from '../../../lib/earlier';
-import { boardTopicArm } from '../../../lib/rt/topic-arm';
 import {
   CHAT_INDEX_MAX,
-  boardChatIndexKey,
   freshChatRows,
   messageKey,
   putChatPage,
   putChatRow,
   readChatPage,
 } from '../../../lib/chat-cache';
-import { createQueueSurface, CHAT_QUEUE_KIND } from '../../../lib/outbox-authors';
+import { createQueueSurface } from '../../../lib/outbox-authors';
 import type { OutboxRecord } from '../../../lib/outbox-store';
-import {
-  boardSeed,
-  deleteBoardMessage,
-  editBoardMessage,
-  getBoardChatPage,
-  getBoardChatSnapshot,
-  postBoardMessage,
-  type BoardMessageRow,
-} from '../../../lib/boards';
-import { captureChatMessageSent } from '../../../lib/telemetry';
-import type { ChatPostPayload, ChatSnapshot, BoardChatProps } from './types';
+import type { BoardMessageRow } from '../../../lib/boards';
+import type { ChatSource, DeletesAs } from './source';
+import type { ChatPostPayload, ChatSnapshot } from './types';
 
-export function createBoardChatMessages(
-  props: BoardChatProps,
+export type ChatProps = {
+  /** The conversation: the board's id, or the channel's. */
+  boardId: string;
+  canEdit: boolean;
+  myId: string | null;
+  myAvatar: string | null;
+  myName: string;
+};
+
+export function createChatMessages(
+  props: ChatProps,
+  source: ChatSource,
   {
     checkBlocked,
     showAccessNote,
@@ -51,10 +49,6 @@ export function createBoardChatMessages(
     showAccessNote: (text: string) => void;
   },
 ) {
-  // Phase 4 (ADR-3): the chat panel consumes the board TOPIC's chat slice —
-  // liveQuery dedupes by (name + args), so this shares the board engine's
-  // one connection instead of opening its own producer and socket.
-  const topicLive = boardSeed;
   const engine = createEngine<ChatSnapshot>({
     // #241 — same lifetime contract as the drawer's engines: the engine
     // cancels on panel close (route leave / panel unmount); the cascade
@@ -62,56 +56,24 @@ export function createBoardChatMessages(
     // shared-topic subscription — the board route's own subscription
     // keeps the channel (the router refcounts consumers).
     streamSource: (key) => {
-      const signal = cancelSignal();
-      // #134 — the read state must not lag the panel's own paint. The
-      // composite's chat slice can re-deliver a row long after the panel
-      // showed it (the cached seed paints instantly; the topic's live
-      // yield rides the shared board connection and can land much later
-      // on a slow fabric), and until it does the 💬 dot counts a message
-      // the user has already read as unread — with the debounced server
-      // write firing from wherever the delivery finally lands. Every
-      // list the panel DELIVERS is seen: durable rows only (the server
-      // clock, never an optimistic echo's client stamp), and the
-      // monotonic gate in stampBoardChatSeen keeps a resync's
-      // re-delivery push-free.
-      const stampDelivered = (list: BoardMessageRow[]) => {
-        stampBoardChatSeen(key, list.length > 0 ? +new Date(list[list.length - 1]!.created_at) : 0);
-      };
-      const stream = cachedStream(
-        `board-chat:${key}`,
-        // Perf mark: chat panel open → first value. Warm opens paint the
-        // cached page instantly (cachedStream owns the mark), the live
-        // value revalidates and refreshes the cache.
-        // Card #290 — the topic accessor is the arm: the board topic's v2
-        // hub in the browser (the transport's rows, one socket); this
-        // file's own v1 liveQuery handle for the server render. The
-        // slices are topic-agnostic — both arms feed them unchanged.
-        () =>
-          chatSlice({
-            boardId: key,
-            topic: (id) => boardTopicArm(id, (b) => topicLive(b), signal),
-            signal,
-          }),
-        'board-chat-revalidate',
-        'board-chat-open',
-      );
+      const stream = source.stream(key);
       return cancellable<ChatSnapshot>(
         (async function* (): AsyncGenerator<ChatSnapshot> {
           for await (const list of stream) {
             // #149 — the rows themselves write through under their natural
-            // ids (`message:${id}` + the board's index): the offline reload
-            // paints the history the device has seen, not just the window
-            // the view-shaped snapshot happened to hold. Fire-and-forget —
-            // the write never blocks the merge.
-            void putChatPage(boardChatIndexKey(key), messageKey, list, CHAT_INDEX_MAX);
-            stampDelivered(list);
+            // ids (`message:${id}` + the conversation's index): the offline
+            // reload paints the history the device has seen, not just the
+            // window the view-shaped snapshot happened to hold.
+            // Fire-and-forget — the write never blocks the merge.
+            void putChatPage(source.indexKey(key), messageKey, list, CHAT_INDEX_MAX);
+            // #134 — the read state must not lag the panel's own paint:
+            // every list the panel DELIVERS is seen. Durable rows only, and
+            // whoever keeps the state only ever moves it forward.
+            source.seen(key, list);
             yield { list };
           }
         })(),
-        () => {
-          stream.cancel();
-          signal.fire();
-        },
+        () => stream.cancel(),
       );
     },
     key: () => props.boardId,
@@ -125,15 +87,10 @@ export function createBoardChatMessages(
     merge: (draft, snapshot, keep) => {
       mergeChatRows(draft, snapshot.list, keep, heldChatKey());
     },
-    status: () => topicLive.status(props.boardId),
+    status: () => source.status(props.boardId),
     refresh: async () => {
-      const list = await getBoardChatSnapshot(props.boardId);
-      // The refresh path delivers durable rows too — same contract as
-      // the stream path above (#134).
-      stampBoardChatSeen(
-        props.boardId,
-        list.length > 0 ? +new Date(list[list.length - 1]!.created_at) : 0,
-      );
+      const list = await source.newest(props.boardId);
+      source.seen(props.boardId, list);
       return { list };
     },
   });
@@ -161,11 +118,11 @@ export function createBoardChatMessages(
     }
     setLoadingEarlier(true);
     try {
-      const page = await getBoardChatPage(props.boardId, oldest, CHAT_PAGE);
+      const page = await source.before(props.boardId, oldest, CHAT_PAGE);
       setOlder((rows) => [...page, ...rows]);
       // #149 — a fetched older page write-throughs like a live page: the
       // history the user scrolled to stays readable after an offline reload.
-      void putChatPage(boardChatIndexKey(props.boardId), messageKey, page, CHAT_INDEX_MAX);
+      void putChatPage(source.indexKey(props.boardId), messageKey, page, CHAT_INDEX_MAX);
       if (page.length < CHAT_PAGE) setRanOut(true);
     } catch {
       // best effort — the button stays for another try
@@ -198,7 +155,7 @@ export function createBoardChatMessages(
     (ok) => {
       if (!ok || historySeeded) return;
       historySeeded = true;
-      void readChatPage<BoardMessageRow>(boardChatIndexKey(props.boardId), messageKey).then(
+      void readChatPage<BoardMessageRow>(source.indexKey(props.boardId), messageKey).then(
         (rows) => {
           const known = new Set(engine.view().list.map((row) => row.id));
           const missing = freshChatRows(rows, known);
@@ -219,7 +176,7 @@ export function createBoardChatMessages(
   const queue = createQueueSurface({
     engine,
     userId: () => props.myId,
-    owns: (record) => record.kind === CHAT_QUEUE_KIND && record.boardId === props.boardId,
+    owns: (record) => record.kind === source.queueKind && record.boardId === props.boardId,
   });
   /** Rebuild a replayed message's engine spec from its stored record. */
   const chatSpecFromRecord = (record: OutboxRecord): OpSpec<ChatSnapshot> | null => {
@@ -232,7 +189,7 @@ export function createBoardChatMessages(
       describe: () => 'send your message',
       apply: (current) => addPendingRow(current, payload),
       send: () =>
-        postBoardMessage(record.boardId, payload.body, payload.clientOp, payload.quote?.id ?? null),
+        source.send(record.boardId, payload.body, payload.clientOp, payload.quote?.id ?? null),
       resolveIds: (durable) => {
         const row = durable.list.find((entry) => entry.client_op === payload.clientOp);
         return row ? { [payload.tempId]: row.id } : {};
@@ -252,13 +209,13 @@ export function createBoardChatMessages(
   createEffect(
     () => props.boardId,
     (boardId) => {
-      if (boardId) setDraft(loadDraft(`chat:${boardId}`));
+      if (boardId) setDraft(loadDraft(source.draftKey(boardId)));
     },
   );
   createEffect(
     () => [props.boardId, draft()] as const,
     ([boardId, text]) => {
-      if (boardId) saveDraft(`chat:${boardId}`, text);
+      if (boardId) saveDraft(source.draftKey(boardId), text);
     },
   );
   /** The message being answered. It goes with the board it is on. */
@@ -299,14 +256,14 @@ export function createBoardChatMessages(
       id: crypto.randomUUID(),
       userId: props.myId ?? '',
       boardId: props.boardId,
-      kind: CHAT_QUEUE_KIND,
+      kind: source.queueKind,
       payload,
       enqueuedAt: Date.now(),
       attempts: 0,
-      summary: `Send “${body.length > 40 ? `${body.slice(0, 40)}…` : body}” to the board chat`,
+      summary: `Send “${body.length > 40 ? `${body.slice(0, 40)}…` : body}” to ${source.called}`,
     };
     const tracked = queue.author(record, () =>
-      postBoardMessage(props.boardId, body, clientOp, answered?.id ?? null).then((ack) => {
+      source.send(props.boardId, body, clientOp, answered?.id ?? null).then((ack) => {
         // The op reports mentions it could not deliver (0104) — the
         // server truth behind the composer's pre-flight guess.
         const withheld = ack.withheld;
@@ -315,7 +272,7 @@ export function createBoardChatMessages(
             ...withheld.users.map((person) => person.name),
             ...withheld.teams.map((team) => `@${team.name}`),
           ].join(', ');
-          showAccessNote(`Not delivered to ${names} — they can't see this board.`);
+          showAccessNote(`Not delivered to ${names} — they ${source.shutOut}.`);
         }
         return ack;
       }),
@@ -347,7 +304,7 @@ export function createBoardChatMessages(
         },
         // The board chat's behavior event (a card comment is a different
         // surface; the board chat is the collaboration pulse).
-        telemetry: () => captureChatMessageSent({ boardId: props.boardId, length: body.length }),
+        telemetry: () => source.onSent(props.boardId, body.length),
         echo: (durable) => durable.list.some((row) => row.client_op === clientOp),
       },
       record.id,
@@ -365,19 +322,13 @@ export function createBoardChatMessages(
   const canDeleteMsg = (message: BoardMessageRow) =>
     props.canEdit &&
     !message.deleted_at &&
-    (message.author_id === props.myId || Boolean(props.myWsRole) || Boolean(props.myTeamAdmin));
+    (message.author_id === props.myId || source.deletesAs() !== null);
   /** The role this viewer deletes under (optimistic tombstone stamp; the
    *  RPC's value wins on echo). */
-  const deleteAsFor = (
-    message: BoardMessageRow,
-  ): {
-    role: 'author' | 'owner' | 'admin' | 'team_admin';
-    teamId: string | null;
-  } => {
-    if (message.author_id === props.myId) return { role: 'author', teamId: null };
-    if (props.myWsRole) return { role: props.myWsRole, teamId: null };
-    return { role: 'team_admin', teamId: props.myTeamAdmin?.teamId ?? null };
-  };
+  const deleteAsFor = (message: BoardMessageRow): DeletesAs | { role: 'author'; teamId: null } =>
+    message.author_id === props.myId
+      ? { role: 'author', teamId: null }
+      : (source.deletesAs() ?? { role: 'team_admin', teamId: null });
   const [editingId, setEditingId] = createSignal<string | null>(null);
   // The open editor's stable address (#230 reopened): the row's
   // chatRowKey, which the provisional→durable id swap leaves untouched.
@@ -454,7 +405,7 @@ export function createBoardChatMessages(
         }
       },
       send: (resolved) =>
-        editBoardMessage(resolved[id] ?? id, body).catch((error) => {
+        source.edit(resolved[id] ?? id, body).catch((error) => {
           if (prev) setOlder((rows) => rows.map((row) => (row.id === id ? prev : row)));
           throw error;
         }),
@@ -512,7 +463,7 @@ export function createBoardChatMessages(
         }
       },
       send: (resolved) =>
-        deleteBoardMessage(resolved[message.id] ?? message.id).catch((error) => {
+        source.remove(resolved[message.id] ?? message.id).catch((error) => {
           if (hadOlder) setOlder(prevOlder);
           throw error;
         }),

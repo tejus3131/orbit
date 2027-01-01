@@ -32,6 +32,7 @@ import { createFrameCommands } from './create-frame-commands';
 import { LeftPane } from './LeftPane';
 import { TopBar } from './TopBar';
 
+const ConversationsHost = lazy(() => import('../conversations/ConversationsHost'));
 const HoverHost = lazy(() => import('../hover/HoverHost'));
 const AppMenu = lazy(() => import('./AppMenu'));
 const BoardsHost = lazy(() => import('./BoardsHost'));
@@ -226,6 +227,9 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
       <Show when={mounted() && props.me()}>
         <LazyPanel name="boards" route="app">
           <BoardsHost onReady={setBoards} />
+        </LazyPanel>
+        <LazyPanel name="conversations" route="app">
+          <ConversationsHost me={props.me} workspaces={workspaces} />
         </LazyPanel>
         <LazyPanel name="hover-card" route="app">
           <HoverHost workspaceId={shownWorkspace} />

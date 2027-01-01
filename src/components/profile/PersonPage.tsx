@@ -169,7 +169,13 @@ export function PersonPage(props: {
                   />
                 }
                 title={nameOf(person())}
-                actions={<PersonActions person={person()} personId={props.personId} />}
+                actions={
+                  <PersonActions
+                    person={person()}
+                    personId={props.personId}
+                    workspaceId={props.workspaceId}
+                  />
+                }
               >
                 <Show when={person().status}>
                   {(status) => (

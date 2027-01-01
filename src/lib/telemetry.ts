@@ -189,6 +189,8 @@ type Behavior = {
     offline: boolean;
     ms: number;
   };
+  conversation_message_sent: { kind: 'dm' | 'channel' };
+  conversation_opened: { kind: 'dm' | 'channel'; how: 'new' };
   command_run: { command: string; how: 'keys' | 'palette' };
   undo_used: Record<string, never>;
   card_form_closed: { sent: boolean; had_text: boolean; seconds: number };

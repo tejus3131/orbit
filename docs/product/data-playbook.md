@@ -151,6 +151,8 @@ only when funnel semantics differ.
 | `filter_used`                           | `on` (board, search), `kinds`                                       | which filters earn their UI                  |
 | `search_done`                           | `filters`, `has_words`, `results`, `offline`, `ms`; never the words | do people find what they look for            |
 | `command_run`                           | `command`, `how` (keys, palette)                                    | are shortcuts and the palette used           |
+| `conversation_opened`                   | `kind` (dm, channel), `how` (new); never who or what it is called   | do people start private and open talk        |
+| `conversation_message_sent`             | `kind` (dm, channel)                                                | is it used after the first day               |
 | `push_opened`                           | none                                                                | do phone notifications bring people back     |
 | `notification_clicked`                  | kind, `ms_since_created`                                            | do notifications drive return visits         |
 | `teammate_invited` / `invite_accepted`  | `board_id`, channel, `days_since_invite`                            | the multiplayer aha candidates               |

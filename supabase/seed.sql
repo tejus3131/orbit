@@ -49,7 +49,7 @@ where u.id::text like '5eed0000-%';
 
 -- They have been through the welcome page (0175), and are not recorded.
 insert into public.account_consents (account_id, terms_version, terms_accepted_at, tracking, tracking_answered_at, tracking_refusals)
-select a.id, '2026-12-31', now(), false, now(), 1
+select a.id, '2027-01-01', now(), false, now(), 1
 from public.accounts a
 where a.id::text like '5eed0000-%';
 

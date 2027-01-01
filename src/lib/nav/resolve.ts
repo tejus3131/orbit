@@ -1,5 +1,5 @@
 // The addresses that name a thing without its workspace (`/b/:board`,
-// `/t/:team`, `/p/:person`) look it up. RLS answers only for people who can see it.
+// `/c/:conversation`, `/t/:team`, `/p/:person`) look it up. RLS answers only for people who can see it.
 import { createSupabaseRequestClient } from '../../server/supabase';
 import type { BoardSnapshot } from '../boards';
 import { cacheGet } from '../cache';
@@ -45,6 +45,21 @@ export async function readBoardPlace(boardId: string): Promise<Place | null> {
   return data ? { workspaceId: data.workspace_id as string, userId: null } : null;
 }
 
+export async function readConversationPlace(channelId: string): Promise<Place | null> {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  if (!ID.test(channelId)) return null;
+  if (!(await requireUser(supabase))) throw new AuthRequiredError();
+  const { data, error } = await supabase
+    .from('channels')
+    .select('workspace_id')
+    .eq('id', channelId)
+    .in('kind', ['channel', 'dm'])
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? { workspaceId: data.workspace_id, userId: null } : null;
+}
+
 /** The person team of an account: in the current workspace when it has one
  *  there, otherwise in any workspace the caller shares with it. */
 export async function readPersonOf(userId: string): Promise<string | null> {
@@ -73,5 +88,7 @@ export async function boardPlace(boardId: string): Promise<Place | null> {
 }
 export const teamPlace = (teamId: string) =>
   offlineRead(`team-place:${teamId}`, () => readTeamPlace(teamId), null);
+export const conversationPlace = (channelId: string) =>
+  offlineRead(`conversation-place:${channelId}`, () => readConversationPlace(channelId), null);
 export const personOf = (userId: string) =>
   offlineRead(`person-of:${userId}`, () => readPersonOf(userId), null);

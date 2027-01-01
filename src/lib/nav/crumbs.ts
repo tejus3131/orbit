@@ -3,6 +3,7 @@
 import {
   ACCOUNT_SECTIONS,
   HOME,
+  channelsPath,
   peoplePath,
   tagsPath,
   teamsPath,
@@ -25,7 +26,7 @@ export function crumbsOf(
   names: {
     workspace?: string | null;
     board?: string | null;
-    /** The person, team, tag or connection the page shows, once known. */
+    /** The person, team, tag, conversation or connection the page shows, once known. */
     page?: string | null;
   },
 ): Crumb[] {
@@ -54,7 +55,11 @@ export function crumbsOf(
   if (kind !== 'w' || !id) return [];
   trail.push({ label: names.workspace || 'Workspace', href: workspacePath(id) });
   if (section === 'people') trail.push({ label: 'People', href: peoplePath(id) });
-  else if (section === 'settings') trail.push({ label: 'Settings', href: null });
+  else if (section === 'channels') trail.push({ label: 'Channels', href: channelsPath(id) });
+  else if (section === 'c') {
+    if (names.page?.startsWith('#')) trail.push({ label: 'Channels', href: channelsPath(id) });
+    return named();
+  } else if (section === 'settings') trail.push({ label: 'Settings', href: null });
   else if (section === 'tags') {
     trail.push({ label: 'Tags', href: tagsPath(id) });
     if (leaf) return named();

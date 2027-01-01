@@ -6,6 +6,7 @@ import { createSignal } from 'solid-js';
 
 const openBoards = new Set<string>();
 const openCards = new Set<string>();
+const openTalks = new Set<string>();
 const [version, setVersion] = createSignal(0, { equals: false });
 
 function bump(): void {
@@ -32,9 +33,24 @@ export function openCardScope(cardId: string): () => void {
   };
 }
 
+/** A direct message or channel is on screen. */
+export function openTalk(channelId: string): () => void {
+  openTalks.add(channelId);
+  bump();
+  return () => {
+    openTalks.delete(channelId);
+    bump();
+  };
+}
+
 /** Is the row's scope on screen? (chat/mention rows only). */
-export function isScopeOpen(row: { board_id: string | null; card_id: string | null }): boolean {
+export function isScopeOpen(row: {
+  board_id: string | null;
+  card_id: string | null;
+  channel_id?: string | null;
+}): boolean {
   version();
+  if (row.channel_id) return openTalks.has(row.channel_id);
   if (row.card_id) return openCards.has(row.card_id);
   if (row.board_id) return openBoards.has(row.board_id);
   return false;

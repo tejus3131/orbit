@@ -1,7 +1,7 @@
 // How the inbox reads: several events on one thing are one item (journeys:
 // Notifications, K2). Requests and invites each need their own answer, so
 // they never fold.
-import { actorOf } from './notification-text';
+import { actorOf, placeOf } from './notification-text';
 import type { NotificationRow } from './notifications';
 
 export type InboxFilter = 'all' | 'waiting' | 'mentions' | 'assigned' | 'requests' | 'invites';
@@ -40,7 +40,9 @@ export type InboxGroup = { key: string; rows: NotificationRow[] };
 export function groupRows(rows: NotificationRow[]): InboxGroup[] {
   const groups = new Map<string, InboxGroup>();
   for (const row of rows) {
-    const thing = FOLDS.has(row.kind) ? (row.card_id ?? row.board_id) : null;
+    const thing = FOLDS.has(row.kind)
+      ? (row.card_id ?? row.board_id ?? row.channel_id ?? null)
+      : null;
     const key = thing ?? row.id;
     const group = groups.get(key);
     if (group) group.rows.push(row);
@@ -54,8 +56,8 @@ export function crowdLine(group: InboxGroup, meId: string | null): string | null
   const names = [...new Set(group.rows.map((row) => actorOf(row, meId)))];
   if (names.length < 2) return null;
   const row = group.rows[0]!;
-  const where = row.card_number !== null ? `#${row.card_number}` : (row.board_name ?? 'a board');
-  return `${names[0]} and ${names.length - 1} more on ${where}`;
+  const where = placeOf(row);
+  return `${names[0]} and ${names.length - 1} more ${row.channel_id ? 'in' : 'on'} ${where}`;
 }
 
 export function shortAge(iso: string, now = Date.now()): string {

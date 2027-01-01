@@ -80,9 +80,11 @@ export type HoverDetail =
       author: HoverPerson;
       at: string;
       text: string;
-      boardId: string;
+      boardId: string | null;
       boardName: string;
       workspaceId: string | null;
+      /** The direct message or channel it is in; `boardName` is its name. */
+      channelId?: string;
       /** A comment stands on a card. */
       card?: { id: string; title: string };
     }
@@ -339,16 +341,19 @@ async function readMessage(db: Client, id: string): Promise<HoverDetail | null> 
   const row = must(
     await db
       .from('messages')
-      .select(`${MESSAGE_SELECT}, card:cards(id, title), board:boards(id, name, workspace_id)`)
+      .select(
+        `${MESSAGE_SELECT}, card:cards(id, title), board:boards(id, name, workspace_id), channel:channels!messages_channel_id_fkey(id, name, kind, workspace_id)`,
+      )
       .eq('id', id)
       .maybeSingle(),
   ) as unknown as
     | (MessageRaw & {
         card: { id: string; title: string } | null;
         board: (Named & { workspace_id: string | null }) | null;
+        channel: Named & { kind: string; workspace_id: string };
       })
     | null;
-  if (!row || row.deleted_at || !row.board) return null;
+  if (!row || row.deleted_at) return null;
   const said = messageRow(row);
   return {
     kind: 'message',
@@ -356,9 +361,14 @@ async function readMessage(db: Client, id: string): Promise<HoverDetail | null> 
     author: { id: said.author_id ?? '', name: said.author, avatarUrl: said.avatar_url ?? null },
     at: said.created_at,
     text: plainWords(said.body),
-    boardId: row.board.id,
-    boardName: row.board.name,
-    workspaceId: row.board.workspace_id,
+    ...(row.board
+      ? { boardId: row.board.id, boardName: row.board.name, workspaceId: row.board.workspace_id }
+      : {
+          boardId: null,
+          boardName: row.channel.kind === 'dm' ? 'Direct message' : `#${row.channel.name}`,
+          workspaceId: row.channel.workspace_id,
+          channelId: row.channel.id,
+        }),
     ...(row.card ? { card: row.card } : {}),
   };
 }

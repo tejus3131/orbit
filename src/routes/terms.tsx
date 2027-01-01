@@ -10,7 +10,7 @@ export default function Terms() {
       title={`Terms of Service — ${brand.name}`}
       description={`The terms governing your use of ${brand.name}: accounts, acceptable use, content ownership, liability, and termination.`}
       path="/terms"
-      updated="December 31, 2026"
+      updated="January 1, 2027"
       lead={`The agreement between you and ${brand.name}: what you can expect from us, and what we expect from you.`}
       inShort={[
         `${brand.name} is a personal project, not a business. It is free and comes as it is, with no uptime guarantee.`,

@@ -706,6 +706,7 @@ const ROW_ENTITIES: ReadonlySet<string> = new Set([
   'workspace',
   'workspace_member',
   'profile',
+  'conversation',
 ]);
 
 /**

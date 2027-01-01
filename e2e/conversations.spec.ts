@@ -1,0 +1,130 @@
+// Direct messages and channels: writing to each other live, unread counts, who
+// is told, and who is shut out.
+import { gotoHydrated } from './support/board';
+import { messageMenu } from './support/message';
+import { WORKSPACE_ALPHA, authFile } from './support/seed';
+import { stackQuery } from './support/stack';
+import { expect, test } from './support/test';
+
+test.use({ storageState: authFile('owner'), viewport: { width: 1280, height: 860 } });
+
+const HOME = `/w/${WORKSPACE_ALPHA}/people`;
+
+test('a direct message reaches the other person, and only them', async ({ page, browser }) => {
+  const run = `dm${Date.now().toString(36)}`;
+  const other = await browser.newContext({ storageState: authFile('member') });
+  const mia = await other.newPage();
+  await gotoHydrated(page, HOME);
+  await gotoHydrated(mia, HOME);
+
+  await test.step('Olivia writes to Mia', async () => {
+    await page.getByRole('button', { name: 'New message' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New message' });
+    await dialog.getByRole('button', { name: 'Add people' }).click();
+    await page.getByRole('option', { name: /Mia Member/ }).click();
+    await page.keyboard.press('Escape');
+    await dialog.getByRole('button', { name: 'Open conversation' }).click();
+    await expect(page).toHaveURL(/\/w\/[^/]+\/c\//);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Mia Member');
+    const box = page.locator('[data-placeholder^="Message "]');
+    await box.click();
+    await page.keyboard.type(`${run} are you there?`);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-msg-id]').filter({ hasText: run })).toBeVisible();
+  });
+  const address = new URL(page.url()).pathname;
+
+  await test.step('Mia sees it come in, opens it and answers', async () => {
+    const list = mia.getByRole('list', { name: 'Direct messages' });
+    const row = list.getByRole('link', { name: /Olivia Owner/ });
+    await expect(row).toContainText('unread');
+    await row.click();
+    await expect(mia.locator('[data-msg-id]').filter({ hasText: run })).toBeVisible();
+    await expect(row).not.toContainText('unread');
+    await messageMenu(mia.locator('[data-msg-id]').filter({ hasText: run }).last(), 'Reply');
+    await mia.keyboard.type(`${run} here`);
+    await mia.keyboard.press('Enter');
+    const answer = page.locator('[data-msg-id]').filter({ hasText: `${run} here` });
+    await expect(answer).toBeVisible();
+    await expect(answer.locator('[data-quote]')).toContainText('are you there?');
+  });
+
+  await test.step('a third person cannot open it', async () => {
+    const third = await browser.newContext({ storageState: authFile('admin') });
+    const ada = await third.newPage();
+    await gotoHydrated(ada, address);
+    await expect(ada.getByText('you are not in it')).toBeVisible();
+    await third.close();
+  });
+  await other.close();
+});
+
+test('a channel is made, found, joined, named in the bell and archived', async ({
+  page,
+  browser,
+}) => {
+  const run = `ch${Date.now().toString(36)}`;
+  const other = await browser.newContext({ storageState: authFile('member') });
+  const mia = await other.newPage();
+  await gotoHydrated(page, HOME);
+  await gotoHydrated(mia, `/w/${WORKSPACE_ALPHA}/channels`);
+
+  await test.step('Olivia makes an open channel', async () => {
+    await page.getByRole('button', { name: 'New channel' }).click();
+    const dialog = page.getByRole('dialog', { name: 'New channel' });
+    await dialog.getByLabel('Name').fill(run);
+    await dialog.getByLabel('Topic (optional)').fill('What we ship next');
+    await dialog.getByRole('button', { name: 'Create channel' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(run);
+    await expect(page.locator('main').getByText('What we ship next')).toBeVisible();
+  });
+
+  await test.step('Mia finds it, reads it and joins', async () => {
+    const row = mia.locator('main li').filter({ hasText: run });
+    await expect(row).toBeVisible();
+    await row.getByRole('link').click();
+    await expect(mia.getByText('You are reading a channel you have not joined.')).toBeVisible();
+    await mia.getByRole('button', { name: 'Join channel' }).click();
+    await expect(mia.locator('[data-placeholder^="Message "]')).toBeVisible();
+    await expect(
+      mia.getByRole('list', { name: 'Channels' }).getByRole('link', { name: run }),
+    ).toBeVisible();
+  });
+
+  await test.step('naming someone who is elsewhere rings their bell', async () => {
+    await gotoHydrated(mia, HOME);
+    const box = page.locator('[data-placeholder^="Message "]');
+    await box.click();
+    await page.keyboard.type('@Mia');
+    await page
+      .getByRole('button', { name: /Mia Member/ })
+      .last()
+      .click();
+    await page.keyboard.type(` look at ${run}`);
+    await page.keyboard.press('Enter');
+    await expect
+      .poll(() =>
+        stackQuery(
+          `select e.kind from public.notifications n join public.events e on e.id = n.event_id join public.channels c on c.id = e.channel_id where c.name = '${run}'`,
+        ),
+      )
+      .toEqual(['mention']);
+    await mia.locator('button[title="Notifications"]').click();
+    const note = mia.getByText(`mentioned you in #${run}`).first();
+    await expect(note).toBeVisible();
+    await note.click();
+    await mia.getByRole('button', { name: 'Go to it' }).click();
+    await expect(
+      mia.locator('[data-msg-id]').filter({ hasText: `look at ${run}` }),
+    ).toBeInViewport();
+  });
+
+  await test.step('an archived channel can only be read', async () => {
+    await page.getByRole('button', { name: 'Conversation actions' }).click();
+    await page.getByRole('menuitem', { name: 'Archive channel…' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Archive channel' }).click();
+    await expect(page.getByText('This channel is archived.')).toBeVisible();
+    await expect(mia.getByText('This channel is archived.')).toBeVisible();
+  });
+  await other.close();
+});
