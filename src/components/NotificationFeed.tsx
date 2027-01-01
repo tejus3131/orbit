@@ -2,15 +2,14 @@
 // Fresh rows become toasts (with a chime) on whatever screen they're on;
 // clicking navigates to the row's target and marks it read. When the tab
 // is hidden or closed the server's push says it; only a browser without push
-// gets a notification from the page itself. Access requests carry Grant/Deny actions right on the
-// toast. The dashboard's Updates strip and /notifications read the same
-// shared live query.
-import { For, Show, createMemo, createSignal, onCleanup, onSettled } from 'solid-js';
+// gets a notification from the page itself. Access requests carry Grant/Deny
+// actions right on the toast.
+import { For, Loading, createMemo, createSignal, lazy, onCleanup, onSettled } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 
 import { markNotificationSeen, type NotificationRow } from '../lib/notifications';
 import { isQuietRow, isTalkRow, hrefToPath, notificationHref } from '../lib/notification-place';
-import { inboxRows } from '../lib/inbox-rows';
+import { inboxOpen, inboxRows } from '../lib/inbox-rows';
 import { isRowSeen, readNotification } from '../lib/inbox-seen';
 import { isScopeOpen } from '../lib/open-scopes';
 import { resolveAccessRequest } from '../lib/access';
@@ -21,10 +20,11 @@ import { armNotifCardJourney } from '../lib/notif-journey';
 import { dndActive, insideWorkHours, refreshMyStatus } from '../lib/status';
 import { art } from '../lib/brand';
 import { cancellable, type CancellableStream } from '../lib/cache';
+import type { Toast } from './inbox/ToastCard';
 import { PanelBoundary } from './PanelBoundary';
-import { Avatar } from './ui/Avatar';
-import { Button, IconButton } from './ui/Button';
-import { FOCUS } from './ui/styles';
+
+/** Comes with the first notification, like its words. */
+const ToastCard = lazy(() => import('./inbox/ToastCard'));
 
 /** A short Slack-style chime via WebAudio (no assets, no network). */
 function chime(): void {
@@ -115,8 +115,6 @@ async function systemNotification(
 }
 
 const inFront = () => document.visibilityState === 'visible';
-
-type Toast = NotificationRow & { key: string; text: string; detail: string; busy?: boolean };
 
 /** The toast stack — mounted once at the app level. */
 export function NotificationFeed() {
@@ -300,50 +298,20 @@ export function NotificationFeed() {
     // toast corner, so its failure face does too — one broken
     // notification row must never take the page behind it down.
     <PanelBoundary name="notifications" route="app">
-      <div class="pointer-events-none fixed right-orb-4 bottom-orb-4 z-[70] flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-orb-2">
-        <For each={toasts()}>
-          {(toast) => (
-            <div class="pointer-events-auto flex flex-col gap-orb-2 rounded-orb-md border border-orb-line bg-orb-surface-2 p-orb-3 text-left text-orb-md text-orb-text shadow-orb-2 hover:border-orb-line-2">
-              <div class="flex items-start gap-orb-3">
-                <Avatar
-                  name={toast.actor_name ?? 'Someone'}
-                  src={toast.actor_photo ?? undefined}
-                  size={32}
-                />
-                <button
-                  type="button"
-                  class={['min-w-0 flex-1 rounded-orb-xs text-left', FOCUS]}
-                  onClick={() => open(toast)}
-                >
-                  <span class="block font-medium break-words">{toast.text}</span>
-                  <Show when={toast.detail}>
-                    <span class="line-clamp-2 text-orb-sm break-words text-orb-text-2">
-                      {toast.detail}
-                    </span>
-                  </Show>
-                </button>
-                <IconButton icon="x" size="sm" label="Dismiss" onClick={() => dismiss(toast.key)} />
-              </div>
-              {/* Access requests are actionable right here — grant or deny
-                without leaving the screen you're on. */}
-              <Show when={toast.kind === 'access_request'}>
-                <div class="flex gap-orb-2 pl-11">
-                  <Button size="sm" busy={toast.busy} onClick={() => void resolve(toast, true)}>
-                    Grant access
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled={toast.busy}
-                    onClick={() => void resolve(toast, false)}
-                  >
-                    Deny
-                  </Button>
-                </div>
-              </Show>
-            </div>
-          )}
-        </For>
+      <div class="pointer-events-none fixed right-orb-4 bottom-orb-4 z-[70] max-[599px]:top-14 max-[599px]:bottom-auto flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-orb-2">
+        {/* Not what the open list shows, nor what was read meanwhile. */}
+        <Loading>
+          <For each={inboxOpen() ? [] : toasts().filter((toast) => !isRowSeen(toast))}>
+            {(toast) => (
+              <ToastCard
+                toast={toast}
+                onOpen={() => open(toast)}
+                onDismiss={() => dismiss(toast.key)}
+                onAnswer={(grant) => void resolve(toast, grant)}
+              />
+            )}
+          </For>
+        </Loading>
       </div>
     </PanelBoundary>
   );

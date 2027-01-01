@@ -152,6 +152,164 @@ AS $function$
   order by c.kind, lower(c.name), c.id
 $function$;
 
+-- ── every notice opens its own message ───────────────────────────────────
+CREATE OR REPLACE FUNCTION public.notify_chat_mentions(p_actor_id uuid, p_board_id uuid, p_card_id uuid, p_body text, p_followers uuid[] DEFAULT '{}'::uuid[], p_quoted uuid DEFAULT NULL::uuid, p_href text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_all     boolean;
+  v_targets uuid[];
+  v_replied uuid[];
+  v_quiet   uuid[];
+  v_ws      uuid;
+  v_rows    jsonb;
+begin
+  -- The acting user is the JWT subject (ADR-5).
+  if not public.mcp_caller_ok(p_actor_id) then
+    perform public.orb_raise('FORBIDDEN', 'unknown user', jsonb_build_object('entity', 'user'));
+  end if;
+  -- The click target must belong to the board the mention is scoped to.
+  if p_card_id is not null and not exists (
+    select 1 from public.cards c where c.id = p_card_id and c.board_id = p_board_id
+  ) then
+    perform public.orb_raise('NOT_FOUND', 'card not found or no access', jsonb_build_object('entity', 'card'));
+  end if;
+
+  select b.workspace_id into v_ws from public.boards b where b.id = p_board_id;
+  if v_ws is null then
+    return jsonb_build_object('loud', '[]'::jsonb, 'quiet', '[]'::jsonb,
+                               'withheld_users', '[]'::jsonb,
+                               'withheld_teams', '[]'::jsonb);
+  end if;
+
+  v_all := exists (select 1 from public.parse_mentions(p_body) pm where pm.kind = 'all');
+
+  -- The audience (a pure read — WITH is safe on the read side):
+  -- workspace members who can see the board, minus the author (whose
+  -- agent's message they do hear about, untold_actor). The loud
+  -- and quiet target sets are resolved in ONE statement (a WITH is
+  -- scoped to a single query).
+  with
+    mentioned as (
+      select distinct pm.ref from public.parse_mentions(p_body) pm
+      join public.teams t on t.id = pm.ref and t.kind = 'person'
+      where pm.kind = 'team'
+    ),
+    mentioned_teams as (
+      select distinct pm.ref from public.parse_mentions(p_body) pm
+      join public.teams t on t.id = pm.ref and t.kind <> 'person'
+      where pm.kind = 'team'
+    ),
+    audience as (
+      select wm.user_id as uid
+      from public.workspace_members wm
+      where wm.workspace_id = v_ws
+        and wm.user_id is distinct from public.untold_actor(p_actor_id)
+        -- the recipient probe answers exactly the board-visibility rules
+        and public.user_board_access_for(p_board_id, wm.user_id) is not null
+    ),
+    resolved as (
+      select a.uid,
+             exists (select 1 from public.team_members tm
+                     join mentioned m on m.ref = tm.team_id
+                     where tm.user_id = a.uid) as is_direct,
+             exists (select 1 from public.team_members tm
+                     join mentioned_teams mt on mt.ref = tm.team_id
+                     where tm.user_id = a.uid) as is_team,
+             a.uid is not distinct from p_quoted as is_quoted,
+             -- The level (the app's chatLevelFor): the audience member's
+             -- saved pref through chat_audience_level (0110) — a saved
+             -- pref always wins; the default rides follower status.
+             coalesce(public.chat_audience_level(p_board_id, p_card_id, a.uid),
+                      case when a.uid = any (coalesce(p_followers, '{}'::uuid[]))
+                           then 'all' else 'mentions_team' end) as level
+      from audience a
+    )
+  select coalesce(array_agg(r.uid order by r.uid) filter (where r.level <> 'none'
+                     and (r.is_direct or (not r.is_quoted
+                       and (v_all or (r.is_team and r.level in ('mentions_team', 'all')))))),
+                  '{}'::uuid[]),
+         -- Being answered is meant for one person, so it counts like being
+         -- named: only "none" keeps it out. Whoever is named hears of that
+         -- instead, and nobody hears twice.
+         coalesce(array_agg(r.uid order by r.uid) filter (where r.level <> 'none'
+                     and r.is_quoted and not r.is_direct),
+                  '{}'::uuid[]),
+         coalesce(array_agg(r.uid order by r.uid) filter (where r.level = 'all'
+                     and not (r.is_direct or v_all or r.is_team or r.is_quoted)),
+                  '{}'::uuid[])
+  into v_targets, v_replied, v_quiet
+  from resolved r;
+
+  -- The withheld report: mentioned people who cannot see the board,
+  -- and mentioned teams with no accessible member at all.
+  select coalesce(jsonb_agg(jsonb_build_object('id', x.ref, 'name', coalesce(x.name, 'someone'))
+           order by x.ref), '[]'::jsonb)
+  into v_rows
+  from (
+    select distinct t.account_id as ref,
+           -- The name only for a workspace the caller belongs to.
+           case when exists (
+             select 1 from public.workspace_members me
+             where me.user_id = p_actor_id and me.workspace_id = t.workspace_id
+           ) then t.name end as name
+    from public.parse_mentions(p_body) pm
+    join public.teams t on t.id = pm.ref and t.kind = 'person'
+    where pm.kind = 'team' and t.account_id is not null and t.account_id <> p_actor_id
+  ) x
+  where public.account_board_access(p_board_id, x.ref) is null;
+
+  return jsonb_build_object(
+    'loud', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'user_id', x.t, 'kind', x.kind, 'card_id', p_card_id,
+               'board_id', p_board_id, 'actor_id', p_actor_id,
+               'subject_id', null, 'subject_team_id', null,
+               -- It opens the message itself.
+               'href', p_href,
+               'body', left(coalesce(p_body, ''), 200))
+             order by x.t)
+      from (select t, 'mention' as kind from unnest(v_targets) as t
+            union all
+            select t, 'reply' from unnest(v_replied) as t) x), '[]'::jsonb),
+    'quiet', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'user_id', t, 'kind', 'chat', 'card_id', p_card_id,
+               'board_id', p_board_id, 'actor_id', p_actor_id,
+               'subject_id', null, 'subject_team_id', null, 'href', p_href,
+               'body', left(coalesce(p_body, ''), 200))
+             order by t)
+      from unnest(v_quiet) as t), '[]'::jsonb),
+    'withheld_users', v_rows,
+    'withheld_teams', coalesce((
+      select jsonb_agg(jsonb_build_object('id', x.ref, 'name', coalesce(te.name, 'a team')) order by x.ref)
+      from (select distinct ref from public.parse_mentions(p_body) pm
+            where pm.kind = 'team'
+              and not exists (select 1 from public.teams pt
+                              where pt.id = pm.ref and pt.kind = 'person')) x
+      left join public.teams te on te.id = x.ref
+        -- Same visibility restatement for the team's name (the teams
+        -- policy: a member of its workspace): a team the caller
+        -- cannot see reads as 'a team'.
+        and exists (
+          select 1 from public.workspace_members me
+          where me.user_id = p_actor_id
+            and me.workspace_id = te.workspace_id
+        )
+      -- A team is withheld when NO member of it can see the board.
+      where not exists (
+        select 1 from public.team_members tm
+        where tm.team_id = x.ref
+          and public.account_board_access(p_board_id, tm.user_id) is not null
+      )
+    ), '[]'::jsonb));
+
+end;
+$function$;
+
 -- ── the quiet rows are pushed too ────────────────────────────────────────
 CREATE OR REPLACE FUNCTION public.notify_comment_mentions(p_comment_id uuid)
  RETURNS jsonb

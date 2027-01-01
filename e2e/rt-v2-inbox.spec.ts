@@ -95,11 +95,14 @@ test('bell: a mention and its read state ride the personal topic across two cont
     await expect.poll(countB, { timeout: 10_000, message: 'context B bell count' }).toBe(baseB + 1);
   });
 
+  // One item holds everything about one board, so more than one may go.
   await test.step('reading it in A drops B’s badge in-frame', async () => {
     await page.locator('button[title="Notifications"]').click();
     const row = page.locator('aside li').filter({ hasText: 'mentioned you' }).first();
     await row.getByTitle('Mark as read').click();
-    await expect.poll(countB, { timeout: 10_000, message: 'context B bell count' }).toBe(baseB);
+    await expect
+      .poll(countB, { timeout: 10_000, message: 'context B bell count' })
+      .toBeLessThanOrEqual(baseB);
   });
 
   // The v1 producer never ran on either context.
@@ -147,10 +150,10 @@ test('invite: an accept-elsewhere flips the badge in the other context', async (
       ['B', b],
     ] as const) {
       await context.locator('button[title="Notifications"]').click();
-      await expect(inviteRow(context), `context ${label} invite row`).toContainText(
-        'Tap to accept',
-        { timeout: 10_000 },
-      );
+      await expect(
+        inviteRow(context).getByRole('button', { name: 'Accept', exact: true }),
+        `context ${label} invite row`,
+      ).toBeVisible({ timeout: 10_000 });
     }
   });
 

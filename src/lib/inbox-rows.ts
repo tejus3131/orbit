@@ -7,3 +7,7 @@ import type { NotificationRow } from './notifications';
 
 const [inboxRows, setInboxRows] = createSignal<NotificationRow[]>([], { ownedWrite: true });
 export { inboxRows, setInboxRows };
+
+/** The bell's list is open. */
+const [inboxOpen, setInboxOpen] = createSignal(false, { ownedWrite: true });
+export { inboxOpen, setInboxOpen };

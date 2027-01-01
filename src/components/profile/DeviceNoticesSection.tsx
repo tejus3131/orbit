@@ -3,8 +3,7 @@
 import { Match, Show, Switch, createSignal, onSettled } from 'solid-js';
 
 import { brand } from '../../lib/brand';
-import { sendTestPush } from '../../lib/push';
-import { pushHere, subscribeHere, type PushHere } from '../../lib/push-device';
+import { pushHere, subscribeHere, testHere, type PushHere } from '../../lib/push-device';
 import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
 import { Button } from '../ui/Button';
@@ -30,15 +29,13 @@ export function DeviceNoticesSection() {
     setSaid(await run().catch(() => 'nowhere' as const));
     setBusy(false);
   };
-  const subscribe = async () =>
-    (await subscribeHere(await navigator.serviceWorker.register('/sw.js'))) === 'failed';
   const turnOn = () =>
     act(async () => {
       await Notification.requestPermission();
       setHere(pushHere());
-      return (await subscribe()) ? 'failed' : null;
+      const outcome = await subscribeHere(await navigator.serviceWorker.register('/sw.js'));
+      return outcome === 'failed' ? outcome : null;
     });
-  const test = () => act(async () => ((await subscribe()) ? 'failed' : sendTestPush()));
 
   return (
     <Section title="This device">
@@ -75,7 +72,7 @@ export function DeviceNoticesSection() {
               variant="secondary"
               busy={busy()}
               disabled={offline()}
-              onClick={() => void test()}
+              onClick={() => void act(testHere)}
             >
               Send a test
             </Button>

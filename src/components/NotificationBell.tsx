@@ -13,7 +13,7 @@ import { isTalkRow, hrefToPath, notificationHref } from '../lib/notification-pla
 import { isRowSeen, markSeenOptimistic, markUnseenOptimistic } from '../lib/inbox-seen';
 import { stampBoardChatSeen } from '../lib/board-chat-seen';
 import { markSeen } from '../lib/seen';
-import { setInboxRows } from '../lib/inbox-rows';
+import { setInboxOpen, setInboxRows } from '../lib/inbox-rows';
 import type { InboxGroup } from '../lib/inbox-groups';
 import { inviteTokenOf } from '../lib/invite-link';
 import { openGlance, type Glance } from '../lib/nav/glance';
@@ -180,6 +180,8 @@ export function NotificationBell() {
     () => unread().length,
     (count) => showUnread(count),
   );
+  createEffect(open, (is) => void setInboxOpen(is));
+  onCleanup(() => setInboxOpen(false));
   createEffect(unread, (rows) => void clearShown(rows));
   onCleanup(() => showUnread(0));
 

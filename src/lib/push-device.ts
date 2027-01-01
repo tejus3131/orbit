@@ -1,5 +1,5 @@
 // Push on this device: what the browser allows, and the subscription it holds.
-import { getVapidPublicKey, savePushSubscription } from './push';
+import { getVapidPublicKey, savePushSubscription, sendTestPush } from './push';
 import { keyBytes, subscriptionKeyMatches } from './push-key';
 
 /** `home-screen`: an iPhone or iPad gives push only to an app on the Home Screen. */
@@ -47,4 +47,10 @@ export async function subscribeHere(
     // Silence here is the bug #225 fixed: push would look on and bring nothing.
     return 'failed';
   }
+}
+
+/** Renew the subscription, then send a notification to it. */
+export async function testHere(): Promise<'sent' | 'quiet' | 'nowhere' | 'failed'> {
+  const outcome = await subscribeHere(await navigator.serviceWorker.register('/sw.js'));
+  return outcome === 'failed' ? 'failed' : sendTestPush();
 }

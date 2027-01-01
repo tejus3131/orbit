@@ -108,7 +108,10 @@ export function NeedsYou(props: { meId: string | null }) {
                     ]}
                   >
                     <span class="flex" data-user-id={row.actor_id ?? undefined}>
-                      <Avatar name={row.actor_name ?? 'Someone'} src={row.actor_photo ?? undefined} />
+                      <Avatar
+                        name={row.actor_name ?? 'Someone'}
+                        src={row.actor_photo ?? undefined}
+                      />
                     </span>
                     <span class="min-w-0 flex-1">
                       <span class="block">{line().text}</span>

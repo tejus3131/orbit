@@ -135,7 +135,7 @@ select is(pg_temp.pushes('two', 'hello?'), null, 'in a direct message as well');
 select is((public.post_message(pg_temp.id('private'), 'hey ' || pg_temp.at('adam'))->'withheld_mentions'->'users'->0->>'name'),
   'Adam Admin', 'naming somebody who is not in it says so');
 select pg_temp.be('adam');
-select is((select count(*)::int from public.events where channel_id is not null), 0, 'and they hear nothing');
+select is((select count(*)::int from public.events where channel_id = pg_temp.id('private')), 0, 'and they hear nothing');
 
 -- ── named in a channel one has not joined ────────────────────────────────
 select pg_temp.be('mia');

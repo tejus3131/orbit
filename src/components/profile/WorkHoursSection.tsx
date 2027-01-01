@@ -80,8 +80,9 @@ export function WorkHoursSection() {
   return (
     <Section title="Work hours">
       <p class="text-orb-text-2">
-        During work hours you get all notifications; outside them only direct mentions toast
-        (everything still lands in the bell). Leave empty for notifications around the clock.
+        Outside these hours Orbit itself only speaks up when somebody names you, answers you or
+        sends you a direct message. The rest waits in your list. Notifications to your devices still
+        come; a status with do not disturb stops them.
       </p>
       <Show when={loaded()}>
         <div class="mt-orb-3 flex flex-wrap items-center gap-orb-2">
