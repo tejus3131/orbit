@@ -62,8 +62,10 @@ A post is one Markdown file in `content/blog` with `title`, `description`,
 into HTML at build time. The newest post is large at the top, the others are
 cards. Publishing also needs its sitemap line, its social card
 (`node scripts/generate-assets.mjs`, commit only the new card) and its cover,
-`public/blog/<slug>.webp` (`node scripts/generate-blog-art.mjs`); a test fails
-without them. Tags, search, a contents
+`public/blog/<slug>.webp` with its light twin `<slug>-light.webp` (`node
+scripts/generate-blog-art.mjs` draws both); a test fails without them. Every
+picture in the blog follows the reader's theme; social cards are always dark,
+as other sites show them. Tags, search, a contents
 list and related posts wait until there are posts that need them.
 
 ### A4 · A broken or private link

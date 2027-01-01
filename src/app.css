@@ -841,6 +841,11 @@ body:has(.orb-frame[data-left-over='true']) .orb-conn {
     gap: 1.5rem;
   }
 }
+/* A picture that comes in both themes shows the one that fits. */
+.dark img[data-on='light'],
+:root:not(.dark) img[data-on='dark'] {
+  display: none;
+}
 /* A picture in a post, a little wider than the text where there is room. */
 .prose-page figure {
   margin-block: 2rem;
