@@ -1,4 +1,4 @@
--- 0184: messages tell people (ADR-0054, ADR-0057).
+-- 0185: messages tell people (ADR-0054, ADR-0057).
 -- A message in a direct message, or in a channel somebody asks every message
 -- of, was pushed at best: no line in the list, no sound, no notice in the app.
 -- Now it is a notification like any other, of the kind 'message'. Naming

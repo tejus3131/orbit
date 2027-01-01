@@ -31,7 +31,7 @@ I see what is new, and my phone tells me when somebody writes to me."
   It moves when the newest message is on screen in a visible tab. A direct message
   counts everything; a channel counts when I am named, unless I chose otherwise.
   Anything new makes the name heavier.
-- **Who is told** (`tell_of_message`, `0184`): being named or answered, also in
+- **Who is told** (`tell_of_message`, `0185`): being named or answered, also in
   an open channel one has not joined, and every other message where "every
   message" is on, which direct messages start with. All of it the same way
   ([notifications](./notifications-and-push.md)).

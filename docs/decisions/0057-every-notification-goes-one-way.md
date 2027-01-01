@@ -1,6 +1,6 @@
 # ADR-0057: Every notification goes one way, into one list
 
-**Status:** Accepted · **Date:** 2027-01-01 · **Implementation:** implemented (`0184`, `src/server/notify.ts`, `src/sw.ts`, `src/components/inbox/`)
+**Status:** Accepted · **Date:** 2027-01-01 · **Implementation:** implemented (`0185`, `src/server/notify.ts`, `src/sw.ts`, `src/components/inbox/`)
 
 **Type:** Decision · **Owner:** Tejus Gupta · **Describes:** current · **Last verified:** 2027-01-01
 
@@ -37,4 +37,4 @@ inside Orbit. People could not tell where to look, and missed messages.
 ## Verification
 
 `supabase/tests/79_conversations_unread.test.sql`, `src/server/agent-push.test.ts`,
-`src/sw.test.ts`, `e2e/conversations.spec.ts`.
+`scripts/sw-push.test.mjs`, `e2e/conversations.spec.ts`.

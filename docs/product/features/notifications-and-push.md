@@ -18,7 +18,7 @@ quiet, and each chat can be set to as loud or quiet as I like."
   `access_provided`, `access_denied`, `access_granted`,
   `access_revoked`, `role_changed`, `chat`, `team_added`,
   `team_removed`, `workspace_purged`, `invite`, `waiting` (`0161`),
-  `finished` (`0167`), `message` (`0184`).
+  `finished` (`0167`), `message` (`0185`).
 - **Private:** each row belongs to one account (`account_id`) and points
   at the event that caused it. Team mentions fan out to one row per
   member, all on one event. Losing a board hides what was said about it;
@@ -45,7 +45,7 @@ quiet, and each chat can be set to as loud or quiet as I like."
 - **Finished work** (`0167`): `finish_card` tells the person the agent works for
   and whoever is on the card, once, in place of the notice about its comment.
   Bell only: no toast, sound or push. `blocked` is a card that waits instead.
-- **Messages** (`0184`, [ADR-0057](../../decisions/0057-every-notification-goes-one-way.md)):
+- **Messages** (`0185`, [ADR-0057](../../decisions/0057-every-notification-goes-one-way.md)):
   a direct message, and a channel somebody set to "Every message", tell you
   like a mention does. Each conversation has one such row, the newest message;
   messages that name you keep their own. Being named in an open channel reaches
