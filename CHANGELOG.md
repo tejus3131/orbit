@@ -8,7 +8,7 @@ fixes bumps the patch.
 
 ## [Unreleased]
 
-## [0.7.0] - Unreleased
+## [0.7.0] - 2027-01-01
 
 ### Added
 
