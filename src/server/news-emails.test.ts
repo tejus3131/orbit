@@ -6,6 +6,8 @@ const { rpc, update, text } = vi.hoisted(() => ({
   text: { subject: 'New', html: '<a href="{{unsubscribe}}">', plain: 'Stop: {{unsubscribe}}' },
 }));
 vi.mock('virtual:solid-env/server', () => ({ env: { RESEND_API_KEY: 'k', RESEND_FROM: 'o@x' } }));
+const emailSent = vi.hoisted(() => vi.fn());
+vi.mock('./events', () => ({ emailSent }));
 vi.mock('./logger', () => ({ serverLog: vi.fn() }));
 vi.mock('./supabase', () => ({
   createSupabaseServiceClient: () => ({
@@ -50,6 +52,7 @@ describe('sendNewsEmail', () => {
     expect(await sendNewsEmail('release-1.0.0')).toEqual({ sent: 0, failed: true });
     expect(post).toHaveBeenCalledTimes(1);
     expect(rpc).not.toHaveBeenCalledWith('finish_news_email', expect.anything());
+    expect(emailSent.mock.calls).toEqual([['news', false, 429]]);
   });
 
   it('goes on after an address that can never get it', async () => {

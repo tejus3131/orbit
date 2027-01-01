@@ -56,7 +56,7 @@ which is the failure mode this playbook exists to prevent.
 **The baseline, concretely (recorded when the sink landed):** the window
 opens when the observability PR reaches **production** and runs until
 the first redesign surface ships. The frozen numbers are the
-"How fast pages open" dashboard tiles — `page_open`/`panel_open`
+"6. People and pages" dashboard tiles — `page_open`/`panel_open`
 p50/p95 by route/panel (the performance "before"), `mutation_echo` p95
 and `sync_resync` by trigger (the "is the architecture holding" before),
 and the North Star inputs (`card_created`, `card_completed`,

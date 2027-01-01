@@ -12,7 +12,7 @@ import { consentOf, type Consent, type ConsentRow } from './consent-rules';
 import { safeNext } from './next-path';
 import { friendlyError } from '../server/friendly';
 import { providerError, signInRequested, startProviderSignIn } from '../server/auth-provider';
-import { sendEvents } from '../server/events';
+import { emailSent, sendEvents } from '../server/events';
 import { orbitFromPostgrest } from './errors/catalogue';
 import {
   clientIpKey,
@@ -212,6 +212,7 @@ export const signIn = formAction(async (formData: FormData) => {
     email,
     options: { emailRedirectTo: `${origin}/auth/confirm` },
   });
+  emailSent('sign_in', !error, error ? (error.status ?? null) : 200);
   if (error) throw friendlyError(providerError(error));
   sendEvents([signInRequested('email', formData)]);
 

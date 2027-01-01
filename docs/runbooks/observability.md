@@ -97,7 +97,7 @@ name of somebody who said yes (ADR-0063); it is never on an event.
 | `server_call`                                                                          | `route`, `server_function`, `method`, `status`, `ok`, `code`, `ms`, `auth_ms`, `db_ms`, `round_trips`, `slow`, `weight`, `request_id`, `trace_id`                                                                                                                                                                                                                                 | which server functions are slow or fail; **add up `weight`, never count events** (every failed or slow call, 1 in 10 of the rest)                                                                                                                                                                                                                        |
 | `server_log`                                                                           | `level`, `scope`, `reason`, codes                                                                                                                                                                                                                                                                                                                                                 | warnings and errors the server caught                                                                                                                                                                                                                                                                                                                    |
 | `push_sent`                                                                            | `people`, `silenced`, `devices`, `taken`, `gone`, `refused`, `statuses`                                                                                                                                                                                                                                                                                                           | do phone notifications arrive                                                                                                                                                                                                                                                                                                                            |
-| `email_sent`                                                                           | `kind`, `ok`, `status`                                                                                                                                                                                                                                                                                                                                                            | do emails leave                                                                                                                                                                                                                                                                                                                                          |
+| `email_sent`                                                                           | `kind` (sign_in, invite, news, test), `ok`, `status`; every email Orbit sends, never to whom                                                                                                                                                                                                                                                                                      | do emails leave                                                                                                                                                                                                                                                                                                                                          |
 | `system_snapshot`                                                                      | `total_*`, `day_*` (last 24 hours), `db_*`, `changes_by_kind`; once an hour while Orbit is in use                                                                                                                                                                                                                                                                                 | how much there is, how many are active, how full the database is                                                                                                                                                                                                                                                                                         |
 | `db_table_size`, `db_job`, `db_query`                                                  | `name` or `target`, sizes, runs, failures, timings; with each snapshot                                                                                                                                                                                                                                                                                                            | which tables, jobs and queries cost the most                                                                                                                                                                                                                                                                                                             |
 | `workspace_snapshot`                                                                   | `age_days`, `people`, `boards`, `cards_open`, `changes_people`, `changes_agents`, `people_active`; once a day, **without the workspace's id**                                                                                                                                                                                                                                     | how workspaces of different ages and sizes are used                                                                                                                                                                                                                                                                                                      |
@@ -206,91 +206,62 @@ kept with whom, so check it before adding an id:
 
 ## Where to look
 
-Start at **Orbit today**. Always filter on `app_environment`: preview and
-production share the project.
+Start at **1. Orbit overview**. Its table _Is everything OK?_ gives each part of
+Orbit a number, a limit and a verdict; LOOK means open that part's dashboard.
+Every dashboard has an _Environment_ switch: production, unless you choose
+preview.
 
-| Question                                  | Look at                                                                                                        |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Is anything wrong right now?              | Dashboard _Orbit today_                                                                                        |
-| What do agents do, and why do calls fail? | Dashboard _Agents_                                                                                             |
-| What is slow or full on our side?         | Dashboard _Server and database_                                                                                |
-| Which features and settings get used?     | Dashboard _What people do_                                                                                     |
-| Do saves and live updates work?           | Dashboard _Saving and live updates_                                                                            |
-| How fast do pages open?                   | Dashboard _How fast pages open_                                                                                |
-| Someone sent an error id                  | Logs, search `request_id`; its `trace_id` opens the trace, and the `$exception` with the same id has the stack |
-| What did that person see?                 | The session recording linked from the log or the error, if they allowed it                                     |
-| Did a release cause it?                   | `deployed` next to the number, or break it down by `release`                                                   |
-| Anything else                             | SQL over `events`; the tables above are the names                                                              |
+| Question                                       | Look at                                                                                                        |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Is anything wrong, and in which part?          | Dashboard _1. Orbit overview_                                                                                  |
+| Are agents fast, and why do calls fail?        | Dashboard _2. Agents (MCP)_                                                                                    |
+| Which server function is slow or fails?        | Dashboard _3. Worker_                                                                                          |
+| Is the database full or slow? Do its jobs run? | Dashboard _4. Database_                                                                                        |
+| Did emails and phone notifications go out?     | Dashboard _5. Emails and notifications_                                                                        |
+| Is it fast for people, and what do they use?   | Dashboard _6. People and pages_                                                                                |
+| Someone sent an error id                       | Logs, search `request_id`; its `trace_id` opens the trace, and the `$exception` with the same id has the stack |
+| What did that person see?                      | The session recording linked from the log or the error, if they allowed it                                     |
+| Did a release cause it?                        | `deployed` next to the number, or break it down by `release`                                                   |
+| Anything else                                  | SQL over `events`; the tables above are the names                                                              |
 
 A chart that adds up `server_call` uses `weight`. To get percentiles right,
 repeat each event `weight` times:
 `arrayJoin(range(0, toInt(properties.weight)))`.
 
-**The maintainer's own use is left out** of _What people do_ and of the visitors
-on _Orbit today_. Their accounts on production and preview carry the person
+**The maintainer's own use is left out** of visitors, use, coming back and where
+people get stuck, on _6. People and pages_. Their accounts on production and preview carry the person
 property `$internal_or_test_user`, which puts them into the cohort "Internal /
 Test users". Errors, speed and agent calls count everybody, so that nothing
 broken is hidden. A new account of theirs needs the property too.
 
 ## Dashboards
 
-Built in the PostHog project with the sink's events (tiles populate as
-data flows; preview vs prod reads the `app_environment` filter). The
-tile definitions below are the spec this verification pass checked for
-self-consistency with the taxonomy — whether each tile exists as
-described in the live project is dashboard state, not repo state, and
-is not verified here:
+One per part of Orbit, numbered in the order to read them, since 1 January 2027.
+They live in PostHog, not in this repo. Each starts with a table of key numbers
+with limits, then shows days, then says where to look. _No data yet_ means
+nothing was measured, which is not the same as fine.
 
-1. **How fast pages open** (was Pre-redesign baseline) — `page_open`/`panel_open` p50/p95 by route
-   and panel vs. the budgets table in [`performance.md`](../architecture/performance.md):
-   the frozen "before" every redesign result compares against. With the
-   warm/cold split (#125), this is four tiles per event kind — one per
-   (route, warm) — so each budget reads its own column, plus a
-   by-`release` trend to attribute a shift to a deploy:
+| Dashboard                   | Limits that turn a line to LOOK                                                                                                                                                   |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Orbit overview           | the most important ones from below                                                                                                                                                |
+| 2. Agents (MCP)             | 5% of calls failed; P95 2 s, P99 5 s; any failed connection step                                                                                                                  |
+| 3. Worker                   | 1% failed; P95 1 s, P99 3 s; 5% over a second; 4 database trips per request                                                                                                       |
+| 4. Database                 | 400 of 500 MB; 45 connections; 5% of reads from disk; any deadlock or failed job                                                                                                  |
+| 5. Emails and notifications | any failed email or refused notification; 80 emails a day (of 100); 50 notifications waiting                                                                                      |
+| 6. People and pages         | LCP 2.5 s, INP 200 ms, CLS 0.1 at P75; 2% of changes not saved; P95 of a save 2 s; a page 1.5 s the first time, 100 ms later ([`performance.md`](../architecture/performance.md)) |
 
-   | Tile             | Insight definition (PostHog)                                                                                           | Budget           |
-   | ---------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------- |
-   | Cold page opens  | Trends, event `page_open`, aggregation **average of `p95_ms`**, breakdown `route`, filter `warm = false`, last 30 days | ≤ 1.5 s p95      |
-   | Warm page opens  | same, filter `warm = true`                                                                                             | ≤ 100 ms         |
-   | Cold panel opens | Trends, event `panel_open`, aggregation average of `p95_ms`, breakdown `panel`, filter `warm = false`                  | ≤ 1.5 s p95      |
-   | Warm panel opens | same, filter `warm = true`                                                                                             | ≤ 100 ms         |
-   | Per-deploy shift | Trends, event `page_open` + `panel_open`, aggregation average of `p95_ms`, breakdown `release`                         | trend, no budget |
+- The limits are written in each chart's SQL. Change them there and here.
+- The switch is the SQL variable `environment`. A new chart filters on
+  `app_environment = {variables.environment}` and `{filters}`.
+- _Where the database spends its time_ counts only the chosen days: the newest
+  reading minus the oldest. Names in brackets are not our tables but Supabase's
+  own services, the setup of each request, or the console (0188).
+- Orbit has no dashboard for Redis, containers or language models: it runs none.
+- Cost is on PostHog's own usage page: flag requests against 1M, events, and
+  recordings against 5K.
 
-   The minute-bucketed p95s make "average of `p95_ms`" a conservative
-   daily read (a single bad minute pulls it up, a good one cannot hide
-   it). When an exact number is needed, the same question in HogQL
-   (`SQL` insight, pin `app_environment = preview` while the baseline
-   collects):
-
-   ```sql
-   -- The day's worst minute bucket per route, cold opens, last 7 days.
-   SELECT
-     date_trunc('day', timestamp) AS day,
-     properties.route           AS route,
-     max(properties.p95_ms)     AS worst_minute_p95_ms,
-     sum(properties.count)      AS opens
-   FROM events
-   WHERE event = 'page_open'
-     AND properties.warm = false
-     AND timestamp >= now() - INTERVAL 7 DAY
-   GROUP BY day, route
-   ORDER BY day, route
-   ```
-
-2. **Saving and live updates** (was Sync health): `mutation_echo` time and
-   failures, and `realtime_health` (updates, whole boards loaded again,
-   unreadable updates). `sync_resync` has not been sent since #390.
-3. **Adoption** and **Errors** are gone since 1 Jan 2027. Their charts moved:
-   people's actions per week to _What people do_, tools by use to _Agents_,
-   errors per day to _Orbit today_.
-4. **Orbit today, Agents, Server and database, What people do** (31 Dec):
-   the four to open first, described under "Where to look".
-5. **Cost**: flag-evaluation requests against the 1M allowance
-   (PostHog's flag usage view), events/mo against the cap, replays
-   against 5K.
-
-The weekly decision ritual reads _What people do_ plus
-_Saving and live updates_ — the cadence and the questions each tile answers are in
+The weekly decision ritual reads _1. Orbit overview_ and
+_6. People and pages_ — the cadence and the questions each tile answers are in
 [`data-playbook.md`](../product/data-playbook.md).
 
 ## Alerts
@@ -308,7 +279,7 @@ owns the taxonomy and the thresholds below, not the live alert config:
    already bound the stream, so at solo scale every event past the
    threshold is a real occurrence — a rate would just re-divide by a
    traffic number that is effectively constant. PostHog insight alert;
-   the chart to look at is _Errors per day_ on _Orbit today_.
+   the chart to look at is _Errors per day, by place_ on _1. Orbit overview_.
 2. **Op failure rate per op kind** — Trends with a formula,
    `op_failed / (mutation_echo + op_failed)` per `op_kind`. **Threshold:
    ≥ 25% of an op kind's echoes failing in 24 hours, or ≥ 10
@@ -321,7 +292,7 @@ Alert delivery (email, and any future webhook) and the live thresholds
 are maintained in PostHog's project settings; this section is the spec
 they are configured against. The edge function's `mcpLog` lines have no
 alert — Supabase's free tier has none to configure, and `mcp_tool_call`'s
-`ok` property, and _Why agent calls fail_ on _Agents_, cover tool-failure visibility.
+`ok` property, and _Why agent calls fail_ on _2. Agents (MCP)_, cover tool-failure visibility.
 
 **Error-event budget**: errors need no sampling at current volume. The
 dedupe + per-load caps bound the client stream (worst case ≈ tens of
