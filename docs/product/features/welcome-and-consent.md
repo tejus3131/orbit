@@ -1,6 +1,6 @@
 # Feature: Welcome page, consent and countries
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-31 · **Last verified:** 2026-12-31 · **Describes:** current · **Cards:** none
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-31 · **Last verified:** 2027-01-01 · **Describes:** current · **Cards:** none
 **Purpose:** What happens between the first sign-in and the app, where the answer about being recorded lives and what it changes, and where Orbit is open. Why: [ADR-0044](../../decisions/0044-one-question-on-the-account.md).
 
 ## What it does (user's words)
@@ -16,11 +16,13 @@ flowchart TD
   A["/auth: sign in, or create account"] --> B["Google, GitHub, email link"]
   A --> P["Passkey (sign in only)"]
   B --> C["/auth/confirm"]
-  C -->|terms in force accepted| N["where they were going"]
-  C -->|not yet| W["/welcome?next=…"]
+  C -->|agreed before| N["where they were going"]
+  C -->|never agreed| W["/welcome?next=…"]
   P --> N
-  N -->|not accepted, App.tsx| W
+  N -->|never agreed, App.tsx| W
   W -->|Continue| N
+  N -->|terms changed since| T["a popup over that page"]
+  T -->|Agree and continue| N
 ```
 
 | Piece                                         | Where                                                              |
@@ -28,6 +30,7 @@ flowchart TD
 | Two forms on one page, `?form=create`         | `src/routes/auth/index.tsx`, `components/auth/AuthForms`           |
 | First stop after a link or a provider         | `src/routes/auth/confirm.ts`                                       |
 | The page                                      | `src/routes/welcome.tsx`                                           |
+| The popup when the terms changed              | `src/components/TermsPopup.tsx`                                    |
 | Which pages need the terms                    | `needsTerms` in `src/lib/nav/addresses.ts`                         |
 | The terms in force, and when we may ask again | `src/lib/consent-rules.ts`                                         |
 | Saving an answer                              | `src/lib/consent-answer.ts` → `consent.ts` → `save_consent` (0175) |
@@ -36,8 +39,13 @@ flowchart TD
   Orbit does not know creates one, and the page never says so: that would tell who
   has an account (#223). The welcome page is what makes it an account that can be
   used.
-- **Existing people** see the page once, with "Before you go on". Changing
-  `TERMS_VERSION` shows it to everyone again.
+- **Accounts from before there were terms** see the page once, with "Before you go on".
+- **When the terms change** (`TERMS_VERSION`), people who agreed before get a small popup
+  over the page they opened, never the welcome page
+  ([ADR-0064](../../decisions/0064-changed-terms-ask-in-a-popup.md)). It has to be answered;
+  signing out and your data are in it. Without a connection it waits.
+- **The popup asks about being recorded only after an older yes**, when what we record changed
+  since (`RECORDING_VERSION`). The box is not ticked. Every other answer stays as it is.
 - **Getting there is a page load**, never a move inside the app: the answer often comes
   while the first page is still hydrating, and its frame would stay above the form.
 - **Exempt:** the public pages, `/home/data` (export and delete), sign-out, and agents
@@ -49,11 +57,13 @@ flowchart TD
 
 | Who                      | Where the answer is      | What is sent                                                     |
 | ------------------------ | ------------------------ | ---------------------------------------------------------------- |
-| Visitor, no answer or no | nowhere, or this browser | counts: no cookie, no id, no recording                           |
-| Visitor who said yes     | this browser             | visits and recordings under a random id                          |
+| Visitor                  | nowhere, or this browser | counts: no cookie, no id, no recording                           |
+| Visitor who turned it on | this browser             | visits and recordings under a random id                          |
 | Account, not asked or no | `account_consents`       | counts; server and agent calls without a person                  |
 | Account that said yes    | `account_consents`       | everything about use, linked to the account and its display name |
 
+- **A visitor is never asked** ([ADR-0064](../../decisions/0064-changed-terms-ask-in-a-popup.md)).
+  Only the switch on `/usage-data` changes it for that browser.
 - The browser follows the account's answer (`TrackingNotice`), so a second device
   never asks again. `FlagSync` names the account to PostHog only after a yes,
   with its display name when the yes was to the terms in force, and never an email
@@ -107,6 +117,7 @@ See [observability.md](../../runbooks/observability.md).
 ## Tests
 
 `e2e/j17-welcome.spec.ts`, `src/lib/consent-rules.test.ts`,
+`src/components/TermsPopup.test.tsx`,
 `src/components/TrackingNotice.test.tsx`, `src/server/countries.test.ts`,
 `src/server/analytics-erasure.test.ts`, `src/routes/auth/confirm.test.ts` and
 `supabase/tests/75_consent.test.sql`.

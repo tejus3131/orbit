@@ -19,6 +19,16 @@ export async function answerTracking(
   track('tracking_answered', { answer: on ? 'yes' : 'no', place });
 }
 
+/** The popup after the terms changed. `tracking` only when it was asked there. */
+export async function acceptNewTerms(tracking?: boolean): Promise<void> {
+  await saveConsent({ terms: true, tracking, place: 'again' });
+  if (tracking !== undefined) {
+    chooseTracking(tracking ? 'on' : 'off');
+    track('tracking_answered', { answer: tracking ? 'yes' : 'no', place: 'again' });
+  }
+  await revalidate('me');
+}
+
 /** The welcome page's Continue: the terms, and the answer that goes with them. */
 export async function acceptWelcome(tracking: boolean): Promise<void> {
   await saveConsent({ terms: true, tracking, place: 'welcome' });

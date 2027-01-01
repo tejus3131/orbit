@@ -1,6 +1,6 @@
 # ADR-0044: One question, saved on the account, in three countries
 
-**Status:** Accepted; the display name goes along since [0063](./0063-a-display-name-in-analytics.md) · **Date:** 2026-12-31 · **Implementation:** done (verified 2026-12-31)
+**Status:** Accepted; the display name goes along since [0063](./0063-a-display-name-in-analytics.md), and changed terms ask in a popup and visitors are not asked since [0064](./0064-changed-terms-ask-in-a-popup.md) · **Date:** 2026-12-31 · **Implementation:** done (verified 2026-12-31)
 
 **Type:** Decision · **Owner:** Tejus Gupta · **Describes:** current · **Last verified:** 2026-12-31
 

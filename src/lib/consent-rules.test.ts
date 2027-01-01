@@ -5,8 +5,11 @@ import {
   mayAskAgain,
   mustAcceptTerms,
   nameToSend,
+  neverAccepted,
   TERMS_VERSION,
+  termsChanged,
 } from './consent-rules';
+import { RECORDING_VERSION, yesIsOutdated } from './recording-version';
 
 const DAY = 24 * 60 * 60_000;
 const at = Date.parse('2027-01-01T00:00:00Z');
@@ -42,7 +45,30 @@ describe('when to ask again', () => {
   });
 });
 
-it('sends people to the welcome page for new or changed terms only', () => {
+it('sends only who never agreed to the welcome page; the rest get the popup', () => {
+  const me = (terms: string | null) => ({ consent: { terms, tracking: null, askAgain: false } });
+  const both = (who: Parameters<typeof neverAccepted>[0]) => [
+    neverAccepted(who),
+    termsChanged(who),
+  ];
+  expect(both(me(null))).toEqual([true, false]);
+  expect(both(me('2025-01-01'))).toEqual([false, true]);
+  expect(both(me(TERMS_VERSION))).toEqual([false, false]);
+  expect(both({})).toEqual([false, false]); // a profile saved by an older version
+  expect(both(null)).toEqual([false, false]);
+});
+
+it('asks about recording again only after a yes to less than we record now', () => {
+  const consent = { terms: '2025-01-01', tracking: true, askAgain: false };
+  expect(yesIsOutdated(consent)).toBe(true);
+  expect(yesIsOutdated({ ...consent, tracking: false })).toBe(false);
+  expect(yesIsOutdated({ ...consent, tracking: null })).toBe(false);
+  expect(yesIsOutdated({ ...consent, terms: RECORDING_VERSION })).toBe(false);
+  expect(yesIsOutdated(undefined)).toBe(false);
+  expect(RECORDING_VERSION <= TERMS_VERSION).toBe(true);
+});
+
+it('knows who has not agreed to the terms in force', () => {
   const consent = { terms: TERMS_VERSION, tracking: null, askAgain: false };
   expect(mustAcceptTerms({ consent })).toBe(false);
   expect(mustAcceptTerms({ consent: { ...consent, terms: null } })).toBe(true);

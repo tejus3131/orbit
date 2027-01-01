@@ -1,40 +1,46 @@
-// Asks whether Orbit may record how it is used (ADR-0044). Signed in, the account
-// has the answer and this browser follows it; the card comes back only when the
-// server says enough time went by since a no. Signed out, this browser has it.
-// Unanswered, use is counted without a person. A build without analytics never
-// asks.
+// The account's answer about being recorded (ADR-0044): this browser follows it,
+// and a card asks once more when the server says enough time went by since a no.
+// Only for people who are signed in (ADR-0064); a visitor is counted without a
+// person, and can choose on the page about it. A build without analytics never asks.
+// When the terms changed since they agreed, the popup about that comes instead.
 import { useLocation } from '@solidjs/router';
-import { Loading, Show, createEffect, createMemo, createSignal, lazy, onSettled } from 'solid-js';
+import {
+  Errored,
+  Loading,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  lazy,
+  onSettled,
+} from 'solid-js';
 
-import type { MeProfile } from '../lib/auth';
-import { mustAcceptTerms } from '../lib/consent-rules';
-import { accountPath, AUTH, USAGE_DATA, WELCOME } from '../lib/nav/addresses';
+import type { MeProfile, signOut } from '../lib/auth';
+import { mustAcceptTerms, termsChanged } from '../lib/consent-rules';
+import { accountPath, needsTerms, USAGE_DATA } from '../lib/nav/addresses';
 import { trackingAvailable } from '../lib/telemetry';
 import {
   chooseTracking,
   loadTrackingChoice,
   readTrackingChoice,
   setTrackingNoticeOpen,
-  trackingChoice,
 } from '../lib/tracking-choice';
 
-/** Signing up, where the welcome page asks, and the pages that have the
- *  switch. */
-const QUIET = [AUTH, WELCOME, USAGE_DATA, accountPath('data')];
+/** The pages that have the switch. */
+const QUIET = [USAGE_DATA, accountPath('data')];
 
-const View = lazy(() =>
-  import('./TrackingNoticeView').then((m) => ({ default: m.TrackingNoticeView })),
-);
+const Question = lazy(() => import('./AccountQuestion'));
 
-export function TrackingNotice(props: { me: () => MeProfile | null }) {
+export function TrackingNotice(props: { me: () => MeProfile | null; signOut: typeof signOut }) {
   const location = useLocation();
-  const [ready, setReady] = createSignal(false);
+  // Whether this build records at all; undefined until the page has mounted.
+  const [ready, setReady] = createSignal<boolean>();
   const [closed, setClosed] = createSignal(false);
 
   onSettled(() => {
-    if (!trackingAvailable()) return;
-    loadTrackingChoice();
-    setReady(true);
+    const available = trackingAvailable();
+    if (available) loadTrackingChoice();
+    setReady(available);
   });
 
   createEffect(
@@ -49,19 +55,27 @@ export function TrackingNotice(props: { me: () => MeProfile | null }) {
   const asking = createMemo(() => {
     if (!ready() || closed() || QUIET.includes(location.pathname)) return false;
     const me = props.me();
-    if (!me) return trackingChoice() === null;
-    return !mustAcceptTerms(me) && me.consent?.askAgain === true;
+    return me !== null && !mustAcceptTerms(me) && me.consent?.askAgain === true;
   });
+  const newTerms = () =>
+    ready() !== undefined && needsTerms(location.pathname) && termsChanged(props.me());
   createEffect(asking, (open) => {
     setTrackingNoticeOpen(open);
     return () => setTrackingNoticeOpen(false);
   });
 
   return (
-    <Show when={asking()}>
+    <Errored fallback={null}>
       <Loading fallback={null}>
-        <View again={props.me() !== null} onClose={() => setClosed(true)} />
+        <Show when={asking() || newTerms()}>
+          <Question
+            terms={newTerms()}
+            me={props.me}
+            signOut={props.signOut}
+            onClose={() => setClosed(true)}
+          />
+        </Show>
       </Loading>
-    </Show>
+    </Errored>
   );
 }

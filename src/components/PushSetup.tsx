@@ -5,7 +5,6 @@
 // Orbit isn't open.
 import { Show, createSignal, onSettled } from 'solid-js';
 
-import { subscribeHere } from '../lib/push-device';
 import { appName } from '../lib/brand';
 import { wireSwUpdates } from '../lib/sw-update';
 import { trackingNoticeOpen } from '../lib/tracking-choice';
@@ -56,7 +55,10 @@ export function PushSetup(props: {
   };
 
   const syncSubscription = async (registration: ServiceWorkerRegistration) => {
-    const outcome = await subscribeHere(registration);
+    // Only who turned notifications on needs this file.
+    const device = await import('../lib/push-device').catch(() => null);
+    if (!device) return; // no connection: the next start tries again
+    const outcome = await device.subscribeHere(registration);
     if (outcome === 'failed') failed();
     if (outcome === 'on') {
       setSyncFailed(false);

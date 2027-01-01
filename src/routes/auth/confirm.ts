@@ -12,7 +12,6 @@ import type { RequestEvent, ResponseStub } from '@solidjs/web';
 import type { User, VerifyOtpParams } from '@supabase/supabase-js';
 import { stringifySetCookie } from 'cookie';
 
-import { TERMS_VERSION } from '../../lib/consent-rules';
 import { needsTerms, OPEN, welcomeHref } from '../../lib/nav/addresses';
 import { safeNext } from '../../lib/next-path';
 import { sendEvents } from '../../server/events';
@@ -66,7 +65,8 @@ const methodOf = (user: User): string =>
 
 const isNew = (user: User): boolean => Date.now() - Date.parse(user.created_at) < 10 * 60_000;
 
-/** Whether the welcome page can be skipped. Not knowing counts as yes: the app
+/** Whether the welcome page can be skipped: they agreed to some version of the
+ *  terms. A newer one is asked about inside the app (ADR-0064). Not knowing counts as yes: the app
  *  looks again on every page (App.tsx). */
 async function hasAcceptedTerms(
   supabase: ReturnType<typeof createSupabaseRequestClient>,
@@ -79,7 +79,7 @@ async function hasAcceptedTerms(
       .select('terms_version')
       .eq('account_id', user.id)
       .maybeSingle();
-    return error !== null || data?.terms_version === TERMS_VERSION;
+    return error !== null || !!data?.terms_version;
   } catch {
     return true;
   }

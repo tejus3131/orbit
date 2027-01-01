@@ -1,9 +1,9 @@
 // After the first sign-in, however it happened (ADR-0044): who you are, and two
 // questions. The terms are needed; being recorded is a choice, never ticked in
-// advance. Then on to where they were going, an invite included. People who were
-// here before see it once too, and again when the terms change.
+// advance. Then on to where they were going, an invite included. Only for someone
+// who never agreed: when the terms change, a popup asks (TermsPopup).
 import { Title } from '@solidjs/meta';
-import { useAction, useNavigate, useSearchParams } from '@solidjs/router';
+import { useNavigate, useSearchParams } from '@solidjs/router';
 import { httpStatus } from '@solidjs/web';
 import { Show, createEffect, createMemo, createSignal } from 'solid-js';
 
@@ -13,16 +13,14 @@ import { StatusPage } from '../components/StatusPage';
 import { Button } from '../components/ui/Button';
 import { Checkbox } from '../components/ui/Choice';
 import { Surface } from '../components/ui/Surface';
+import { WayOut } from '../components/WayOut';
 import { CONTROL } from '../components/ui/styles';
 import { getMe, signOut, type MeProfile } from '../lib/auth';
 import { brand } from '../lib/brand';
-import { cachePurge } from '../lib/cache';
-import { askFirst } from '../lib/confirm';
-import { signOutQuestion } from '../lib/questions';
 import { acceptWelcome } from '../lib/consent-answer';
-import { mustAcceptTerms } from '../lib/consent-rules';
+import { neverAccepted } from '../lib/consent-rules';
 import { errorMessage } from '../lib/error-message';
-import { accountPath, OPEN, PRIVACY, TERMS, USAGE_DATA, welcomeHref } from '../lib/nav/addresses';
+import { OPEN, PRIVACY, TERMS, USAGE_DATA, welcomeHref } from '../lib/nav/addresses';
 import { safeNext, signInHref } from '../lib/next-path';
 import { updateProfile } from '../lib/profile';
 import { track } from '../lib/telemetry';
@@ -49,7 +47,7 @@ export default function Welcome() {
   createEffect(
     () => {
       const profile = me();
-      return profile !== null && !mustAcceptTerms(profile);
+      return profile !== null && !neverAccepted(profile);
     },
     (done) => {
       if (!done) asked = true;
@@ -74,7 +72,6 @@ export default function Welcome() {
 
 function WelcomeForm(props: { profile: () => MeProfile; next: string }) {
   const offline = useOffline();
-  const endSession = useAction(signOut);
   const openedAt = Date.now();
   const [terms, setTerms] = createSignal(false);
   const [tracking, setTracking] = createSignal(false);
@@ -126,7 +123,7 @@ function WelcomeForm(props: { profile: () => MeProfile; next: string }) {
                 ? invited()
                   ? 'This is how your team will see you. Your invitation comes next.'
                   : 'This is how others will see you.'
-                : 'Our terms and privacy policy have changed. Check your profile and agree to them once.'}
+                : 'Check your profile, and agree to our terms once.'}
             </p>
           </div>
 
@@ -200,27 +197,7 @@ function WelcomeForm(props: { profile: () => MeProfile; next: string }) {
           </div>
         </form>
       </Surface>
-      <p class="mt-orb-4 text-center text-orb-sm text-orb-text-3">
-        Signed in as {props.profile().email}.{' '}
-        <button
-          type="button"
-          class={LINK}
-          onClick={() =>
-            askFirst(
-              signOutQuestion(async () => {
-                cachePurge();
-                await endSession(new FormData());
-              }),
-            )
-          }
-        >
-          Sign out
-        </button>
-        <span aria-hidden="true"> · </span>
-        <a href={accountPath('data')} class={LINK}>
-          Export or delete your data
-        </a>
-      </p>
+      <WayOut email={props.profile().email} signOut={signOut} />
     </main>
   );
 }

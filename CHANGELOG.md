@@ -99,6 +99,8 @@ fixes bumps the patch.
 
 ### Fixed
 
+- The website no longer asks visitors whether it may record them
+- When our terms change, a small popup asks you to agree, over the page you opened
 - When something can't be saved, the message says what, not a status number
 - In a panel in your AI app, a mention or a file in a comment shows its name, not its link
 - On a phone, the notification card no longer covers **Allow access**
