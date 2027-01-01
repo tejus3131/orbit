@@ -130,7 +130,7 @@ export function PersonPage(props: {
   );
 
   return (
-    <Page width="4xl">
+    <Page>
       <MembershipWatch />
       <Title>{`${shownName() ?? 'Profile'} - ${brand.name}`}</Title>
       <Switch>

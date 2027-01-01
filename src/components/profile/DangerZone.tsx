@@ -32,14 +32,18 @@ export function DangerZone() {
   };
 
   return (
-    <Section title="Delete your account">
-      <p class="text-orb-text-2">
-        Your account is deleted 30 days after you ask, and signing in during that time cancels it.
-        You are signed out everywhere now. Workspaces where you are the only member are removed.
-        What you added to shared workspaces stays there under your name and photo. Workspaces you
-        own with other people must be transferred first.
-      </p>
-      <div class="mt-orb-3 flex items-center gap-orb-2">
+    <Section
+      title="Delete your account"
+      hint={
+        <>
+          Your account is deleted 30 days after you ask, and signing in during that time cancels it.
+          You are signed out everywhere now. Workspaces where you are the only member are removed.
+          What you added to shared workspaces stays there under your name and photo. Workspaces you
+          own with other people must be transferred first.
+        </>
+      }
+    >
+      <div class="flex items-center gap-orb-2">
         <Button
           variant="secondary"
           disabled={offline()}

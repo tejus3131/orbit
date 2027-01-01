@@ -1,6 +1,5 @@
 // The left pane: the workspace you are in, and its boards, channels and direct
-// messages (ADR-0060). You are at the bottom. Outside a workspace, and in its
-// settings, there is no pane.
+// messages (ADR-0060). Outside a workspace there is no pane.
 import { useLocation, useNavigate } from '@solidjs/router';
 import { For, Loading, Show, lazy } from 'solid-js';
 
@@ -10,8 +9,6 @@ import { carryPanel } from '../../lib/nav/panel';
 import type { MyWorkspace } from '../../lib/workspaces';
 import { mayCreateBoard } from '../../lib/workspaces/rights';
 import { LazyPanel } from '../LazyPanel';
-import { IconButton } from '../ui/Button';
-import { UserMenu } from '../UserMenu';
 import { useBoards } from './boards-context';
 import { NavItem } from './NavItem';
 import { SectionHead } from './SectionHead';
@@ -69,34 +66,18 @@ export function LeftPane(props: {
   me: () => MeProfile | null;
   workspaceId: () => string | null;
   workspaces: () => MyWorkspace[];
-  onCollapse: () => void;
 }) {
   const current = () => props.workspaces().find((one) => one.id === props.workspaceId());
   return (
     <nav class="relative orb-left border-r border-orb-line bg-orb-bg-1" aria-label="Main">
-      <div class="flex h-12 shrink-0 items-center justify-between gap-orb-1 border-b border-orb-line px-orb-2">
+      <div class="flex shrink-0 items-center p-orb-2 pb-0">
         <Loading fallback={<span />}>
-          <Show
-            when={props.me()}
-            fallback={
-              <ul>
-                <NavItem href="/auth" icon="user" label="Sign in" />
-              </ul>
-            }
-          >
+          <Show when={props.me()}>
             <Show when={current()} fallback={<span />}>
               {(workspace) => <WorkspaceMenu current={workspace()} workspaces={props.workspaces} />}
             </Show>
           </Show>
         </Loading>
-        <IconButton
-          data-left-button
-          size="sm"
-          icon="sidebar-simple"
-          label="Collapse the left pane"
-          title="Collapse the left pane  ["
-          onClick={() => props.onCollapse()}
-        />
       </div>
       <div class="min-h-0 flex-1 overflow-y-auto p-orb-2 pt-0" data-scroll-area="left">
         <Loading fallback={<p class="orb-wait px-orb-2 text-orb-xs text-orb-text-3">Loading…</p>}>
@@ -105,15 +86,6 @@ export function LeftPane(props: {
           </Show>
         </Loading>
       </div>
-      <Loading fallback={<span />}>
-        <Show when={props.me()}>
-          {(profile) => (
-            <div class="border-t border-orb-line p-orb-2">
-              <UserMenu profile={profile} />
-            </div>
-          )}
-        </Show>
-      </Loading>
     </nav>
   );
 }

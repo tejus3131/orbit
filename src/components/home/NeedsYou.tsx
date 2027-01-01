@@ -87,7 +87,7 @@ export function NeedsYou(props: { meId: string | null }) {
         when={rows().length > 0}
         fallback={
           <Show when={waiting.settled() && cards().length === 0}>
-            <p class="text-orb-md text-orb-text-2">You're caught up.</p>
+            <p class={`${LIST} px-orb-4 py-orb-3 text-orb-md text-orb-text-2`}>You're caught up.</p>
           </Show>
         }
       >

@@ -40,11 +40,16 @@ export function AgentNoticesSection() {
   };
 
   return (
-    <Section title="Your agents">
-      <p class="mb-orb-3 text-orb-text-2">
-        When an agent you connected comments, mentions you or assigns you a card, you hear about it
-        as if a teammate had done it. Turned off, you still hear when one waits for your answer.
-      </p>
+    <Section
+      title="Your agents"
+      hint={
+        <>
+          When an agent you connected comments, mentions you or assigns you a card, you hear about
+          it as if a teammate had done it. Turned off, you still hear when one waits for your
+          answer.
+        </>
+      }
+    >
       <Show when={on() !== null}>
         <div class="flex flex-wrap items-center gap-orb-3">
           <Switch

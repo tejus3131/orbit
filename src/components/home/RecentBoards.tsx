@@ -6,12 +6,12 @@ import { boardChanges, type Visit } from '../../lib/activity';
 import { boardPath } from '../../lib/nav/addresses';
 import { loadPlaces, places } from '../../lib/nav/places';
 import { useOffline } from '../../lib/use-offline';
-import { createBlockRead } from '../home/Block';
-import { useBoards } from './boards-context';
-import { NavItem } from './NavItem';
-import { SectionHead } from './SectionHead';
+import { Icon } from '../ui/Icon';
+import { FOCUS } from '../ui/styles';
+import { Block, LIST, ROW, createBlockRead } from './Block';
+import { useBoards } from '../frame/boards-context';
 
-const MOST = 6;
+const MOST = 5;
 
 export default function RecentBoards() {
   const boards = useBoards();
@@ -39,24 +39,25 @@ export default function RecentBoards() {
   const count = (id: string) => (offline() ? 0 : (changes.data()?.[id] ?? 0));
   return (
     <Show when={recent().length > 0}>
-      <SectionHead title="Recent boards" />
-      <ul aria-label="Recent boards">
-        <For each={recent()} keyed={({ board }) => board.id}>
-          {(row) => (
-            <NavItem
-              href={boardPath(row().board.id, row().board.workspace_id)}
-              icon="kanban"
-              label={row().board.name}
-            >
-              <Show when={count(row().board.id) > 0}>
-                <span class="shrink-0 text-orb-xs text-orb-text-3 tabular-nums">
-                  {count(row().board.id) > 99 ? '99+' : count(row().board.id)} new
-                </span>
-              </Show>
-            </NavItem>
-          )}
-        </For>
-      </ul>
+      <Block title="Recent boards">
+        <ul aria-label="Recent boards" class={LIST}>
+          <For each={recent()} keyed={({ board }) => board.id}>
+            {(row) => (
+              <li>
+                <a href={boardPath(row().board.id, row().board.workspace_id)} class={[ROW, FOCUS]}>
+                  <Icon name="kanban" />
+                  <span class="min-w-0 flex-1 truncate">{row().board.name}</span>
+                  <Show when={count(row().board.id) > 0}>
+                    <span class="shrink-0 text-orb-sm text-orb-text-3 tabular-nums">
+                      {count(row().board.id) > 99 ? '99+' : count(row().board.id)} new
+                    </span>
+                  </Show>
+                </a>
+              </li>
+            )}
+          </For>
+        </ul>
+      </Block>
     </Show>
   );
 }

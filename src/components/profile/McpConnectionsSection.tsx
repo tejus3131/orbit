@@ -31,15 +31,17 @@ export function McpConnectionsSection() {
 
   return (
     <>
-      <Section title="Connected agents">
-        <p class="text-orb-text-2">
-          An agent acts as you. It can do only what you allow, and never more than you can.
-        </p>
+      <Section
+        title="Connected agents"
+        hint={
+          <>An agent acts as you. It can do only what you allow, and never more than you can.</>
+        }
+      >
         <Show
           when={tokens().length > 0}
-          fallback={<p class="mt-orb-3 text-orb-text-3">No agents connected yet.</p>}
+          fallback={<p class="text-orb-text-3">No agents connected yet.</p>}
         >
-          <ul class="mt-orb-3 divide-y divide-orb-line rounded-orb-md border border-orb-line">
+          <ul class="divide-y divide-orb-line rounded-orb-md border border-orb-line">
             <For each={tokens()}>
               {(token) => (
                 <li>
@@ -69,11 +71,16 @@ export function McpConnectionsSection() {
         </Show>
       </Section>
 
-      <Section title="Connect an agent">
-        <p class="text-orb-text-2">
-          Paste this address into your agent. It opens a page here where you choose what it may do.
-        </p>
-        <div class="mt-orb-3 flex flex-wrap items-center gap-orb-2">
+      <Section
+        title="Connect an agent"
+        hint={
+          <>
+            Paste this address into your agent. It opens a page here where you choose what it may
+            do.
+          </>
+        }
+      >
+        <div class="flex flex-wrap items-center gap-orb-2">
           <code class="min-w-0 flex-1 rounded-orb-sm bg-orb-bg-1 px-orb-3 py-orb-2 font-orb-mono text-orb-sm break-all select-all">
             {MCP_URL}
           </code>

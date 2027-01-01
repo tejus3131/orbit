@@ -86,6 +86,7 @@ decision as ADR-000N below.
 | [0058](./0058-everything-includes-private-talk.md)          | "Everything" for an agent includes private talk                                                              | Accepted                                            | done                                       |
 | [0059](./0059-a-linked-message-is-shared.md)                | The link of a message shares that one message                                                                | Accepted                                            | done                                       |
 | [0060](./0060-only-a-workspace-has-a-left-pane.md)          | Only a workspace has a left pane, and Orbit opens on Home                                                    | Accepted                                            | done                                       |
+| [0061](./0061-one-top-bar-and-one-page-width.md)            | One top bar and one page width, so nothing jumps                                                             | Accepted                                            | done                                       |
 
 ## Adding a decision
 

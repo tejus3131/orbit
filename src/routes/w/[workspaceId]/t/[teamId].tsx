@@ -183,7 +183,7 @@ function TeamPage(props: { params: { workspaceId: string; teamId: string } }) {
     );
 
   return (
-    <Page width="4xl">
+    <Page>
       <Title>{`${teamName() ? `@${teamName()}` : 'Team'} - ${brand.name}`}</Title>
       <Show
         when={exists()}

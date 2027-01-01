@@ -35,11 +35,15 @@ export function YourDataSection() {
   };
 
   return (
-    <Section title="Export">
-      <p class="mb-orb-3 text-orb-text-2">
-        A machine-readable copy of your account and content: profile, workspaces, boards, lists and
-        cards (JSON).
-      </p>
+    <Section
+      title="Export"
+      hint={
+        <>
+          A machine-readable copy of your account and content: profile, workspaces, boards, lists
+          and cards (JSON).
+        </>
+      }
+    >
       <div class="flex items-center gap-orb-3">
         <a
           href="/api/account/export"

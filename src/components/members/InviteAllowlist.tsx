@@ -61,12 +61,13 @@ export function InviteAllowlist(props: {
     }
   };
 
+  const rule = () =>
+    props.inviteDomains.length > 0 ? 'Only addresses at these domains.' : 'Any email address.';
+
   return (
     <Section
       title="Who can be invited"
-      hint={
-        props.inviteDomains.length > 0 ? 'Only addresses at these domains.' : 'Any email address.'
-      }
+      hint={props.isOwner ? rule() : 'Only owners can change this.'}
     >
       <ul class="flex flex-col gap-orb-1">
         <For each={props.inviteDomains}>
@@ -85,10 +86,7 @@ export function InviteAllowlist(props: {
           )}
         </For>
       </ul>
-      <Show
-        when={props.isOwner}
-        fallback={<p class="text-orb-sm text-orb-text-2">Only owners can change this.</p>}
-      >
+      <Show when={props.isOwner} fallback={<p class="text-orb-md">{rule()}</p>}>
         <form class="mt-orb-2 flex gap-orb-2" onSubmit={add}>
           <div class="w-72 min-w-0">
             <Input

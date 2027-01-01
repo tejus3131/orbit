@@ -124,7 +124,7 @@ test('someone from before agrees once, on whatever page they open', async ({ pag
   );
   // Their data and the way out stay open without agreeing.
   await gotoHydrated(page, '/home/data');
-  await expect(page.getByRole('heading', { name: 'Your data', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your data', level: 2 })).toBeVisible();
   // A slow connection: the page is still starting up when the answer is known.
   await page.route(/\/Frame-[^/]*\.js/, async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 1_000));
