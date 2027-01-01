@@ -17,7 +17,7 @@ Ask what the person is doing with the thing. The first "yes" wins.
 
 | Question                                    | It goes                | Examples                                            |
 | ------------------------------------------- | ---------------------- | --------------------------------------------------- |
-| Is it a place you **go to**?                | left pane              | Home, boards, People, Tags, you                     |
+| Is it a place you **go to**?                | left pane              | boards, channels, direct messages                   |
 | Is it about **where you are** right now?    | top bar                | back, title, who's here, filter, chat, search, bell |
 | Do you **work in it**?                      | middle                 | Home, a board, a tag, people, settings              |
 | Do you **look at it beside your work**?     | right panel            | a card, chat, notifications, search results         |
@@ -30,15 +30,15 @@ search (just left of it).
 ## The frame
 
 Signed-in pages share one frame ([ADR-0036](../../decisions/0036-navigation-and-app-frame.md)):
-the left pane and the middle always, the right panel only when something is
-opened. Public pages (`/`, `/auth`, `/terms`, `/privacy`, `/contact`, later `/blog`,
+the top bar and the middle always, the left pane in a workspace, the right panel
+only when something is opened. Public pages (`/`, `/auth`, `/terms`, `/privacy`, `/contact`, later `/blog`,
 `/docs`, `/invite`, `/mcp/authorize`) have no panes. Every other address needs
 a session: signed out, it goes to `/auth` and comes back after sign-in.
 
 ```
-┌ left ──────────┬ ← →                      [ Search or jump ⌘K ]  Bell ┐
-│ ⌂ [A] [B] +    ├ middle ──────────────────────┬ right panel ─────────┤
-│ Acme         ⚙ │ the thing you work in        │ one thing at a time  │
+┌ left ──────────┬ ⟳ ← →                    [ Search or jump ⌘K ]  Bell ┐
+│ [A] Acme ▾     ├ middle ──────────────────────┬ right panel ─────────┤
+│                │ the thing you work in        │ one thing at a time  │
 │ Boards       + │                              │                      │
 │  Roadmap       │                              │                      │
 │ Channels     + │                              │                      │
@@ -49,29 +49,21 @@ a session: signed out, it goes to `/auth` and comes back after sign-in.
 └────────────────┴──────────────────────────────┴──────────────────────┘
 ```
 
-**The address decides the left pane:** your account under `/home`,
-otherwise the workspace of what is shown.
-
-| Left pane at `/home`                               | Left pane in a workspace                 |
-| -------------------------------------------------- | ---------------------------------------- |
-| squares: Home, workspaces (a dot is unread), new   | the same squares                         |
-| invites, while there are any                       | its name; a gear: People, Tags, Settings |
-| direct messages of all workspaces                  | Boards, Channels, Direct messages        |
-| boards you used lately                             |                                          |
-| the account sections, while you are in one of them |                                          |
-| You                                                | You                                      |
-
-([ADR-0055](../../decisions/0055-the-left-pane-is-places-and-conversations.md))
+**Only a workspace has a left pane:** its name on top, then Boards, Channels and
+Direct messages, then you. The name opens a menu: People, Tags and Settings, the
+other workspaces, New workspace. Home, the account, search and the settings of a
+workspace have no left pane; there, your picture is at the right end of the top
+bar. ([ADR-0060](../../decisions/0060-only-a-workspace-has-a-left-pane.md))
 
 | Thing                                         | Its one home                      | Key          |
 | --------------------------------------------- | --------------------------------- | ------------ |
-| Switch workspace                              | squares, top of left pane         |              |
-| Home                                          | left pane, first                  | `G` `H`      |
+| Switch workspace                              | the workspace's name, or Home     |              |
+| Home                                          | the mark, start of the top bar    | `G` `H`      |
 | Channels, direct messages                     | left pane                         |              |
 | Boards, new board                             | left pane                         | `[` hides it |
-| People and teams, tags, workspace settings    | gear beside the workspace's name  |              |
+| People and teams, tags, workspace settings    | menu of the workspace's name      |              |
 | Sprints (later, #198)                         | left pane, above Boards           |              |
-| You: profile, status, theme, agents, sign out | bottom of left pane               |              |
+| You: profile, status, theme, agents, sign out | bottom of left pane, or top right |              |
 | Search and every action                       | the search box, top right         | `⌘K`         |
 | What is waiting on you                        | bell, far right                   | `G` `N`      |
 | Back and forward through where you were       | top bar, left                     | browser keys |
@@ -101,8 +93,7 @@ forms `/b/:id`, `/t/:id`, `/p/:id` and `/u/:id` stay as **entry addresses**: a
 notification, a push, a chip or an old email names the thing without its
 workspace, so the app looks the workspace up and replaces the address with the
 canonical one. `/open` is where the installed app and the landing page's button
-start: it opens the last page, or Home if the device doesn't answer in two
-seconds. `/s/:code` is a shared link.
+start: it goes on to Home. `/s/:code` is a shared link.
 
 ## The right panel
 
@@ -136,7 +127,7 @@ Picking one shows it **expanded in the middle**, while the list stays.
 
 | Screen             | Shows                                                               | Hidden until asked               |
 | ------------------ | ------------------------------------------------------------------- | -------------------------------- |
-| Home               | Continue, Needs you, Your cards, Recent boards                      | settings                         |
+| Home               | workspaces, Needs you, Your cards, messages, Recent boards          | settings                         |
 | Workspace overview | boards, what happened here                                          |                                  |
 | Board              | lists, cards                                                        | settings, access, finished cards |
 | Card face          | number, title, priority, up to three of: people, comments, tags     | description, history             |

@@ -116,17 +116,26 @@ export async function openInWorkspace(
   what: 'People' | 'Tags' | 'Settings',
 ): Promise<void> {
   const pane = page.getByRole('navigation', { name: 'Main' });
-  await pane.getByRole('button', { name: 'People, tags and settings' }).click();
+  // The settings have no left pane, and a way back.
+  const back = page.getByRole('link', { name: /^Back to / });
+  if (await back.isVisible()) await back.click();
+  await pane.getByRole('button', { name: /workspace menu/ }).click();
   await pane.getByRole('menuitem', { name: what }).click();
 }
 
-/** From `/home`, into a workspace by its name in the left pane — a client
- *  navigation, so no reload can hide a stale list. */
+/** Into a workspace by its name: its card on Home, or the trail of a page in
+ *  it; from anywhere else by way of Home. All client navigations, so no reload
+ *  can hide a stale list. */
 export async function openFromHome(page: Page, workspace: string): Promise<void> {
-  await page
-    .getByRole('navigation', { name: 'Main' })
-    .getByRole('link', { name: new RegExp(`^${workspace}`) })
-    .click();
+  const name = new RegExp(`^${workspace}`);
+  const way = page
+    .getByRole('list', { name: 'Workspaces' })
+    .or(page.getByRole('navigation', { name: 'You are here' }))
+    .getByRole('link', { name });
+  if (!(await way.first().isVisible())) {
+    await page.getByRole('link', { name: 'Home', exact: true }).first().click();
+  }
+  await way.first().click();
 }
 
 /** Wait until the dashboard's board list is saved on the device. It is

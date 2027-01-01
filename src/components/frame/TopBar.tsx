@@ -14,6 +14,7 @@ import { pageName } from '../../lib/nav/page-name';
 import { canShare, copyShareLink } from '../../lib/nav/share-link';
 import { parentOf } from '../../lib/nav/up';
 import { NotificationBell } from '../NotificationBell';
+import { UserMenu } from '../UserMenu';
 import { ActivityMark } from './ActivityMark';
 import { useBoards } from './boards-context';
 import { OpFailuresTray } from '../OpFailuresTray';
@@ -22,6 +23,8 @@ import { Icon } from '../ui/Icon';
 
 export function TopBar(props: {
   me: () => MeProfile | null;
+  /** The left pane belongs to this page, beside it or behind the button. */
+  pane: () => boolean;
   workspaceId: () => string | null;
   workspaceName: () => string | null;
   onSearch: () => void;
@@ -60,22 +63,25 @@ export function TopBar(props: {
   return (
     <header class="flex h-12 shrink-0 items-center gap-orb-1 border-b border-orb-line bg-orb-bg px-orb-2">
       {/* Only while the left pane is not beside the page (app.css). */}
-      <span class="orb-open-left">
-        <span class="relative">
-          <IconButton
-            data-left-button
-            icon="sidebar-simple"
-            label="Open the left pane"
-            title="Open the left pane  ["
-            onClick={() => props.onOpenLeft()}
-          />
-          <Show when={(conversations() ?? []).some(calls)}>
-            <span class="pointer-events-none absolute top-1 right-1 size-2 rounded-orb-full bg-orb-accent-strong">
-              <span class="sr-only">New messages</span>
-            </span>
-          </Show>
+      <Show when={props.pane()}>
+        <span class="orb-open-left">
+          <span class="relative">
+            <IconButton
+              data-left-button
+              icon="sidebar-simple"
+              label="Open the left pane"
+              title="Open the left pane  ["
+              onClick={() => props.onOpenLeft()}
+            />
+            <Show when={(conversations() ?? []).some(calls)}>
+              <span class="pointer-events-none absolute top-1 right-1 size-2 rounded-orb-full bg-orb-accent-strong">
+                <span class="sr-only">New messages</span>
+              </span>
+            </Show>
+          </span>
         </span>
-      </span>
+      </Show>
+      <ActivityMark />
       <Show when={behind() || parent()}>
         <IconButton icon="caret-left" label="Back" onClick={back} />
       </Show>
@@ -116,7 +122,6 @@ export function TopBar(props: {
           </For>
         </ol>
       </nav>
-      <ActivityMark />
       <Show when={canShare(location.pathname, location.search)}>
         <IconButton
           icon="link"
@@ -138,6 +143,9 @@ export function TopBar(props: {
         <Show when={props.me()}>
           <OpFailuresTray />
           <NotificationBell />
+          <Show when={!props.pane() && props.me()}>
+            {(profile) => <UserMenu profile={profile} inBar />}
+          </Show>
         </Show>
       </Loading>
     </header>

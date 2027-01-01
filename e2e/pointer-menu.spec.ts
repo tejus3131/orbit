@@ -85,7 +85,7 @@ test('right-click acts on a card and a message, a link asks first', async ({ pag
     await page.keyboard.press('Escape');
     await page
       .getByRole('navigation', { name: 'Main' })
-      .getByText('Boards', { exact: true })
+      .getByText('Direct messages', { exact: true })
       .click({ button: 'right' });
     await expect(item('Reload')).toBeVisible();
     await item('Search or jump').click();

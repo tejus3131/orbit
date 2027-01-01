@@ -75,7 +75,8 @@ can change each.
 
 ### P9 · Another workspace
 
-**"+" beside the workspace squares**. It opens at its Home (D2).
+**New workspace**, a card on Home and the last line of the workspace menu. It
+opens at its overview (D2).
 
 ## You
 

@@ -653,7 +653,7 @@ html[data-priority-colors] [data-card]:has([data-priority]):hover {
   left: 1rem;
 }
 @media (min-width: 840px) {
-  html:not([data-left='hidden']) body:has(.orb-frame) .orb-conn {
+  html:not([data-left='hidden']) body:has(.orb-left) .orb-conn {
     left: calc(248px + 1rem);
   }
 }

@@ -118,7 +118,8 @@ async function expectNoLeakage(page: Page): Promise<void> {
 }
 
 /** The member's face in the nav: the avatar button's title. */
-const avatarOf = (page: Page) => page.getByRole('navigation').first().getByTitle(ROLES.member.name);
+const avatarOf = (page: Page) =>
+  page.locator('[data-you-menu]').and(page.getByTitle(ROLES.member.name));
 
 // ── J1: the whole journey — profile from predownload, honest teammate
 // face, New workspace reason, reconnect refreshes ────────────────────
@@ -170,7 +171,7 @@ test('offline profile, teammate page and New workspace are truthful; reconnect r
   // The work hours section paints from the predownloaded status, its
   // inputs disabled — the saved window still shows.
   await page
-    .getByRole('navigation', { name: 'Main' })
+    .getByRole('navigation', { name: 'Account' })
     .getByRole('link', { name: 'Notifications' })
     .click();
   await expect(page.getByLabel('Work hours start')).toBeDisabled();
@@ -186,19 +187,22 @@ test('offline profile, teammate page and New workspace are truthful; reconnect r
   await expect(page.getByText("you don't share a workspace")).toBeHidden();
   await expectNoLeakage(page);
 
-  // Offline: New workspace says why it is unavailable before the user
+  // Offline: on Home, New workspace says why it is unavailable before the user
   // starts typing.
+  await page.getByRole('link', { name: 'Home', exact: true }).first().click();
   const create = page.getByRole('button', { name: 'New workspace' });
   await expect(create).toBeDisabled();
   await expect(create).toHaveAttribute('title', 'Creating a workspace needs a connection');
 
-  // Reconnect: controls re-enable in place (no reload), and the teammate's
-  // page fills in on its own — no retry, no navigation.
+  // Reconnect: the teammate's page fills in on its own (no reload, no
+  // retry), and controls re-enable in place.
+  await page.goBack();
   await ctx.setOffline(false);
-  await expect(create).toBeEnabled({ timeout: 20_000 });
   await expect(page.getByRole('heading', { name: 'Olivia Owner' })).toBeVisible({
     timeout: 20_000,
   });
+  await page.getByRole('link', { name: 'Home', exact: true }).first().click();
+  await expect(create).toBeEnabled({ timeout: 20_000 });
   await ctx.close();
 });
 

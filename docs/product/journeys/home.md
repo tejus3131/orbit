@@ -14,7 +14,7 @@ There are two first screens, and each answers one question
 
 | Address  | Answers                  | Holds                                              |
 | -------- | ------------------------ | -------------------------------------------------- |
-| `/home`  | what needs me, anywhere? | Continue, Needs you, Your cards, Recent boards     |
+| `/home`  | what needs me, anywhere? | Workspaces, Needs you, Your cards, messages, blog  |
 | `/w/:ws` | what is happening here?  | the workspace's boards and its activity (the feed) |
 
 **Wants:** "Does anything need me? Where was I? What changed?" without
@@ -26,9 +26,10 @@ On `/home`, across all workspaces:
 
 | Block             | Shows                                                           | You can                    |
 | ----------------- | --------------------------------------------------------------- | -------------------------- |
-| **Continue**      | the last place you were: "#12 on Roadmap"                       | one click back             |
+| **Workspaces**    | a card each: name, boards, a dot for news; a card for a new one | open; start one            |
 | **Needs you**     | cards that wait for you, then unread bell items, five of each   | answer, reply, clear, open |
 | **Your cards**    | open cards assigned to you (later, to your teams), urgent first | finish, move, open         |
+| **Messages**      | direct messages of every workspace, with what is unread         | open; write a new one      |
 | **Recent boards** | boards you used lately, each with what changed since you looked | open; pin a board          |
 
 On `/w/:ws`: the boards, then **Around you**, a feed of what happened on
@@ -87,9 +88,10 @@ the thing, and one action.
 dividers, the "You were last here" line (kept on the device), an
 Everything · People · Agents filter that stays on top, and older pages that
 come by themselves as you scroll. Not yet: previews,
-inline actions, "My boards", and live arrival of new items. On `/home`:
-Continue, Needs you (as links, not yet expanding), Your cards, Recent
-boards with the count of changes since your last visit, and Workspaces.
+inline actions, "My boards", and live arrival of new items. On `/home`
+([ADR-0060](../../decisions/0060-only-a-workspace-has-a-left-pane.md)):
+Workspaces, Needs you, Your cards, direct messages, Recent boards with the
+count of changes since your last visit, the blog, and links to the public pages.
 Pinning a board and finishing or moving a card from here are not built.
 
 ## What it needs

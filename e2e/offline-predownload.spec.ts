@@ -109,7 +109,8 @@ async function expectNoTransportLeakage(page: Page): Promise<void> {
 }
 
 /** The member's face in the nav: the avatar button's title. */
-const avatarOf = (page: Page) => page.getByRole('navigation').first().getByTitle(ROLES.member.name);
+const avatarOf = (page: Page) =>
+  page.locator('[data-you-menu]').and(page.getByTitle(ROLES.member.name));
 
 test('the predownload saves a never-opened board and a never-visited screen; both open offline', async ({
   browser,

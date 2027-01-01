@@ -20,7 +20,8 @@ export default function RecentBoards() {
     void loadPlaces();
   });
   const recent = createMemo(() => {
-    const all = boards()?.allBoards() ?? [];
+    const sync = boards();
+    const all = (sync?.workspaces() ?? []).flatMap((one) => sync!.boardsOf(one.id));
     const at = new Map<string, number>();
     for (const place of places()) if (!at.has(place.boardId)) at.set(place.boardId, place.at);
     return [...at]

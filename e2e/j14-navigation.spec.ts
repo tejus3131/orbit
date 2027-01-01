@@ -3,8 +3,8 @@
 // and the palette and its keys go where they say.
 import { expect, test } from './support/test';
 
-import { card, gotoHydrated, openWorkspace } from './support/board';
-import { BOARDS, WORKSPACE_ALPHA, authFile } from './support/seed';
+import { card, gotoHydrated, openInWorkspace, openWorkspace } from './support/board';
+import { BOARDS, ROLES, WORKSPACE_ALPHA, authFile } from './support/seed';
 
 test.use({ storageState: authFile('member') });
 
@@ -56,9 +56,9 @@ test('old addresses forward and sign-in sends a signed-in visitor on', async ({ 
   await expect(page).toHaveURL('/home/profile');
   await page.goto(`/w/${WORKSPACE_ALPHA}/members`);
   await expect(page).toHaveURL(`/w/${WORKSPACE_ALPHA}/people`);
-  // The signed-in visitor is sent on to where Orbit opens: the last page.
+  // The signed-in visitor is sent on to where Orbit opens.
   await page.goto('/sign-in');
-  await expect(page).toHaveURL(`/w/${WORKSPACE_ALPHA}/people`);
+  await expect(page).toHaveURL('/home');
   await page.goto('/legal/terms');
   await expect(page).toHaveURL('/terms');
 });
@@ -84,10 +84,39 @@ test('a shared link opens the same place', async ({ page }) => {
   await expect(page.getByRole('complementary')).toBeVisible();
 });
 
-test('Orbit opens on the last page you were on', async ({ page }) => {
+test('Orbit opens on Home, and only a workspace has a left pane', async ({ page }) => {
+  const pane = page.getByRole('navigation', { name: 'Main' });
   await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/people`);
+  await expect(pane).toBeVisible();
   await page.goto('/open');
-  await expect(page).toHaveURL(`/w/${WORKSPACE_ALPHA}/people`);
+  await expect(page).toHaveURL('/home');
+  const workspaces = page.getByRole('list', { name: 'Workspaces' });
+  await expect(workspaces.getByRole('button', { name: 'New workspace' })).toBeVisible();
+  await expect(pane).toHaveCount(0);
+
+  // Your account is under your picture, and has no pane either.
+  await page.getByRole('button', { name: ROLES.member.name }).click();
+  await page.getByRole('menuitem', { name: 'Appearance' }).click();
+  await expect(page).toHaveURL('/home/appearance');
+  await expect(pane).toHaveCount(0);
+  await page
+    .getByRole('navigation', { name: 'Account' })
+    .getByRole('link', { name: 'Security' })
+    .click();
+  await expect(page.getByRole('heading', { name: 'Security', exact: true })).toBeVisible();
+
+  // The mark leads Home from everywhere; a card opens its workspace.
+  await page.getByRole('link', { name: 'Home', exact: true }).first().click();
+  await workspaces.getByRole('link', { name: /^Seed Alpha/ }).click();
+  await expect(page).toHaveURL(`/w/${WORKSPACE_ALPHA}`);
+  await expect(pane).toBeVisible();
+
+  // The settings of a workspace have none, and lead back.
+  await openInWorkspace(page, 'Settings');
+  await expect(page).toHaveURL(`/w/${WORKSPACE_ALPHA}/settings`);
+  await expect(pane).toHaveCount(0);
+  await page.getByRole('link', { name: 'Back to Seed Alpha' }).click();
+  await expect(pane).toBeVisible();
 });
 
 test('the palette and the go keys', async ({ page }) => {

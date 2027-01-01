@@ -244,14 +244,13 @@ export function createDashboardSync() {
   );
 
   const currentWorkspaceId = () => workspaces().find((w) => w.current)?.id;
-  /** The workspace's boards, store-first (#134, fourth slice): the
+  /** A workspace's boards, store-first (#134, fourth slice): the
    *  store's rows are the one reference — a rename or retire lands in
    *  the frame its op/relay writes. The view's provisional (temp-id)
    *  rows — in-flight creates whose echo has not ingested yet — ride
    *  along (the CardFace fallback rule). Newest activity on top, the
    *  dashboard merge's own order, both halves. */
-  const allBoards = () => {
-    const wsId = currentWorkspaceId() ?? '';
+  const boardsOf = (wsId: string) => {
     const durable = entities.boardsOfWorkspace(wsId);
     const durableIds = new Set(durable.map((row) => row.id));
     const provisional = engine
@@ -262,6 +261,8 @@ export function createDashboardSync() {
       (a, b) => +new Date(b.updated_at) - +new Date(a.updated_at),
     );
   };
+  /** The current workspace's. */
+  const allBoards = () => boardsOf(currentWorkspaceId() ?? '');
   /** The current workspace's members — board cards resolve avatars. */
   const [wsMembers, setWsMembers] = createSignal<DashboardMember[]>([]);
   createEffect(
@@ -576,6 +577,7 @@ export function createDashboardSync() {
     workspaces,
     currentWorkspaceId,
     allBoards,
+    boardsOf,
     engine,
     boardsLive,
     watchGate: () => wire()?.watch() ?? false,

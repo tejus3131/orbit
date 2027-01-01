@@ -70,6 +70,12 @@ export type MenuItem = {
   /** For a menu that chooses one of several: this is the one. */
   checked?: boolean;
   icon?: IconName;
+  /** In the icon's place: a picture. */
+  lead?: () => JSX.Element;
+  /** A line above it: another kind of thing starts here. */
+  apart?: boolean;
+  /** Something new is there. */
+  fresh?: boolean;
   shortcut?: string;
   danger?: boolean;
   disabled?: boolean;
@@ -107,12 +113,18 @@ function MenuWords(props: { item: MenuItem }) {
   return (
     <>
       <Show when={props.item.icon}>{(name) => <Icon name={name()} />}</Show>
-      <span class="flex-1">
+      {props.item.lead?.()}
+      <span class="min-w-0 flex-1 truncate">
         {props.item.label}
         <Show when={props.item.hint}>
           <span class="block pb-orb-1 text-orb-sm text-orb-text-2">{props.item.hint}</span>
         </Show>
       </span>
+      <Show when={props.item.fresh}>
+        <span class="size-2 shrink-0 rounded-orb-full bg-orb-accent-strong">
+          <span class="sr-only">, something new</span>
+        </span>
+      </Show>
       <Show when={props.item.checked}>
         <Icon name="check" />
       </Show>
@@ -129,6 +141,8 @@ export function Menu(
     /** Words above and below the items. */
     title?: string;
     note?: string;
+    /** The button takes the width it is given, its words at the left. */
+    wide?: boolean;
   },
 ) {
   const id = createUniqueId();
@@ -150,7 +164,10 @@ export function Menu(
         popovertarget={id}
         aria-haspopup="menu"
         aria-label={props.label}
-        class={buttonClass(props.variant ?? 'secondary', props.size)}
+        class={[
+          buttonClass(props.variant ?? 'secondary', props.size),
+          { 'w-full justify-start! gap-orb-2!': !!props.wide },
+        ]}
       >
         {props.button}
       </button>
@@ -162,6 +179,7 @@ export function Menu(
         class={[POPUP, 'max-w-72 min-w-48 p-orb-1']}
         onToggle={() => {
           if (!menu.matches(':popover-open')) return;
+          if (props.wide) menu.style.minWidth = `${button.offsetWidth}px`;
           place(button, menu);
           moveFocus(menu, 'Home');
         }}
@@ -175,39 +193,44 @@ export function Menu(
         </Show>
         <For each={props.items}>
           {(item) => (
-            <Show
-              when={item.href}
-              fallback={
-                <button
-                  type="button"
-                  role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
-                  aria-checked={
-                    item.checked === undefined ? undefined : item.checked ? 'true' : 'false'
-                  }
-                  tabindex={-1}
-                  disabled={item.disabled}
-                  onClick={() => choose(item)}
-                  class={[MENU_ROW, item.danger ? 'text-orb-danger' : 'text-orb-text']}
-                >
-                  <MenuWords item={item} />
-                </button>
-              }
-            >
-              {(href) => (
-                <a
-                  role="menuitem"
-                  href={href()}
-                  tabindex={-1}
-                  onClick={() => {
-                    menu.hidePopover?.();
-                    button.focus();
-                  }}
-                  class={[MENU_ROW, 'text-orb-text']}
-                >
-                  <MenuWords item={item} />
-                </a>
-              )}
-            </Show>
+            <>
+              <Show when={item.apart}>
+                <hr class="mx-orb-2 my-orb-1 border-orb-line" />
+              </Show>
+              <Show
+                when={item.href}
+                fallback={
+                  <button
+                    type="button"
+                    role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+                    aria-checked={
+                      item.checked === undefined ? undefined : item.checked ? 'true' : 'false'
+                    }
+                    tabindex={-1}
+                    disabled={item.disabled}
+                    onClick={() => choose(item)}
+                    class={[MENU_ROW, item.danger ? 'text-orb-danger' : 'text-orb-text']}
+                  >
+                    <MenuWords item={item} />
+                  </button>
+                }
+              >
+                {(href) => (
+                  <a
+                    role="menuitem"
+                    href={href()}
+                    tabindex={-1}
+                    onClick={() => {
+                      menu.hidePopover?.();
+                      button.focus();
+                    }}
+                    class={[MENU_ROW, 'text-orb-text']}
+                  >
+                    <MenuWords item={item} />
+                  </a>
+                )}
+              </Show>
+            </>
           )}
         </For>
         <Show when={props.note}>

@@ -19,7 +19,6 @@ import type { MeProfile } from '../../lib/auth';
 import { isAuthRequired } from '../../lib/auth-required';
 import { boardIn, panelOf } from '../../lib/nav/panel';
 import { loadPlaces } from '../../lib/nav/places';
-import { rememberPlace } from '../../lib/nav/resume';
 import { installViewMemory } from '../../lib/nav/view-memory';
 import { dismissToast, toast } from '../../lib/toasts';
 import { getMyWorkspaces, switchWorkspaceOrdered, type MyWorkspace } from '../../lib/workspaces';
@@ -50,8 +49,10 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
     if (!props.me()) return [];
     return getMyWorkspaces();
   });
-  const account = () => location.pathname === '/home' || location.pathname.startsWith('/home/');
   const pathWorkspace = () => location.pathname.match(/^\/w\/([^/]+)/)?.[1] ?? null;
+  /** In a workspace, but not in its settings (ADR-0060). */
+  const hasPane = () =>
+    pathWorkspace() !== null && !/^\/w\/[^/]+\/settings\/?$/.test(location.pathname);
   const workspaceId = () =>
     pathWorkspace() ?? (workspaces().find((w) => w.current) ?? workspaces()[0])?.id ?? null;
   // For the back arrow: the workspaces may still be on their way.
@@ -109,6 +110,7 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
   // Whether the pane is hidden lives on <html>: the pre-paint script puts it
   // back on every load, so the page never opens with the pane and drops it.
   const toggleLeft = () => {
+    if (!hasPane()) return;
     const root = document.documentElement;
     const button = document.activeElement?.closest('[data-left-button]');
     if (over() || covers()) setOver((open) => !open);
@@ -139,7 +141,7 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
     toggleLeft,
     openYou: () => {
       const pane = document.querySelector<HTMLElement>('.orb-left');
-      if (!pane?.offsetParent && !over()) toggleLeft();
+      if (pane && !pane.offsetParent && !over()) toggleLeft();
       requestAnimationFrame(() =>
         document.querySelector<HTMLButtonElement>('[data-you-menu]')?.click(),
       );
@@ -166,15 +168,6 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
       setOver(false);
     },
   );
-  // Where Orbit opens next time. Only once we know who is here: the page can
-  // be ready first, and the place would be kept under nobody's name.
-  createEffect(
-    () => (props.me() ? ([location.pathname, location.search] as const) : null),
-    (place) => {
-      if (place) rememberPlace(...place);
-    },
-  );
-
   /** The board of a panel that is not the page in the middle. */
   const foreign = () => {
     const panel = panelOf(location.pathname, location.search);
@@ -188,25 +181,27 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
         <Show when={over()}>
           <div class="fixed inset-0 z-40 bg-black/20" onClick={() => setOver(false)} />
         </Show>
-        <Loading fallback={<nav class="orb-left border-r border-orb-line bg-orb-bg-1" />}>
-          <Errored
-            fallback={(error) => {
-              if (!isAuthRequired(error())) throw error();
-              return <nav class="orb-left border-r border-orb-line bg-orb-bg-1" />;
-            }}
-          >
-            <LeftPane
-              me={props.me}
-              account={account}
-              workspaceId={workspaceId}
-              workspaces={workspaces}
-              onCollapse={toggleLeft}
-            />
-          </Errored>
-        </Loading>
+        <Show when={hasPane()}>
+          <Loading fallback={<nav class="orb-left border-r border-orb-line bg-orb-bg-1" />}>
+            <Errored
+              fallback={(error) => {
+                if (!isAuthRequired(error())) throw error();
+                return <nav class="orb-left border-r border-orb-line bg-orb-bg-1" />;
+              }}
+            >
+              <LeftPane
+                me={props.me}
+                workspaceId={workspaceId}
+                workspaces={workspaces}
+                onCollapse={toggleLeft}
+              />
+            </Errored>
+          </Loading>
+        </Show>
         <div class="flex min-w-0 flex-1 flex-col">
           <TopBar
             me={props.me}
+            pane={hasPane}
             workspaceId={shownWorkspace}
             workspaceName={shownWorkspaceName}
             onSearch={() => setPalette(true)}
@@ -232,7 +227,7 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
           <ConversationsHost me={props.me} workspaces={workspaces} />
         </LazyPanel>
         <LazyPanel name="hover-card" route="app">
-          <HoverHost workspaceId={shownWorkspace} />
+          <HoverHost me={props.me} workspaceId={shownWorkspace} />
         </LazyPanel>
         <LazyPanel name="pointer-menu" route="app">
           <AppMenu />

@@ -25,7 +25,7 @@ that is kept.
 | -------------------- | ----------------------------------------------------------------------------- | --------------------------- |
 | **The address**      | page, board, card, card tab, chat, expanded, filters, search words            | forever; can be shared      |
 | **The history step** | scroll of each area, what was under a glance, opened rows, keyboard selection | this tab, including refresh |
-| **The device**       | left pane open or not, panel width, unsent drafts, last place per workspace   | this browser                |
+| **The device**       | left pane open or not, panel width, unsent drafts, boards used lately         | this browser                |
 | **Your account**     | collapsed lists, workspace colour, sounds, shortcuts, mutes                   | every device                |
 
 A shared link carries only the first row. It never carries your scroll,
@@ -88,13 +88,13 @@ your filters' history or your collapsed lists.
 
 ## Opening Orbit
 
-| How you arrive                                | You get                                                |
-| --------------------------------------------- | ------------------------------------------------------ |
-| a fresh open or after signing in              | **the last page you were on** (`/open`), else **Home** |
-| the landing page, `/`                         | the landing page, signed in or not                     |
-| refresh, restored tab, back from another site | exactly where you were                                 |
-| a link, email or push                         | the target                                             |
-| the installed app, resumed                    | exactly where you were                                 |
+| How you arrive                                | You get                            |
+| --------------------------------------------- | ---------------------------------- |
+| a fresh open or after signing in              | **Home** (`/open`)                 |
+| the landing page, `/`                         | the landing page, signed in or not |
+| refresh, restored tab, back from another site | exactly where you were             |
+| a link, email or push                         | the target                         |
+| the installed app, resumed                    | exactly where you were             |
 
 ## Phones and the installed app
 

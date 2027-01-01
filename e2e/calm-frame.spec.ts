@@ -63,7 +63,7 @@ test('a phone gives the page its whole width, and a button opens the left pane',
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await gotoHydrated(page, '/home');
+  await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}`);
   expect(await page.getByRole('main').boundingBox()).toMatchObject({ x: 0, width: 390 });
   await page.getByRole('button', { name: 'Open the left pane' }).click();
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();

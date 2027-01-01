@@ -116,7 +116,7 @@ const ALLOW = {
     'setConversationLevel',
   ],
   'src/components/conversations/workspace-words.ts': ['getCrossBoardCards'],
-  'src/components/profile/PersonActions.tsx': ['openDirect'],
+  'src/components/conversations/write-to.ts': ['openDirect'],
   'src/components/board/route/create-board-actions.ts': ['retireBoard', 'setBoardAccess'],
   'src/components/board/route/create-board-ops.ts': [
     'createCard',

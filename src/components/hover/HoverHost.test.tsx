@@ -4,6 +4,7 @@ import { flush } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { EntityContext, createEntityStore } from '../../lib/entity-store';
+import type { MeProfile } from '../../lib/auth';
 import type { HoverDetail } from '../../lib/hover-detail';
 import HoverHost from './HoverHost';
 
@@ -39,7 +40,9 @@ function setup(chip: string) {
   document.body.append(holder);
   const view = render(() => (
     <EntityContext value={store}>
-      <Router>{() => <HoverHost workspaceId={() => 'w1'} />}</Router>
+      <Router>
+        {() => <HoverHost me={() => ({ id: 'me' }) as MeProfile} workspaceId={() => 'w1'} />}
+      </Router>
     </EntityContext>
   ));
   const open = async () => {
@@ -65,7 +68,22 @@ it('says who a person is, with controls of its own', async () => {
   expect(screen.getByText('Open profile').getAttribute('href')).toBe('/w/w1/p/p-mia');
   expect(screen.getByText('Copy email').tagName).toBe('BUTTON');
   expect(screen.getByText('Copy link').tagName).toBe('BUTTON');
+  expect(screen.getByText('Message').tagName).toBe('BUTTON');
   done();
+});
+
+it('offers no message to yourself, or without a workspace in common', async () => {
+  for (const detail of [
+    { ...MIA, person: { ...MIA.person, id: 'me' } },
+    { ...MIA, personId: null, workspaceId: null },
+  ]) {
+    answers.fresh = Promise.resolve(detail);
+    const { open, done } = setup('<span data-user-id="mia">Mia</span>');
+    await open();
+    expect(screen.getByText('Open profile')).toBeTruthy();
+    expect(screen.queryByText('Message')).toBeNull();
+    done();
+  }
 });
 
 it('shows what is known at once, offline what was saved, and hears of a rename', async () => {

@@ -95,6 +95,8 @@ export function HoverCard(props: {
   /** Where "Open" goes: a card may open beside the page you are on. */
   href: string;
   onDone: () => void;
+  /** Writes to the person the card is about; absent where that is not possible. */
+  onMessage?: () => void;
 }) {
   /** A plain click leaves this page; a new tab leaves the card where it is. */
   const go = (event: MouseEvent) => {
@@ -123,6 +125,11 @@ export function HoverCard(props: {
         <Skeleton class="h-10 w-full" />
       </Show>
       <div class="mt-auto flex items-center gap-orb-1 pt-orb-1">
+        <Show when={props.onMessage}>
+          <Button size="sm" onClick={() => props.onMessage?.()}>
+            Message
+          </Button>
+        </Show>
         <a
           href={props.href}
           target={props.detail.kind === 'link' ? '_blank' : undefined}

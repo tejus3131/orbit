@@ -10,7 +10,8 @@ const shot = async (page: Page, name: string) => {
   const folder = process.env.SHOTS;
   if (folder && existsSync(folder)) await page.screenshot({ path: `${folder}/${name}.png` });
 };
-const activity = (page: Page) => page.locator('[data-activity] .orb-mark');
+const activity = (page: Page) =>
+  page.locator('[data-activity] .orb-mark:not([data-state="still"])');
 /** Keep every matching call waiting. */
 async function hold(page: Page, name: string): Promise<Route[]> {
   const held: Route[] = [];

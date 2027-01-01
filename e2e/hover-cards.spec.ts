@@ -47,6 +47,19 @@ test('the card of a person stays for the pointer, copies and opens', async ({ pa
   await expect(shown(page)).toHaveCount(0);
 });
 
+test('Message on the card of a person opens the conversation', async ({ page }) => {
+  await gotoHydrated(page, people);
+  const main = page.getByRole('main');
+  const message = (card: Locator) => card.getByRole('button', { name: 'Message', exact: true });
+  const mine = await pointAt(page, main.getByRole('link', { name: 'Olivia Owner' }).first());
+  await expect(mine).toContainText('owner@example.test');
+  await expect(message(mine)).toHaveCount(0);
+  const card = await pointAt(page, main.getByRole('link', { name: 'Mia Member' }).first());
+  await message(card).click();
+  await expect(page).toHaveURL(/\/c\/[\w-]+$/);
+  await expect(page.getByRole('navigation', { name: 'You are here' })).toContainText('Mia Member');
+});
+
 test('it closes when the pointer goes, on Escape and on a press beside it', async ({ page }) => {
   await gotoHydrated(page, people);
   const mia = page.getByRole('main').getByRole('link', { name: 'Mia Member' }).first();

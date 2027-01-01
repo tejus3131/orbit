@@ -128,7 +128,7 @@ test('sign out ends only this device; all devices ends every one — MCP connect
     // The consent redirect left pageA on the fake client's callback —
     // come back to the app before driving its UI.
     const signedOutNav = (page: Page) =>
-      expect(page.getByRole('navigation').getByRole('link', { name: 'Sign in' })).toBeVisible();
+      expect(page.getByRole('link', { name: 'Sign in' }).first()).toBeVisible();
 
     await test.step('the menu sign-out is local: this device signs out, the other stays signed in', async () => {
       await gotoHydrated(pageA, '/home');

@@ -1,6 +1,6 @@
 # ADR-0055: The left pane is workspaces on top, and boards, channels and people below
 
-**Status:** Accepted · **Date:** 2027-01-01 · **Implementation:** implemented (`src/components/frame/LeftPane.tsx`, `WorkspaceSquares.tsx`, `RecentBoards.tsx`)
+**Status:** Superseded by [ADR-0060](./0060-only-a-workspace-has-a-left-pane.md) · **Date:** 2027-01-01 · **Implementation:** implemented (`src/components/frame/LeftPane.tsx`, `WorkspaceSquares.tsx`, `RecentBoards.tsx`)
 
 **Type:** Decision · **Owner:** Tejus Gupta · **Describes:** current · **Last verified:** 2027-01-01
 
