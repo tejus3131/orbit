@@ -450,6 +450,11 @@ copy and asks again. A text that was approved cannot be changed.
 **To go on** after a failure or the limit of 50 a day, do nothing: `email-queue`
 (W13) does. Nobody gets an email twice.
 
+**To send one now**, or to change the time between two: Actions → `send-emails` →
+Run workflow, from `main`. Name the email and tick **Send now**; it may already
+wait in the queue. Or leave the name empty and write the hours. Both ask for the
+`production` approval.
+
 ### W13 — `email-queue` (cron, every half hour; workflow_dispatch)
 
 Asks production to send the approved email whose turn it is. No secret, no

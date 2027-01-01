@@ -18,7 +18,10 @@ order.
 - **Approving an email puts it into a queue.** Nothing else has to be done, and
   more can be added at any time.
 - **One at a time, six hours apart.** The next one starts six hours after the last
-  copy of the one before went out. It is checked every half hour.
+  copy of the one before went out. It is checked every half hour. The six can be
+  changed, from 0 to 168.
+- **"Send now"** puts one email before all others, and it waits for nothing. It
+  still needs its approval, and the limit of 50 a day still holds.
 - **The most important first:** the terms and the privacy policy, then releases,
   then the blog; within a kind the older one.
 - **An important one without an answer holds the others for a day,** so that the

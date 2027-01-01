@@ -809,16 +809,30 @@ isOneToOne: false
       referencedColumns: ["key"]
     }
                   ]
-                },"news_emails": {
+                },"news_email_settings": {
                   Row: {
-                    "approved_at": string | null,"created_at": string,"finished_at": string | null,"html": string,"key": string,"plain": string,"subject": string,"tested_at": string | null
+                    "gap_hours": number,"only_row": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "approved_at"?: string | null,"created_at"?: string,"finished_at"?: string | null,"html": string,"key": string,"plain": string,"subject": string,"tested_at"?: string | null
+                    "gap_hours"?: number,"only_row"?: boolean
                   }
                   Update: {
-                    "approved_at"?: string | null,"created_at"?: string,"finished_at"?: string | null,"html"?: string,"key"?: string,"plain"?: string,"subject"?: string,"tested_at"?: string | null
+                    "gap_hours"?: number,"only_row"?: boolean
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"news_emails": {
+                  Row: {
+                    "approved_at": string | null,"created_at": string,"finished_at": string | null,"html": string,"key": string,"plain": string,"send_now": boolean,"subject": string,"tested_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "approved_at"?: string | null,"created_at"?: string,"finished_at"?: string | null,"html": string,"key": string,"plain": string,"send_now"?: boolean,"subject": string,"tested_at"?: string | null
+                  }
+                  Update: {
+                    "approved_at"?: string | null,"created_at"?: string,"finished_at"?: string | null,"html"?: string,"key"?: string,"plain"?: string,"send_now"?: boolean,"subject"?: string,"tested_at"?: string | null
                   }
                   Relationships: [
                     

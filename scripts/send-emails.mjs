@@ -5,7 +5,9 @@
 //   node scripts/send-emails.mjs show <name…>       their text, as Markdown
 //   node scripts/send-emails.mjs test <name…>       one copy to our own address
 //   node scripts/send-emails.mjs approve <name…>    into the queue; the first one goes
-//                                                   out now
+//                                                   out now. With SEND_NOW=true
+//                                                   it waits for nothing
+//   node scripts/send-emails.mjs gap <hours>        between two emails, from now on
 //   node scripts/send-emails.mjs next               the email whose turn it is, every
 //                                                   half hour (ADR-0062)
 //
@@ -105,7 +107,8 @@ async function approve(name) {
   // What is sent is what was read: the same text as in the test copy.
   const { subject, html, text: plain } = render(name);
   const [row] = database(`
-    update public.news_emails set approved_at = coalesce(approved_at, now())
+    update public.news_emails set approved_at = coalesce(approved_at, now()),
+           send_now = send_now or ${environment.SEND_NOW === 'true'}
      where key = ${text(name)} and tested_at is not null
        and subject = ${text(subject)} and html = ${text(html)} and plain = ${text(plain)}
     returning key`);
@@ -131,6 +134,13 @@ if (mode === 'changed') {
       )
     : '';
   console.log([...files.matchAll(/content\/emails\/(.+)\.md/g)].map((match) => match[1]).join(' '));
+} else if (mode === 'gap') {
+  const hours = Number(names[0]);
+  if (!names[0] || !Number.isInteger(hours) || hours < 0 || hours > 168) {
+    throw new Error('Hours between two emails: a whole number from 0 to 168');
+  }
+  database(`update public.news_email_settings set gap_hours = ${hours} returning gap_hours`);
+  console.log(`From now on ${hours} hours between two emails`);
 } else if (mode === 'next') {
   await sendUntilDone(null);
 } else {
@@ -145,6 +155,6 @@ if (mode === 'changed') {
       );
     } else if (mode === 'test') await testCopy(name);
     else if (mode === 'approve') await approve(name);
-    else throw new Error('changed, show, test, approve or next?');
+    else throw new Error('changed, show, test, approve, gap or next?');
   }
 }
