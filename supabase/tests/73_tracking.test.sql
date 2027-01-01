@@ -1,7 +1,7 @@
 -- 0173: the hourly numbers, who may take them, and that nobody's words are in them.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(9);
+select plan(10);
 
 set local role authenticated;
 select throws_ok($$ select public.take_system_snapshot() $$, '42501', null, 'people cannot take them');
@@ -17,6 +17,7 @@ select ok((select s->'jobs' @> '[{"name":"purge-deleted-accounts"}]' from taken)
 select ok((select jsonb_array_length(s->'workspaces') > 0 from taken), 'the first of a day has every workspace');
 select ok((select s::text not like '%Zebra%' from taken), 'and no names people gave');
 select ok((select s::text !~ '[0-9a-f]{8}-[0-9a-f]{4}-' from taken), 'nor an id of anyone or anything');
+select ok((select s->'queries' @> '[{"target":"(console and migrations)"}]' from taken), 'and it says whose the work on no table of ours is');
 select is(public.take_system_snapshot(), null, 'a second one within the hour is nothing');
 select * from finish();
 rollback;

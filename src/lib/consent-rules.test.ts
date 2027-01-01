@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { consentOf, mayAskAgain, mustAcceptTerms, TERMS_VERSION } from './consent-rules';
+import {
+  consentOf,
+  mayAskAgain,
+  mustAcceptTerms,
+  nameToSend,
+  TERMS_VERSION,
+} from './consent-rules';
 
 const DAY = 24 * 60 * 60_000;
 const at = Date.parse('2027-01-01T00:00:00Z');
@@ -43,4 +49,23 @@ it('sends people to the welcome page for new or changed terms only', () => {
   expect(mustAcceptTerms({ consent: { ...consent, terms: '2025-01-01' } })).toBe(true);
   expect(mustAcceptTerms({})).toBe(false); // a profile saved by an older version
   expect(mustAcceptTerms(null)).toBe(false);
+});
+
+describe('the name analytics may show', () => {
+  const yes = { terms: TERMS_VERSION, tracking: true, askAgain: false };
+  it.each([
+    ['after a yes', { display_name: ' Ada ', consent: yes }, 'Ada'],
+    ['not after a no', { display_name: 'Ada', consent: { ...yes, tracking: false } }, null],
+    [
+      'not after a yes to older terms',
+      { display_name: 'Ada', consent: { ...yes, terms: '1' } },
+      null,
+    ],
+    ['not from a profile that knows no answer', { display_name: 'Ada' }, null],
+    ['not an email address', { display_name: 'ada@orbit.test', consent: yes }, null],
+    ['not an empty name', { display_name: ' ', consent: yes }, null],
+    ['not for a visitor', null, null],
+  ])('%s', (_, me, name) => {
+    expect(nameToSend(me)).toBe(name);
+  });
 });

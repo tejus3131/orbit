@@ -33,7 +33,8 @@ function fakeSdk() {
       granted = false;
       calls.push('reset');
     },
-    identify: (id) => void calls.push(`identify ${id}`),
+    identify: (id, person) =>
+      void calls.push(`identify ${id}${person ? ` as ${person.name}` : ''}`),
     register: () => void calls.push('register'),
     capture: (event) => void calls.push(event),
     setPersonPropertiesForFlags: () => {},
@@ -62,6 +63,18 @@ describe('what the SDK is told', () => {
     runtime.reset();
     expect(calls).toEqual(['reset', 'in', 'register']);
     expect(granted()).toBe(true);
+    runtime.identify('user-2');
+    expect(calls.at(-1)).toBe('identify user-2');
+  });
+
+  it('a name waits for the yes too, and does not pass to the next account', () => {
+    const { sdk, calls } = fakeSdk();
+    const runtime = consentingRuntime(sdk, null);
+    runtime.identify('user-1', { name: 'Ada' });
+    expect(calls).toEqual(['register']);
+    runtime.setChoice('on');
+    expect(calls.at(-1)).toBe('identify user-1 as Ada');
+    runtime.reset();
     runtime.identify('user-2');
     expect(calls.at(-1)).toBe('identify user-2');
   });

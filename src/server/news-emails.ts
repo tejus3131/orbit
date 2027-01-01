@@ -5,7 +5,7 @@ import { env } from 'virtual:solid-env/server';
 
 import { brand } from '../lib/brand';
 import { UNSUBSCRIBE } from '../lib/emails';
-import { sendEvents } from './events';
+import { emailSent } from './events';
 import { serverLog } from './logger';
 import { createSupabaseServiceClient } from './supabase';
 
@@ -14,7 +14,7 @@ const PER_CALL = 10;
 type Text = { subject: string; html: string; plain: string };
 
 const recorded = (ok: boolean, status: number | null, test: boolean) =>
-  sendEvents([{ event: 'email_sent', properties: { kind: test ? 'test' : 'news', ok, status } }]);
+  emailSent(test ? 'test' : 'news', ok, status);
 
 async function send(to: string, text: Text, idempotencyKey: string, stop: string | null) {
   const link = stop ?? brand.url;

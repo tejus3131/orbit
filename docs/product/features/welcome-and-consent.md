@@ -47,15 +47,17 @@ flowchart TD
 
 ## Being recorded
 
-| Who                      | Where the answer is      | What is sent                                    |
-| ------------------------ | ------------------------ | ----------------------------------------------- |
-| Visitor, no answer or no | nowhere, or this browser | counts: no cookie, no id, no recording          |
-| Visitor who said yes     | this browser             | visits and recordings under a random id         |
-| Account, not asked or no | `account_consents`       | counts; server and agent calls without a person |
-| Account that said yes    | `account_consents`       | everything about use, linked to the account     |
+| Who                      | Where the answer is      | What is sent                                                     |
+| ------------------------ | ------------------------ | ---------------------------------------------------------------- |
+| Visitor, no answer or no | nowhere, or this browser | counts: no cookie, no id, no recording                           |
+| Visitor who said yes     | this browser             | visits and recordings under a random id                          |
+| Account, not asked or no | `account_consents`       | counts; server and agent calls without a person                  |
+| Account that said yes    | `account_consents`       | everything about use, linked to the account and its display name |
 
 - The browser follows the account's answer (`TrackingNotice`), so a second device
-  never asks again. `FlagSync` names the account to PostHog only after a yes.
+  never asks again. `FlagSync` names the account to PostHog only after a yes,
+  with its display name when the yes was to the terms in force, and never an email
+  address ([ADR-0063](../../decisions/0063-a-display-name-in-analytics.md)).
 - The web server knows it from the cookie `ob_rec`, which holds the account's id, so
   one person's yes never counts for the next on a shared browser
   (`src/server/recorded.ts`). The agent server reads it with the token.

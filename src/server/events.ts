@@ -50,3 +50,13 @@ export async function deliver(events: ServerEvent[]): Promise<void> {
 export function sendEvents(events: ServerEvent[]): void {
   void runDetached(deliver(events));
 }
+
+/** An email was handed to the service that sends it, or refused by it. Never to
+ *  whom. Every email Orbit sends comes through here, or a broken one goes unseen. */
+export function emailSent(
+  kind: 'sign_in' | 'invite' | 'news' | 'test',
+  ok: boolean,
+  status: number | null,
+): void {
+  sendEvents([{ event: 'email_sent', properties: { kind, ok, status } }]);
+}

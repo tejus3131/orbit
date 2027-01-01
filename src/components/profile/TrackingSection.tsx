@@ -12,9 +12,9 @@ export function TrackingSection() {
       title="Usage recording"
       hint={
         <>
-          With your yes we record how you use Orbit, to make it better: pages, clicks, errors and
-          the screen with all text hidden. What you write is never sent, and we never sell it.
-          Without it, everything works the same.{' '}
+          With your yes we record how you use Orbit, with your name, to make it better: pages,
+          clicks, errors and the screen with all text hidden. What you write is never sent, and we
+          never sell it. Without it, everything works the same.{' '}
           <a href={USAGE_DATA} class="underline underline-offset-2 hover:text-orb-text">
             What we record
           </a>

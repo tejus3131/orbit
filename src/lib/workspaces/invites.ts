@@ -7,6 +7,7 @@ import { stringifySetCookie } from 'cookie';
 import { createSupabaseRequestClient, createSupabaseServiceClient } from '../../server/supabase';
 import { requireFreshUser } from '../require-user';
 import { friendlyError } from '../../server/friendly';
+import { emailSent } from '../../server/events';
 import { pushNotifications } from '../../server/notify';
 import { orbitFromPostgrest, OrbitError } from '../errors/catalogue';
 import { logError } from '../logger';
@@ -32,8 +33,10 @@ async function sendInviteEmail(to: string, workspaceName: string, acceptUrl: str
         ...renderEmail(inviteEmail(brand, workspaceName, acceptUrl), brand),
       }),
     });
+    emailSent('invite', response.ok, response.status);
     return response.ok;
   } catch {
+    emailSent('invite', false, null);
     return false;
   }
 }

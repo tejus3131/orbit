@@ -7,6 +7,7 @@ import { revalidate } from '@solidjs/router';
 import { createEffect, createMemo, onSettled } from 'solid-js';
 
 import type { MeProfile } from '../lib/auth';
+import { nameToSend } from '../lib/consent-rules';
 import { startUnhandledErrorReporting } from '../lib/errors/report';
 import { syncFlagClient, type FlagSyncState } from '../lib/flags/client';
 import { FLAG_COUNT } from '../lib/flags/registry';
@@ -82,6 +83,7 @@ export function FlagSync(props: { me: () => MeProfile | null }) {
 
   const state = (): FlagSyncState => ({
     userId: linkedTo(props.me()),
+    name: nameToSend(props.me()),
     workspaceId: workspaces().find((w) => w.current)?.id ?? null,
   });
 

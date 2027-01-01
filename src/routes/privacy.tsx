@@ -16,11 +16,11 @@ export default function PrivacyPolicy() {
       title={`Privacy Policy — ${brand.name}`}
       description={`How ${brand.name} handles your personal data: what we collect, why, what we record about your use, who receives it, how long we keep it, and your rights.`}
       path="/privacy"
-      updated="January 1, 2027"
+      updated="January 2, 2027"
       lead={`What personal data we collect when you use ${brand.name}, why, who receives it, and the rights you have.`}
       inShort={[
         `${brand.name} is a personal project, not a business. It is free, shows no ads, and never sells your data.`,
-        'If you say yes, we record how you use it, linked to your account, to make it better. If you say no, everything still works.',
+        'If you say yes, we record how you use it, linked to your account and your display name, to make it better. If you say no, everything still works.',
         'What you write is never sent to analytics.',
         'Direct messages and private channels are only for the people in them. Workspace owners cannot read them. An AI agent can read them only if a person in them allowed their own agent to. When somebody in them puts the link of a message into another conversation, everyone there can read that one message.',
         'You can export your data, delete your account and turn recording off yourself.',
@@ -86,8 +86,9 @@ export default function PrivacyPolicy() {
                     device, browser and approximate location, and recordings of your screen in{' '}
                     {brand.name}. In recordings all text, fields and images are hidden: they show
                     layout and movement. We ask when you create your account, and the answer is up
-                    to you. With a yes, all of this is linked to your account, on every device you
-                    sign in on, and so are the requests our servers answer for you. Without one, we
+                    to you. With a yes, all of this is linked to your account and your display name,
+                    on every device you sign in on, and so are the requests our servers answer for
+                    you. We send the name so that we can tell who met a problem. Without a yes, we
                     only count use, without cookies, an id or a recording. After a no we may ask
                     again: in India and the United States after a day, then less and less often, and
                     in the end every second week; elsewhere after six months.
@@ -164,7 +165,7 @@ export default function PrivacyPolicy() {
           </li>
           <li>
             <strong>PostHog Cloud US</strong> (analytics, recordings, logs and traces) — receives
-            the usage, agent and log records described above.
+            the usage, agent and log records described above and, with your yes, your display name.
           </li>
           <li>
             <strong>Resend</strong> (email) — sends invite and sign-in emails when you request them,

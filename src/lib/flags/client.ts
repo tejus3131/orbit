@@ -12,7 +12,8 @@ import { telemetryRuntime } from '../telemetry';
 /** The structural slice of posthog-js the flag lifecycle drives (and
  *  the seam tests inject). */
 export type FlagClient = {
-  identify(distinctId: string): void;
+  /** `name` is what PostHog shows for the person instead of the id. */
+  identify(distinctId: string, person?: { name: string }): void;
   /** Sign-out: clears the distinct ID, stored overrides, and flag state. */
   reset(): void;
   /** Transient per-evaluation overrides — not persisted on the person,
@@ -42,13 +43,15 @@ export function flagClient(): FlagClient | null {
 /** The identity/workspace state FlagSync feeds the client each turn. */
 export type FlagSyncState = {
   userId: string | null;
+  /** The display name, only when they agreed to send it. */
+  name?: string | null;
   workspaceId: string | null;
 };
 
 /** Drive the client SDK through an identity/workspace transition (the
  *  contract's override lifecycle):
  *  - sign-in / account switch → identify (the stable user UUID is the
- *    PostHog distinct ID — never email);
+ *    PostHog distinct ID — never email), and again for a new name;
  *  - workspace switch → setPersonPropertiesForFlags (reloads by default);
  *  - workspace cleared while signed in → resetPersonPropertiesForFlags
  *    + an explicit reload (the web SDK does not reload on reset);
@@ -66,7 +69,9 @@ export function syncFlagClient(prev: FlagSyncState | undefined, next: FlagSyncSt
     if (prev !== undefined && prev.userId !== null) client.reset();
     return;
   }
-  if (userChanged) client.identify(next.userId);
+  if (userChanged || prev.name !== next.name) {
+    client.identify(next.userId, next.name ? { name: next.name } : undefined);
+  }
   const workspaceChanged = userChanged || prev.workspaceId !== next.workspaceId;
   if (!workspaceChanged) return;
   if (next.workspaceId) {

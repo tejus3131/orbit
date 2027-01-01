@@ -178,8 +178,8 @@ function WelcomeForm(props: { profile: () => MeProfile; next: string }) {
                 onChange={setTracking}
               />
               <p class="pl-6 text-orb-sm text-orb-text-2">
-                Let us record how you use it: pages, clicks, errors, and the screen with all text
-                hidden. Never what you write, and we never sell it.{' '}
+                Let us record how you use it, with your name: pages, clicks, errors, and the screen
+                with all text hidden. Never what you write, and we never sell it.{' '}
                 <a href={USAGE_DATA} target="_blank" class={LINK}>
                   How it works
                 </a>

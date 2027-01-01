@@ -69,7 +69,7 @@ function dispatch(method: keyof TelemetryRuntime, args: unknown[]): void {
 /** The buffered stand-in: same surface, calls replayed on SDK arrival. */
 function bufferedRuntime(): TelemetryRuntime {
   return {
-    identify: (id: string) => dispatch('identify', [id]),
+    identify: (id, person) => dispatch('identify', [id, person]),
     reset: () => dispatch('reset', []),
     setPersonPropertiesForFlags: (properties) =>
       dispatch('setPersonPropertiesForFlags', [properties]),

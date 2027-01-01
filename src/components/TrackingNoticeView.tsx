@@ -31,8 +31,8 @@ export function TrackingNoticeView(props: { again: boolean; onClose: () => void 
     >
       <h2 class="font-semibold">Help make {brand.name} better?</h2>
       <p class="mt-orb-1 text-orb-text-2">
-        May we record how you use it: pages, clicks, errors, and the screen with all text hidden?
-        Never what you write, and we never sell it.{' '}
+        May we record how you use it{props.again ? ', with your name' : ''}: pages, clicks, errors,
+        and the screen with all text hidden? Never what you write, and we never sell it.{' '}
         <a href={USAGE_DATA} class="underline underline-offset-2 hover:text-orb-text">
           How it works
         </a>
