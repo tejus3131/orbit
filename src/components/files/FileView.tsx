@@ -3,8 +3,9 @@
 import { For, Match, Show, Switch, createEffect, createSignal, lazy } from 'solid-js';
 import type { JSX } from '@solidjs/web';
 
-import { fileSize, type FileRef } from '../../lib/file-refs';
+import { fileKind, fileSize, type FileRef } from '../../lib/file-refs';
 import { knownFile, wantFiles, type FileInfo } from '../../lib/files';
+import { track } from '../../lib/telemetry';
 import { Icon } from '../ui/Icon';
 import { FOCUS } from '../ui/styles';
 import { LazyPanel } from '../LazyPanel';
@@ -19,6 +20,10 @@ export function FileView(props: { file: FileRef; actions?: JSX.Element }) {
   const info = () => knownFile(props.file.id);
   const url = () => (broken() ? null : info()?.url);
   const kind = () => info()?.mime.split('/')[0];
+  const open = () => {
+    track('file_opened', { kind: fileKind(info()?.mime ?? '') });
+    setLarge(true);
+  };
   /** The room it will need, before it is there. */
   const shape = (it: FileInfo | undefined) =>
     it?.width && it.height
@@ -46,7 +51,7 @@ export function FileView(props: { file: FileRef; actions?: JSX.Element }) {
               'flex w-72 max-w-full min-w-0 items-center gap-orb-2 px-orb-3 py-orb-2 text-left',
               { 'hover:border-orb-line-2': !!url() },
             ]}
-            onClick={() => setLarge(true)}
+            onClick={open}
           >
             <Icon name="file" />
             <span class="min-w-0 flex-1">
@@ -69,7 +74,7 @@ export function FileView(props: { file: FileRef; actions?: JSX.Element }) {
               class={[FRAME, FOCUS, 'max-w-full cursor-zoom-in overflow-hidden']}
               style={shape(info())}
               aria-label={`Open ${props.file.name}`}
-              onClick={() => setLarge(true)}
+              onClick={open}
             >
               <img
                 src={src()}
@@ -91,7 +96,7 @@ export function FileView(props: { file: FileRef; actions?: JSX.Element }) {
                 'relative aspect-video w-80 max-w-full cursor-pointer overflow-hidden bg-black',
               ]}
               aria-label={`Play ${props.file.name}`}
-              onClick={() => setLarge(true)}
+              onClick={open}
             >
               {/* The time asks for a picture: a phone shows none by itself. */}
               <video

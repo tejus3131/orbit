@@ -1,6 +1,7 @@
 // A click on a message's chip. Its address (`/m/:id`) works everywhere; here
 // the conversation is one step away, so the board does not close and open again.
 import { showToast } from '../../lib/toasts';
+import { track } from '../../lib/telemetry';
 import { messageHref, messagePlace } from '../../lib/nav/message-place';
 
 /** True when the click was on such a chip and is being answered. */
@@ -24,6 +25,7 @@ export function openMessageChip(
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button > 0)
     return true;
   event.preventDefault();
+  track('link_opened', { kind: 'message' });
   void messagePlace(id)
     // No answer: the page behind the address says why.
     .catch(() => undefined)

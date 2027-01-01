@@ -304,7 +304,12 @@ export function createChatMessages(
         },
         // The board chat's behavior event (a card comment is a different
         // surface; the board chat is the collaboration pulse).
-        telemetry: () => source.onSent(props.boardId, body.length),
+        telemetry: () =>
+          source.onSent(props.boardId, {
+            length: body.length,
+            reply: !!answered,
+            files: files.length,
+          }),
         echo: (durable) => durable.list.some((row) => row.client_op === clientOp),
       },
       record.id,

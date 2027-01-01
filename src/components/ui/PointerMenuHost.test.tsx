@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@solidjs/router', () => ({ useLocation: () => ({ pathname: '/', search: '' }) }));
 
+import { setTelemetryRuntimeForTests, type TelemetryRuntime } from '../../lib/telemetry';
 import PointerMenuHost from './PointerMenuHost';
 import { closePointerMenu, openOnRightClick, pointerMenu, type PointerItem } from './pointer-menu';
 
@@ -11,7 +12,7 @@ const ask = (items: PointerItem[], html = '<p>Words</p>') => {
   const row = document.createElement('div');
   row.innerHTML = html;
   row.addEventListener('contextmenu', (event) =>
-    openOnRightClick(event, { label: 'This card', from: row, items: () => items }),
+    openOnRightClick(event, { label: 'This card', on: 'card', from: row, items: () => items }),
   );
   document.body.append(row);
   return row;
@@ -27,6 +28,7 @@ beforeEach(() => {
   render(() => <PointerMenuHost />);
 });
 afterEach(() => {
+  setTelemetryRuntimeForTests(null);
   closePointerMenu();
   flush();
   document.body.innerHTML = '';
@@ -48,6 +50,8 @@ describe('the menu at the pointer', () => {
 
   it('opens a group in its place on a phone, and goes back', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const capture = vi.fn();
+    setTelemetryRuntimeForTests({ capture } as unknown as TelemetryRuntime);
     const onSelect = vi.fn();
     const row = ask([
       {
@@ -61,6 +65,10 @@ describe('the menu at the pointer', () => {
     fireEvent.click(screen.getByText('Mia'));
     flush();
     expect(onSelect).toHaveBeenCalledOnce();
+    // The group is counted; whose name it was is not sent.
+    expect(capture.mock.calls).toEqual([
+      ['menu_used', { on: 'card', item: 'Assign', how: 'right_click' }],
+    ]);
     expect(screen.getByText('Mia')).toBeTruthy();
     fireEvent.keyDown(screen.getByText('Mia'), { key: 'Escape' });
     flush();

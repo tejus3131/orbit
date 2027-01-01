@@ -82,7 +82,8 @@ inaccessible comment answers a typed `NotFoundError`
 
 ## Telemetry
 
-`comment_created` is in the playbook taxonomy but not in code. The
+`comment_created` (`board_id`, length bucket, whether it is a reply, how many
+files), fired when the echo retires. The
 `card-comments-open` perf mark → `panel_open`.
 
 ## Known gaps

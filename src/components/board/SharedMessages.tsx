@@ -4,6 +4,7 @@ import { For, Show, createEffect, createMemo } from 'solid-js';
 import { splitFiles } from '../../lib/file-refs';
 import { renderMarkdown, type MarkdownContext } from '../../lib/markdown';
 import { linksToMessage, sharedIn, wantShared } from '../../lib/shared-messages';
+import { track } from '../../lib/telemetry';
 import { MessageFiles } from '../files/FileView';
 import { Avatar } from '../ui/Avatar';
 import { FOCUS } from '../ui/styles';
@@ -78,6 +79,7 @@ export function SharedMessages(props: {
                 <Show when={one().canOpen} fallback={`From ${one().place}`}>
                   <a
                     href={`/m/${one().id}`}
+                    onClick={() => track('link_opened', { kind: 'shared_message' })}
                     class={['rounded-orb-xs hover:text-orb-text hover:underline', FOCUS]}
                   >
                     Open in {one().place}

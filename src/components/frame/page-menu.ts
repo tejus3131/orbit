@@ -34,6 +34,7 @@ export function openForPage(event: MouseEvent): void {
   const alone = !row && itemsUnder(target).length === 0;
   openOnRightClick(event, {
     label: row ? 'This row' : 'This page',
+    on: row ? 'row' : 'page',
     items: () => row?.items ?? (alone ? ofPage() : []),
     about: row?.row,
     from: document.activeElement as HTMLElement | null,

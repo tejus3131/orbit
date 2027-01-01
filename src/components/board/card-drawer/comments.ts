@@ -5,6 +5,7 @@
 // move, no behaviour change): state that must survive tab switches
 // (drafts, armed deletes, loaded older pages) cannot live in a
 // tab-gated panel, whose disposal would reset it.
+import { captureCommentCreated } from '../../../lib/telemetry';
 import { joinFiles, splitFiles, type FileRef } from '../../../lib/file-refs';
 import { createEffect, createSignal, onCleanup } from 'solid-js';
 
@@ -415,6 +416,13 @@ export function createCardComments(
           const row = durable.list.find((entry) => entry.client_op === payload.clientOp);
           return row ? { [payload.tempId]: row.id } : {};
         },
+        telemetry: () =>
+          captureCommentCreated({
+            boardId: props.boardId,
+            length: body.length,
+            reply: !!answered,
+            files: files.length,
+          }),
         echo: (durable) => durable.list.some((row) => row.client_op === payload.clientOp),
       },
       record.id,
