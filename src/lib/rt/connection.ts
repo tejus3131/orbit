@@ -43,6 +43,7 @@ import { onTopicBeat, readTopicVersions } from './topic-versions';
 import type { FoldEvent } from '../board-fold';
 import type { BoardSummary } from '../boards';
 import { browserClient, realtimeAuthToken } from '../supabase-client';
+import { closeTopic, openTopic } from './shared-topic';
 import {
   decodeRtEnvelope,
   envelopeBytes,
@@ -458,7 +459,7 @@ export function createRtTransport(options: RtTransportOptions): RtTransport {
         state.version = versions.get(scopeKey(state.scope)) ?? 1;
       }
       const topic = dataTopic(state.scope, state.version);
-      const channel = client.channel(topic, { config: { private: true } });
+      const channel = openTopic(client, topic);
       state.channel = channel;
       channel.on('broadcast', { event: '*' }, (message: { payload: unknown }) => {
         onBroadcast(state, message?.payload);
@@ -511,7 +512,7 @@ export function createRtTransport(options: RtTransportOptions): RtTransport {
     const channel = state.channel;
     if (channel) {
       state.channel = null;
-      void client?.removeChannel(channel);
+      closeTopic(channel);
     }
     options.onStatus?.(state.scope, 'closed');
     options.onDenied?.(state.scope);
@@ -523,7 +524,7 @@ export function createRtTransport(options: RtTransportOptions): RtTransport {
     if (state.channel !== failed) return;
     state.channel = null;
     state.subscribed = false;
-    void client?.removeChannel(failed);
+    closeTopic(failed);
     await join(state);
   };
 
@@ -605,7 +606,7 @@ export function createRtTransport(options: RtTransportOptions): RtTransport {
     const channel = state.channel;
     if (channel) {
       state.channel = null;
-      void client?.removeChannel(channel);
+      closeTopic(channel);
     }
   };
 
@@ -631,7 +632,7 @@ export function createRtTransport(options: RtTransportOptions): RtTransport {
         state.channel = null;
         state.subscribed = false;
         state.rejoined = false;
-        void client.removeChannel(channel);
+        closeTopic(channel);
       }
       state.version = next;
       await join(state);
@@ -653,7 +654,7 @@ export function createRtTransport(options: RtTransportOptions): RtTransport {
       const channel = state.channel;
       if (channel) {
         state.channel = null;
-        void client?.removeChannel(channel);
+        closeTopic(channel);
       }
     }
     states.clear();

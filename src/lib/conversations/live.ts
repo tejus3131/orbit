@@ -26,6 +26,8 @@ export function watchConversations(options: {
         ? scope.id === options.meId()
         : scope.kind === 'workspace' && options.workspaceIds().includes(scope.id),
     onFoldEvents: () => {},
+    // The topics tell of boards and people too: those are read by others.
+    onNotices: () => {},
     onRows: (rows) => {
       for (const { entity, id, row, op } of rows) {
         if (entity !== 'conversation') continue;
