@@ -108,7 +108,6 @@ export function PermissionPicker(props: {
       if (offered.length === 0) continue;
       const ids = sel[entity.id] ?? [];
       if (ids.length > 0) some = true;
-      if (entity.apart) continue;
       if (!offered.every((a) => ids.includes(a.id))) return some ? false : null;
     }
     return some ? true : null;
