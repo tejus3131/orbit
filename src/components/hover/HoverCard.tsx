@@ -5,7 +5,13 @@ import { For, Match, Show, Switch } from 'solid-js';
 
 import type { HoverDetail, HoverPerson } from '../../lib/hover-detail';
 import { shortAge } from '../../lib/inbox-groups';
-import { boardPath, personPath, tagPath, teamPath } from '../../lib/nav/addresses';
+import {
+  boardPath,
+  conversationPath,
+  personPath,
+  tagPath,
+  teamPath,
+} from '../../lib/nav/addresses';
 import { copyShareLink } from '../../lib/nav/share-link';
 import { showToast } from '../../lib/toasts';
 import { ClaimMark, NeedsYouMark, useLiveClaim } from '../board/CardMarks';
@@ -39,7 +45,9 @@ export function hoverAddress(detail: HoverDetail): string {
     case 'board':
       return boardPath(detail.id, detail.workspaceId);
     case 'message': {
-      const board = boardPath(detail.boardId, detail.workspaceId);
+      if (detail.channelId)
+        return `${conversationPath(detail.channelId, detail.workspaceId)}?chat=${detail.id}`;
+      const board = boardPath(detail.boardId ?? '', detail.workspaceId);
       return detail.card
         ? `${board}?card=${detail.card.id}&comment=${detail.id}`
         : `${board}?chat=${detail.id}`;

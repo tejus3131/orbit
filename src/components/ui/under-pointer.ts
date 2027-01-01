@@ -47,10 +47,13 @@ export function itemsUnder(target: Element): PointerItem[] {
   return link ? ofLink(link) : [];
 }
 
-/** The row around `target` that has a menu button, and what that offers. */
+/** The row around `target` that has a menu, its own or its button's, and what
+ *  that offers. */
 export function rowMenu(target: Element): { row: HTMLElement; items: PointerItem[] } | null {
   let row = target.closest<HTMLElement>(ROW);
   while (row) {
+    const own = menusOfButtons.get(row)?.();
+    if (own?.length) return { row, items: [...own] };
     for (const button of row.querySelectorAll('[aria-haspopup="menu"]')) {
       const items = menusOfButtons.get(button)?.();
       if (items?.length) return { row, items: [...items] };

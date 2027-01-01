@@ -86,13 +86,37 @@ const ALLOW = {
     'requestMentionAccess',
     'requestTeamMentionAccess',
   ],
-  'src/components/board/chat/messages.ts': [
+  // One chat, two places to read and write: each source names its calls.
+  'src/components/board/chat/source.ts': [
     'deleteBoardMessage',
     'editBoardMessage',
     'getBoardChatPage',
     'getBoardChatSnapshot',
     'postBoardMessage',
   ],
+  'src/components/conversations/source.ts': [
+    'deleteBoardMessage',
+    'editMessage',
+    'readMessages',
+    'readTheseMessages',
+    'sendMessage',
+  ],
+  // What needs an answer (a new id, a refusal) before the dialog closes.
+  'src/components/conversations/Dialogs.tsx': [
+    'changeChannel',
+    'createChannel',
+    'openDirect',
+    'readChannelPeople',
+    'setChannelPerson',
+  ],
+  'src/components/conversations/actions.ts': [
+    'changeChannel',
+    'joinChannel',
+    'leaveChannel',
+    'setConversationLevel',
+  ],
+  'src/components/conversations/workspace-words.ts': ['getCrossBoardCards'],
+  'src/components/profile/PersonActions.tsx': ['openDirect'],
   'src/components/board/route/create-board-actions.ts': ['retireBoard', 'setBoardAccess'],
   'src/components/board/route/create-board-ops.ts': [
     'createCard',

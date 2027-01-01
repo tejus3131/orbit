@@ -3,6 +3,7 @@
 // identity, purposes with lawful bases, recipients, transfers, retention,
 // rights, complaint right. Linked at signup. NOT legal advice — the
 // maintainer reviews the text before it ships.
+import { WhoCanRead } from '../components/legal/WhoCanRead';
 import { LegalPage, LegalSection } from '../components/legal/LegalPage';
 import { Facts } from '../components/public/ContentPage';
 import { TrackingSwitch } from '../components/TrackingSwitch';
@@ -15,18 +16,20 @@ export default function PrivacyPolicy() {
       title={`Privacy Policy — ${brand.name}`}
       description={`How ${brand.name} handles your personal data: what we collect, why, what we record about your use, who receives it, how long we keep it, and your rights.`}
       path="/privacy"
-      updated="December 31, 2026"
+      updated="January 1, 2027"
       lead={`What personal data we collect when you use ${brand.name}, why, who receives it, and the rights you have.`}
       inShort={[
         `${brand.name} is a personal project, not a business. It is free, shows no ads, and never sells your data.`,
         'If you say yes, we record how you use it, linked to your account, to make it better. If you say no, everything still works.',
         'What you write is never sent to analytics.',
+        'Direct messages and private channels are only for the people in them. Workspace owners and AI agents cannot read them.',
         'You can export your data, delete your account and turn recording off yourself.',
         'Usage records are kept for up to a year, screen recordings for up to 30 days. Deleting your account deletes them too.',
       ]}
       contents={[
         'Who we are',
         'What we collect and why',
+        'Who can read what you write',
         'Who receives your data (subprocessors)',
         'International transfers',
         'How long we keep data',
@@ -147,7 +150,9 @@ export default function PrivacyPolicy() {
         </p>
       </LegalSection>
 
-      <LegalSection n="3" title="Who receives your data (subprocessors)">
+      <WhoCanRead n="3" />
+
+      <LegalSection n="4" title="Who receives your data (subprocessors)">
         <p>We use a small set of processors, each bound by a data-processing agreement:</p>
         <ul>
           <li>
@@ -172,7 +177,7 @@ export default function PrivacyPolicy() {
         </p>
       </LegalSection>
 
-      <LegalSection n="4" title="International transfers">
+      <LegalSection n="5" title="International transfers">
         <p>
           The service is hosted in the United States. Where personal data leaves the EEA/UK:
           Cloudflare, PostHog, and Resend are certified under the EU–US Data Privacy Framework;
@@ -181,13 +186,13 @@ export default function PrivacyPolicy() {
         </p>
       </LegalSection>
 
-      <LegalSection n="5" title="How long we keep data">
+      <LegalSection n="6" title="How long we keep data">
         <p>
           Account data is kept while your account exists. When you ask to delete your account, it is
           deleted 30 days later; signing in during those 30 days cancels the request. Deleting it
           erases your email address, sign-in methods, devices, preferences and agent connections,
           and removes the workspaces where you are the only member. What you added to workspaces
-          shared with others (cards, comments, chat messages, files and history) stays with the
+          shared with others (cards, comments, messages, files and history) stays with the
           workspace, under your name and photo, so that its record stays whole. The same applies
           when you leave a workspace. You can ask us to remove your name and photo from it. If you
           sign up again with the same email after the deletion, you start as a new person. Residual
@@ -212,7 +217,7 @@ export default function PrivacyPolicy() {
         </p>
       </LegalSection>
 
-      <LegalSection n="6" title="Your rights">
+      <LegalSection n="7" title="Your rights">
         <p>
           You have the rights GDPR grants: access, rectification, erasure, restriction, portability,
           and objection. You can withdraw your consent to being recorded at any time, below or in
@@ -240,7 +245,7 @@ export default function PrivacyPolicy() {
         </p>
       </LegalSection>
 
-      <LegalSection n="7" title="Complaints">
+      <LegalSection n="8" title="Complaints">
         <p>
           You have the right to lodge a complaint with your local data-protection authority. In the
           EU, find yours at{' '}
@@ -255,7 +260,7 @@ export default function PrivacyPolicy() {
         </p>
       </LegalSection>
 
-      <LegalSection n="8" title="Cookies">
+      <LegalSection n="9" title="Cookies">
         <p>
           {brand.name} always sets the cookies it needs to work: your sign-in session, your
           workspace choice and your theme. Once you accept being recorded, PostHog also keeps an id
@@ -265,7 +270,7 @@ export default function PrivacyPolicy() {
         <TrackingSwitch />
       </LegalSection>
 
-      <LegalSection n="9" title="Changes">
+      <LegalSection n="10" title="Changes">
         <p>
           When this policy changes in a way that matters, the app asks you to agree to it before you
           go on. The effective date above always reflects the current version.

@@ -12,7 +12,7 @@ export /**
 function tombstoneLine(
   row: {
     deleted_by?: string | null;
-    deleted_as?: 'author' | 'owner' | 'admin' | 'team_admin' | null;
+    deleted_as?: 'author' | 'owner' | 'admin' | 'team_admin' | 'channel_manager' | null;
     deleted_as_team_id?: string | null;
     author_id: string | null;
   },
@@ -42,8 +42,10 @@ function tombstoneLine(
       ? ' as Owner'
       : row.deleted_as === 'admin'
         ? ' as Admin'
-        : row.deleted_as === 'team_admin'
-          ? ` as ${encodeLabel(teams.find((t) => t.id === row.deleted_as_team_id)?.name ?? 'a team')} team admin`
-          : '';
+        : row.deleted_as === 'channel_manager'
+          ? ' as a manager of this channel'
+          : row.deleted_as === 'team_admin'
+            ? ` as ${encodeLabel(teams.find((t) => t.id === row.deleted_as_team_id)?.name ?? 'a team')} team admin`
+            : '';
   return `${mention(row.deleted_by)} deleted a ${kind} from ${mention(row.author_id)}${role}`;
 }

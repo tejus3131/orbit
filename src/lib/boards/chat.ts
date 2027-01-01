@@ -17,6 +17,8 @@ import {
   type MessageRaw,
 } from './comments';
 
+export type { WithheldMentions } from '../../server/notify';
+
 /** A board-chat row — same shape as a comment, attached to the board. */
 export type BoardMessageRow = {
   id: string;
@@ -38,7 +40,7 @@ export type BoardMessageRow = {
    *  the UI renders the deletion trail instead. */
   deleted_at?: string | null;
   deleted_by?: string | null;
-  deleted_as?: 'author' | 'owner' | 'admin' | 'team_admin' | null;
+  deleted_as?: 'author' | 'owner' | 'admin' | 'team_admin' | 'channel_manager' | null;
   deleted_as_team_id?: string | null;
   /** The message this one answers (ADR-0051). Missing on an older saved copy. */
   quote?: Quote | null;

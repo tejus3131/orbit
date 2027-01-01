@@ -7,14 +7,20 @@ import { createMarkdownContext } from '../../../lib/markdown-context';
 import { openMessageChip } from '../message-chip';
 import type { BoardChatProps } from './types';
 
-export function createChatChips(props: BoardChatProps, land: (messageId: string) => void) {
+type Props = Pick<
+  BoardChatProps,
+  'workspaceId' | 'workspaceBoards' | 'cards' | 'crossCards' | 'onOpenCardRef' | 'onOpenCrossCard'
+> & { boardId?: string; channelId?: string; boardName?: string };
+
+export function createChatChips(props: Props, land: (messageId: string) => void) {
   const markdownContext = createMarkdownContext(props);
   const navigate = useNavigate();
   /** Team chips in messages route to the team page; # citations open the
    *  card (this board) or its board (cross-board). */
   const onBodyClick = (event: MouseEvent) => {
     const target = event.target as HTMLElement | null;
-    if (openMessageChip(event, { boardId: props.boardId, land, navigate })) return;
+    const { boardId, channelId } = props;
+    if (openMessageChip(event, { boardId, channelId, land, navigate })) return;
     const user = target?.closest?.('[data-user-id]');
     if (user) {
       event.preventDefault();

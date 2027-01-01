@@ -24,6 +24,19 @@ const row = (kind: NotificationRow['kind'], body: string | null = null): Notific
     agent: false,
   }) as NotificationRow;
 
+describe('a conversation', () => {
+  it('is named as a channel, or as a direct message', () => {
+    const said = { ...row('mention', 'look **here**'), channel_id: 'c1', channel_name: 'design' };
+    expect(notificationLine(said, 'me')).toEqual({
+      text: 'Tejus mentioned you in #design',
+      detail: 'look here',
+    });
+    expect(notificationLine({ ...said, kind: 'reply', channel_name: '' }, 'me').text).toBe(
+      'Tejus replied to you in a direct message',
+    );
+  });
+});
+
 describe('whoDid', () => {
   it('says through which AI app a person clicked, and keeps agents apart', () => {
     expect(whoDid('Mia', true, false)).toBe('You');

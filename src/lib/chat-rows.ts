@@ -28,7 +28,7 @@ export type ChatRow = {
   connection_name?: string | null;
   deleted_at?: string | null;
   deleted_by?: string | null;
-  deleted_as?: 'author' | 'owner' | 'admin' | 'team_admin' | null;
+  deleted_as?: 'author' | 'owner' | 'admin' | 'team_admin' | 'channel_manager' | null;
   deleted_as_team_id?: string | null;
   quote?: Quote | null;
 };

@@ -24,6 +24,7 @@
 import { onCleanup } from 'solid-js';
 import { isServer } from '@solidjs/web';
 
+import { sendMessage } from './conversations/api';
 import { connectivity, onConnectivityChange } from './offline-state';
 import { isTransportFailure } from './errors/network';
 import { errorCodeOf } from './errors/catalogue';
@@ -50,6 +51,7 @@ import {
 } from './boards';
 import {
   CHAT_QUEUE_KIND,
+  TALK_QUEUE_KIND,
   isAuthRefusal,
   markedSending,
   REPEAT_UNSAFE_KINDS,
@@ -105,6 +107,14 @@ export async function sendDirect(record: import('./outbox-store').OutboxRecord):
   // calls itself 'comment-created', which would send it as a card comment.
   if (record.kind === CHAT_QUEUE_KIND) {
     return postBoardMessage(
+      record.boardId,
+      payload.body ?? '',
+      payload.clientOp ?? '',
+      payload.quote?.id ?? null,
+    );
+  }
+  if (record.kind === TALK_QUEUE_KIND) {
+    return sendMessage(
       record.boardId,
       payload.body ?? '',
       payload.clientOp ?? '',

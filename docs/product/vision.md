@@ -48,13 +48,13 @@ authority.
 What makes the promise true today, by capability (each links to its
 spec):
 
-| Promise element        | Shipped as                                                                                                                                                              |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The work               | [boards](./features/boards-and-access.md), [lists](./features/lists.md), [cards](./features/cards.md), [tags](./features/tags.md), [assignees](./features/assignees.md) |
-| The conversation       | [board chat](./features/board-chat.md), card comments, [mentions](./features/mentions-and-access-requests.md), notifications                                            |
-| The agents             | an MCP server with per-workspace, per-action permissions that the person chooses on a consent page. Agents act **as that person**, under the same database rules        |
-| Visible activity       | one event log per board. Every card has a timeline, and agent-made rows are marked                                                                                      |
-| Consistent permissions | row-level security is the only gate, and the web app and MCP both pass through it                                                                                       |
+| Promise element        | Shipped as                                                                                                                                                                                |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The work               | [boards](./features/boards-and-access.md), [lists](./features/lists.md), [cards](./features/cards.md), [tags](./features/tags.md), [assignees](./features/assignees.md)                   |
+| The conversation       | [board chat](./features/board-chat.md), [direct messages and channels](./features/conversations.md), card comments, [mentions](./features/mentions-and-access-requests.md), notifications |
+| The agents             | an MCP server with per-workspace, per-action permissions that the person chooses on a consent page. Agents act **as that person**, under the same database rules                          |
+| Visible activity       | one event log per board. Every card has a timeline, and agent-made rows are marked                                                                                                        |
+| Consistent permissions | row-level security is the only gate, and the web app and MCP both pass through it                                                                                                         |
 
 Trust is part of the promise. An agent can never do more than the person
 who connected it, and can do less (per-workspace, per-action grants).

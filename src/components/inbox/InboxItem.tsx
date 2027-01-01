@@ -2,6 +2,7 @@
 // (journeys: Notifications, K3).
 import { For, Show } from 'solid-js';
 
+import { excerptOf } from '../../lib/excerpt';
 import { crowdLine, shortAge, type InboxGroup } from '../../lib/inbox-groups';
 import { isRowSeen } from '../../lib/inbox-seen';
 import { inviteTokenOf } from '../../lib/invite-link';
@@ -104,7 +105,7 @@ export function InboxItem(props: { group: InboxGroup; open: boolean; actions: In
                       </span>
                       <Show when={row().body && row().kind !== 'invite'}>
                         <span class="block break-words whitespace-pre-wrap text-orb-text">
-                          {row().body}
+                          {excerptOf(row().body ?? '')}
                         </span>
                       </Show>
                     </li>

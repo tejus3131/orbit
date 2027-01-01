@@ -16,6 +16,8 @@ export function routeNameOf(pathname: string): string {
   if (pathname.startsWith('/b/') || /^\/w\/[^/]+\/b\//.test(pathname)) return 'board';
   if (/^\/w\/[^/]+\/t\//.test(pathname)) return 'team';
   if (/^\/w\/[^/]+\/p\//.test(pathname)) return 'profile-view';
+  if (pathname.startsWith('/c/') || /^\/w\/[^/]+\/c\//.test(pathname)) return 'conversation';
+  if (/^\/w\/[^/]+\/channels\/?$/.test(pathname)) return 'channels';
   if (pathname.startsWith('/w/') && pathname.endsWith('/people')) return 'members';
   if (pathname.startsWith('/w/') && pathname.endsWith('/settings')) return 'ws-settings';
   if (pathname.startsWith('/w/') && pathname.includes('/tags')) return 'tags';

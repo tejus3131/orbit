@@ -83,12 +83,16 @@ const ENTRY_PREFIX = 'virtual_solid-ssr-entry-client';
  *  here: CI's env-inlined band measures a little differently from a local
  *  build, so tightening them back (tags 205, board 224) is a follow-up
  *  once CI reports the post-#296 numbers.
+ *
+ *  `/docs/mcp` 204 → 206: the page carries the whole app frame, which gained
+ *  channels and direct messages. Their lists, pages and dialogs are files of
+ *  their own; what is left here is one icon and the addresses. Measured 204.4.
  */
 export const BUDGETS = {
   '/': 211,
   '/b/:boardId': 226,
   '/w/:workspaceId/tags/:tagId': 207,
-  '/docs/mcp': 204,
+  '/docs/mcp': 206,
 };
 
 // Minified module graph: double-quoted specifiers are static imports

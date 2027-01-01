@@ -1,8 +1,8 @@
 # ADR-0054: Private talk is closed in one place, and its people are fixed
 
-**Status:** Accepted · **Date:** 2027-01-01 · **Implementation:** partial (database, rights and files: `0181`; screens, unread and live updates follow)
+**Status:** Accepted · **Date:** 2027-01-01 · **Implementation:** implemented (database, rights and files: `0181`; unread, notices and live updates: `0182`; screens: `src/components/conversations/`)
 
-**Type:** Decision · **Owner:** Tejus Gupta · **Describes:** current for the database, target for the rest · **Last verified:** 2027-01-01
+**Type:** Decision · **Owner:** Tejus Gupta · **Describes:** current · **Last verified:** 2027-01-01
 
 ## Context
 

@@ -38,7 +38,7 @@ export type CommentRow = {
    *  the UI renders the deletion trail instead. */
   deleted_at?: string | null;
   deleted_by?: string | null;
-  deleted_as?: 'author' | 'owner' | 'admin' | 'team_admin' | null;
+  deleted_as?: 'author' | 'owner' | 'admin' | 'team_admin' | 'channel_manager' | null;
   deleted_as_team_id?: string | null;
   /** The comment this one answers (ADR-0051). Missing on an older saved copy. */
   quote?: Quote | null;
@@ -163,6 +163,8 @@ export type ChatOpResult = {
     actor_id: string | null;
     body: string | null;
     href?: string | null;
+    /** The channel's name; empty for a direct message. */
+    where?: string | null;
   }[];
 };
 
@@ -178,6 +180,7 @@ export function notificationRows(data: unknown): NewNotification[] {
     actorId: row.actor_id,
     body: row.body,
     href: row.href ?? null,
+    where: row.where ?? null,
   }));
 }
 
