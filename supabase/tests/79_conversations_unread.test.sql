@@ -3,7 +3,7 @@
 -- members. Bea belongs elsewhere.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(43);
+select plan(55);
 
 create temp table who (k text primary key, account uuid, person uuid) on commit drop;
 insert into who
@@ -63,6 +63,11 @@ create function pg_temp.sent() returns text language sql security definer as $$
   where m.payload->>'entity' = 'conversation' $$;
 create function pg_temp.forget() returns void language sql security definer as $$
   delete from realtime.messages where payload->>'entity' = 'conversation' $$;
+-- What is unread in my list about a conversation: "kind words".
+create function pg_temp.bell(p text) returns text language sql as $$
+  select string_agg(e.kind || ' ' || (e.detail->>'body'), ', ' order by e.id)
+  from public.notifications n join public.events e on e.id = n.event_id
+  where e.channel_id = pg_temp.id(p) and n.account_id = auth.uid() and n.seen_at is null $$;
 set local role authenticated;
 
 -- ── the list and its counts ──────────────────────────────────────────────
@@ -82,11 +87,14 @@ select is(pg_temp.unread('two'), 0, 'what I wrote is read');
 select pg_temp.be('vic');
 select is(pg_temp.unread('two'), 2, 'the other person has two to read');
 select is((select people->0->>'name' from public.my_conversations() where id = pg_temp.id('two')), 'Mia Member', 'it is named after the others');
-select is((select count(*)::int from public.events where channel_id = pg_temp.id('two')), 0, 'and the bell stays quiet');
+select is(pg_temp.bell('two'), 'message two', 'the bell has one line for it, with the newest words');
+select is((select named from public.my_conversations() where id = pg_temp.id('two')), false, 'which does not count as being named');
 select public.read_conversation(pg_temp.id('two'), 1);
 select is(pg_temp.unread('two'), 1, 'reading one leaves one');
 select public.read_conversation(pg_temp.id('two'), 99);
 select is(pg_temp.unread('two'), 0, 'reading all leaves none');
+select is(pg_temp.bell('two'), null, 'and the bell has nothing new');
+select is((select count(*)::int from public.events where channel_id = pg_temp.id('two')), 1, 'the line it replaced left nothing behind');
 select is((pg_temp.mine('two')).last_read_seq, 2::bigint, 'never further than what was said');
 select public.read_conversation(pg_temp.id('two'), 1);
 select is((pg_temp.mine('two')).last_read_seq, 2::bigint, 'and never back');
@@ -128,6 +136,31 @@ select is((public.post_message(pg_temp.id('private'), 'hey ' || pg_temp.at('adam
   'Adam Admin', 'naming somebody who is not in it says so');
 select pg_temp.be('adam');
 select is((select count(*)::int from public.events where channel_id is not null), 0, 'and they hear nothing');
+
+-- ── named in a channel one has not joined ────────────────────────────────
+select pg_temp.be('mia');
+select is((select count(*)::int from public.channel_access where channel_id = pg_temp.id('open') and team_id = pg_temp.p('adam')), 0, 'Adam is not in the channel');
+select is(pg_temp.pushes('open', 'come and see, ' || pg_temp.at('adam')), 'mention adam, message olivia', 'but anybody may read it, so naming him tells him');
+select is((public.post_message(pg_temp.id('open'), 'hey ' || pg_temp.at('adam'))->'withheld_mentions'->'users')::text, '[]', 'and nobody is said to be out of reach');
+select is(pg_temp.pushes('open', 'all of you [All](all:everyone)'), 'mention olivia', 'everybody means everybody in it');
+select pg_temp.be('adam');
+select alike(pg_temp.bell('open'), 'mention come and see,%', 'he finds it in his list');
+select public.read_conversation(pg_temp.id('open'), 99);
+select is(pg_temp.bell('open'), null, 'until he has looked');
+
+-- ── the list says what the message says ──────────────────────────────────
+select pg_temp.be('vic');
+select public.set_conversation_level(pg_temp.id('two'), 'all');
+select pg_temp.be('mia');
+insert into made values ('slip', pg_temp.say('two', 'a slip'));
+select public.edit_conversation_message(pg_temp.id('slip'), 'no slip');
+select pg_temp.be('vic');
+select is(pg_temp.bell('two'), 'message no slip', 'a changed message reads as it does now');
+select pg_temp.be('mia');
+select public.delete_board_message(pg_temp.id('slip'));
+select pg_temp.be('vic');
+select is(pg_temp.bell('two'), null, 'and one taken back is gone from the list');
+select is((select count(*)::int from public.events where detail->>'body' like '%slip%'), 0, 'with its words');
 
 -- ── changing the words ──────────────────────────────────────────────────
 select pg_temp.be('mia');

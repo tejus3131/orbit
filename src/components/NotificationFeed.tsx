@@ -1,16 +1,17 @@
 // The notification feed: the live inbox that follows the user around.
 // Fresh rows become toasts (with a chime) on whatever screen they're on;
 // clicking navigates to the row's target and marks it read. When the tab
-// is hidden they surface as service-worker notifications (OS level, with
-// click-through); with the site fully closed the server's web push plays
-// the same role. Access requests carry Grant/Deny actions right on the
+// is hidden or closed the server's push says it; only a browser without push
+// gets a notification from the page itself. Access requests carry Grant/Deny actions right on the
 // toast. The dashboard's Updates strip and /notifications read the same
 // shared live query.
 import { For, Show, createMemo, createSignal, onCleanup, onSettled } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 
 import { markNotificationSeen, type NotificationRow } from '../lib/notifications';
-import { isChatRow, isTalkRow, hrefToPath, notificationHref } from '../lib/notification-place';
+import { isQuietRow, isTalkRow, hrefToPath, notificationHref } from '../lib/notification-place';
+import { inboxRows } from '../lib/inbox-rows';
+import { isRowSeen, readNotification } from '../lib/inbox-seen';
 import { isScopeOpen } from '../lib/open-scopes';
 import { resolveAccessRequest } from '../lib/access';
 import { getMe } from '../lib/auth';
@@ -18,10 +19,12 @@ import { captureNotificationClicked, track } from '../lib/telemetry';
 import { warmNotificationTarget } from '../lib/prefetch';
 import { armNotifCardJourney } from '../lib/notif-journey';
 import { dndActive, insideWorkHours, refreshMyStatus } from '../lib/status';
-import { appName, art } from '../lib/brand';
+import { art } from '../lib/brand';
 import { cancellable, type CancellableStream } from '../lib/cache';
 import { PanelBoundary } from './PanelBoundary';
-import { Button } from './ui/Button';
+import { Avatar } from './ui/Avatar';
+import { Button, IconButton } from './ui/Button';
+import { FOCUS } from './ui/styles';
 
 /** A short Slack-style chime via WebAudio (no assets, no network). */
 function chime(): void {
@@ -56,22 +59,35 @@ async function wordsFor(
   const words = await import('../lib/notification-text').catch(() => null);
   return rows.map((row) => {
     const line = words?.notificationLine(row, meId);
-    const place = [row.card_title, row.board_name].filter(Boolean).join(' · ');
     return {
-      text: line?.text ?? row.body ?? 'Something new for you',
-      // What it asks or answers, so you can tell if it can wait.
-      detail: ['waiting', 'reply'].includes(row.kind) && line ? line.detail : place,
+      text: line?.text ?? 'Something new for you',
+      // What was said, so you can tell if it can wait.
+      detail: line?.detail || [row.card_title, row.board_name].filter(Boolean).join(' · '),
     };
   });
 }
 
-/** Hidden tab: raise a service-worker notification (OS level, with the
+/** This browser gets a push for everything that is new, so the page behind
+ *  another one need not say it a second time. */
+async function pushComesHere(): Promise<boolean> {
+  try {
+    const registration = await navigator.serviceWorker?.getRegistration();
+    return Boolean(await registration?.pushManager?.getSubscription());
+  } catch {
+    return false;
+  }
+}
+
+/** Hidden tab, no push: raise a service-worker notification (OS level, with the
  *  click-through the worker owns). Falls back to the page API when no
  *  worker is registered (dev without one, ancient browsers). */
-async function systemNotification(row: NotificationRow, text: string): Promise<void> {
+async function systemNotification(
+  row: NotificationRow,
+  { text, detail }: { text: string; detail: string },
+): Promise<void> {
   const options: NotificationOptions & { data?: { url: string } } = {
-    body: text,
-    tag: row.id,
+    body: detail,
+    tag: row.channel_id ?? row.card_id ?? row.board_id ?? row.id,
     icon: art('/icons/icon-192.png'),
     badge: art('/icons/icon-192.png'),
     data: { url: notificationHref(row) },
@@ -79,7 +95,7 @@ async function systemNotification(row: NotificationRow, text: string): Promise<v
   try {
     const registration = await navigator.serviceWorker?.getRegistration();
     if (registration) {
-      await registration.showNotification(appName, options);
+      await registration.showNotification(text, options);
       return;
     }
   } catch {
@@ -87,7 +103,7 @@ async function systemNotification(row: NotificationRow, text: string): Promise<v
   }
   try {
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      const note = new Notification(appName, options);
+      const note = new Notification(text, options);
       note.onclick = () => {
         window.focus();
         note.close();
@@ -97,6 +113,8 @@ async function systemNotification(row: NotificationRow, text: string): Promise<v
     // best effort
   }
 }
+
+const inFront = () => document.visibilityState === 'visible';
 
 type Toast = NotificationRow & { key: string; text: string; detail: string; busy?: boolean };
 
@@ -169,6 +187,8 @@ export function NotificationFeed() {
         if (data?.type === 'orbit-navigate' && data.url) {
           track('push_opened', {});
           navigate(data.url === '/' ? '/home' : hrefToPath(data.url));
+          // The worker opens the address itself when nobody answers.
+          event.ports[0]?.postMessage('gone');
         }
       };
       navigator.serviceWorker.addEventListener('message', onMessage);
@@ -176,6 +196,13 @@ export function NotificationFeed() {
       // cleanup (Solid 2's discipline; a throw here killed hydration).
       cleanup = () => navigator.serviceWorker?.removeEventListener('message', onMessage);
     }
+    // Back in front of a conversation that went on meanwhile: it is being read.
+    const onReturn = () => {
+      if (!inFront()) return;
+      for (const row of inboxRows())
+        if (isTalkRow(row) && !isRowSeen(row) && isScopeOpen(row)) readNotification(row.id);
+    };
+    document.addEventListener('visibilitychange', onReturn);
     void (async () => {
       try {
         // The adopt point (#241): the shell may unmount (sign-out) while
@@ -199,10 +226,7 @@ export function NotificationFeed() {
             seen = new Set(rows.map((row) => row.id));
             continue;
           }
-          // Work that is finished can wait: the bell shows it, nothing pops up.
-          const fresh = rows.filter(
-            (row) => !seen.has(row.id) && !isChatRow(row) && row.kind !== 'finished',
-          );
+          const fresh = rows.filter((row) => !seen.has(row.id) && !isQuietRow(row));
           if (fresh.length === 0) continue;
           for (const row of fresh) seen.add(row.id);
           // Prefetch by journey (docs/architecture/performance.md, layer 3): every
@@ -212,12 +236,9 @@ export function NotificationFeed() {
           for (const row of fresh) warmNotificationTarget(row);
           // Looking at that chat already? No toast, no sound — the row
           // is quietly read (Slack's "you're already there").
-          const visible = fresh.filter((row) => !(isTalkRow(row) && isScopeOpen(row)));
-          for (const row of fresh) {
-            if (isTalkRow(row)) {
-              if (isScopeOpen(row)) void markNotificationSeen(row.id).catch(() => {});
-            }
-          }
+          const here = (row: NotificationRow) => isTalkRow(row) && inFront() && isScopeOpen(row);
+          const visible = fresh.filter((row) => !here(row));
+          for (const row of fresh) if (here(row)) readNotification(row.id);
           if (visible.length === 0) continue;
           fresh.splice(0, fresh.length, ...visible);
           // Status gates (Slack-style): DND silences everything; outside
@@ -226,7 +247,10 @@ export function NotificationFeed() {
           if (dndActive()) continue;
           if (!insideWorkHours()) {
             const mentionsOnly = fresh.filter(
-              (row) => row.kind === 'mention' || row.kind === 'reply',
+              (row) =>
+                row.kind === 'mention' ||
+                row.kind === 'reply' ||
+                (row.kind === 'message' && !row.channel_name),
             );
             if (mentionsOnly.length === 0) continue;
             fresh.splice(0, fresh.length, ...mentionsOnly);
@@ -234,38 +258,37 @@ export function NotificationFeed() {
           const meId = me()?.id ?? null;
           const lines = await wordsFor(fresh, meId);
           if (disposed) return;
-          const texts = lines.map((line) => line.text);
-          chime();
-          // Visible tab: toasts. Hidden tab: OS-level notifications.
-          if (document.visibilityState !== 'visible') {
-            for (let i = 0; i < Math.min(fresh.length, 3); i++) {
-              void systemNotification(fresh[i], texts[i]);
-            }
+          // Behind another tab or app the system says it, once.
+          if (!inFront()) {
+            if (await pushComesHere()) continue;
+            chime();
+            fresh.slice(0, 3).forEach((row, at) => void systemNotification(row, lines[at]!));
+            continue;
           }
+          chime();
+          const added = fresh.map((row, at) => ({ ...row, key: row.id, ...lines[at]! }));
+          const same = (one: Toast, other: Toast) =>
+            one.key === other.key || Boolean(one.channel_id && one.channel_id === other.channel_id);
           setToasts((current) =>
             [
-              ...fresh.map((row, index) => ({
-                ...row,
-                key: `${row.id}:${Date.now()}:${index}`,
-                text: texts[index],
-                detail: lines[index].detail,
-              })),
-              ...current,
+              ...added,
+              // A talk is one toast, with its newest words.
+              ...current.filter((toast) => !added.some((one) => same(one, toast))),
             ].slice(0, 4),
           );
-          setTimeout(
-            () =>
-              setToasts((current) =>
-                fresh.length ? current.slice(0, current.length - fresh.length) : current,
-              ),
-            6000,
-          );
+          setTimeout(() => {
+            const old = new Set(added.map((toast) => toast.key));
+            setToasts((current) => current.filter((toast) => !old.has(toast.key)));
+          }, 6000);
         }
       } catch {
         // the feed is best effort — the dashboard inbox still renders
       }
     })();
-    return cleanup;
+    return () => {
+      document.removeEventListener('visibilitychange', onReturn);
+      cleanup?.();
+    };
   });
 
   onCleanup(() => {
@@ -281,20 +304,30 @@ export function NotificationFeed() {
         <For each={toasts()}>
           {(toast) => (
             <div class="pointer-events-auto flex flex-col gap-orb-2 rounded-orb-md border border-orb-line bg-orb-surface-2 p-orb-3 text-left text-orb-md text-orb-text shadow-orb-2 hover:border-orb-line-2">
-              <button
-                type="button"
-                class="rounded-orb-xs text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orb-accent-strong"
-                onClick={() => open(toast)}
-              >
-                <span class="font-medium">{toast.text}</span>
-                <Show when={toast.detail}>
-                  <span class="block truncate text-orb-sm text-orb-text-2">{toast.detail}</span>
-                </Show>
-              </button>
+              <div class="flex items-start gap-orb-3">
+                <Avatar
+                  name={toast.actor_name ?? 'Someone'}
+                  src={toast.actor_photo ?? undefined}
+                  size={32}
+                />
+                <button
+                  type="button"
+                  class={['min-w-0 flex-1 rounded-orb-xs text-left', FOCUS]}
+                  onClick={() => open(toast)}
+                >
+                  <span class="block font-medium break-words">{toast.text}</span>
+                  <Show when={toast.detail}>
+                    <span class="line-clamp-2 text-orb-sm break-words text-orb-text-2">
+                      {toast.detail}
+                    </span>
+                  </Show>
+                </button>
+                <IconButton icon="x" size="sm" label="Dismiss" onClick={() => dismiss(toast.key)} />
+              </div>
               {/* Access requests are actionable right here — grant or deny
                 without leaving the screen you're on. */}
               <Show when={toast.kind === 'access_request'}>
-                <div class="flex gap-orb-2">
+                <div class="flex gap-orb-2 pl-11">
                   <Button size="sm" busy={toast.busy} onClick={() => void resolve(toast, true)}>
                     Grant access
                   </Button>

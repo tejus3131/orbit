@@ -17,7 +17,15 @@ export type PushPayload = {
   title: string;
   body: string;
   url: string;
+  /** One line on the lock screen for each thing: a talk, a card, a board. */
   tag: string;
+  /** Who it is from, for the picture beside it. */
+  name?: string;
+  photo?: string;
+  /** How much waits in the person's list, for the mark on the app's icon. */
+  unread?: number;
+  /** Shown even with Orbit in front: the test from the settings. */
+  always?: boolean;
 };
 
 type SubRow = { endpoint: string; p256dh: string; auth: string };
@@ -184,9 +192,12 @@ async function sendOne(sub: SubRow, payload: PushPayload): Promise<number> {
  * the source of truth and pushes are the delivery nicety. Dead endpoints
  * are pruned so they don't linger.
  */
-export async function pushToUsers(userIds: string[], payload: PushPayload): Promise<void> {
+export async function pushToUsers(
+  userIds: string[],
+  payload: PushPayload,
+): Promise<'sent' | 'quiet' | 'nowhere'> {
   const unique = [...new Set(userIds)].filter(Boolean);
-  if (unique.length === 0 || !keysReady()) return;
+  if (unique.length === 0 || !keysReady()) return 'nowhere';
   try {
     const supabase = createSupabaseServiceClient();
     // Respect do-not-disturb: no pushes while a status with DND is in
@@ -207,14 +218,23 @@ export async function pushToUsers(userIds: string[], payload: PushPayload): Prom
         .map((row) => row.account_id),
     );
     const recipients = silenced.size > 0 ? unique.filter((id) => !silenced.has(id)) : unique;
-    if (recipients.length === 0) return;
+    if (recipients.length === 0) return 'quiet';
     const { data: subs } = await supabase
       .from('push_subscriptions')
       .select('endpoint, p256dh, auth')
       .in('user_id', recipients);
     const rows = (subs ?? []) as SubRow[];
-    if (rows.length === 0) return;
-    const results = await Promise.allSettled(rows.map((sub) => sendOne(sub, payload)));
+    if (rows.length === 0) return 'nowhere';
+    // Every caller names one person: the count is theirs.
+    const { count } = unique[1]
+      ? { count: null }
+      : await supabase
+          .from('notifications')
+          .select('id', { count: 'exact', head: true })
+          .eq('account_id', recipients[0]!)
+          .is('seen_at', null);
+    const full = count === null ? payload : { ...payload, unread: count };
+    const results = await Promise.allSettled(rows.map((sub) => sendOne(sub, full)));
     const answers = results.map((result) =>
       result.status === 'fulfilled' ? result.value : 'unreachable',
     );
@@ -244,7 +264,9 @@ export async function pushToUsers(userIds: string[], payload: PushPayload): Prom
           dead.map((sub) => sub.endpoint),
         );
     }
+    return taken > 0 ? 'sent' : 'nowhere';
   } catch (error) {
     logError('pushToUsers', 'push_failed', error);
+    return 'nowhere';
   }
 }

@@ -9,7 +9,7 @@ import {
   markNotificationSeen,
   type NotificationRow,
 } from '../lib/notifications';
-import { isChatRow, isTalkRow, hrefToPath, notificationHref } from '../lib/notification-place';
+import { isTalkRow, hrefToPath, notificationHref } from '../lib/notification-place';
 import { isRowSeen, markSeenOptimistic, markUnseenOptimistic } from '../lib/inbox-seen';
 import { stampBoardChatSeen } from '../lib/board-chat-seen';
 import { markSeen } from '../lib/seen';
@@ -18,7 +18,7 @@ import type { InboxGroup } from '../lib/inbox-groups';
 import { inviteTokenOf } from '../lib/invite-link';
 import { openGlance, type Glance } from '../lib/nav/glance';
 import { cachedStream, type CancellableStream } from '../lib/cache';
-import { showUnread } from '../lib/unread-mark';
+import { clearShown, showUnread } from '../lib/unread-mark';
 import { useOffline } from '../lib/use-offline';
 import { getMe } from '../lib/auth';
 import { captureNotificationClicked } from '../lib/telemetry';
@@ -33,6 +33,8 @@ import { FOCUS } from './ui/styles';
 const InboxPanel = lazy(() => import('./inbox/InboxPanel'));
 /** Fetched once the page is idle, so the bell opens offline too. */
 const warmPanel = () => void import('./inbox/InboxPanel').catch(() => {});
+
+const ASKS = new Set<NotificationRow['kind']>(['access_request', 'invite']);
 
 export function NotificationBell() {
   const navigate = useNavigate();
@@ -56,11 +58,8 @@ export function NotificationBell() {
   const [rows, setRows] = createSignal<NotificationRow[]>([]);
   const [open, setOpen] = createSignal(false);
   const [view, setView] = createSignal<InboxView>({
-    all: false,
+    unread: false,
     filter: 'all',
-    open: null,
-    kept: [],
-    chat: false,
   });
   const [ready, setReady] = createSignal(false);
   const [failed, setFailed] = createSignal(false);
@@ -107,8 +106,6 @@ export function NotificationBell() {
   let glance: Glance | null = null;
 
   const show = () => {
-    // A new visit keeps only what is still expanded.
-    setView((now) => ({ ...now, kept: now.open ? [now.open] : [] }));
     glance = openGlance(() => setOpen(false));
     setOpen(true);
   };
@@ -176,13 +173,14 @@ export function NotificationBell() {
     return () => window.removeEventListener('keydown', onKey, true);
   });
 
-  const unread = () => allRows().filter((row) => !isChatRow(row) && !isRowSeen(row));
+  const unread = () => allRows().filter((row) => !isRowSeen(row));
 
   // The tab and the installed app's icon, for when Orbit is not in front.
   createEffect(
     () => unread().length,
     (count) => showUnread(count),
   );
+  createEffect(unread, (rows) => void clearShown(rows));
   onCleanup(() => showUnread(0));
 
   // The badge's exact visible text (it caps at "9+"). The accessible name
@@ -241,23 +239,16 @@ export function NotificationBell() {
   const actions: InboxActions = {
     meId: () => me()?.id ?? null,
     offline,
-    toggle: (group: InboxGroup) => {
-      const opening = view().open !== group.key;
-      setView((now) => ({
-        ...now,
-        open: opening ? group.key : null,
-        kept: [...now.kept, group.key],
-      }));
-      // Expanding reads it (decision O1); offline nothing is written.
-      if (opening && !offline()) readRows(group.rows);
-    },
     read: (group) => readRows(group.rows),
     unread: (group) => {
       markUnseenOptimistic(...group.rows);
-      setView((now) => ({ ...now, open: null, kept: now.kept.filter((key) => key !== group.key) }));
       for (const row of group.rows) void markNotificationSeen(row.id, false).catch(() => {});
     },
-    goTo,
+    open: (group) => {
+      // Opening reads it, but a question stays new until it is answered.
+      if (!offline()) readRows(group.rows.filter((row) => !ASKS.has(row.kind)));
+      goTo(group.rows[0]!);
+    },
     inviteAnswer: (row) => inviteAnswers()[row.id] ?? null,
     answerInvite: (row, state) => {
       // Lock every row carrying the same invite token: a re-invite made

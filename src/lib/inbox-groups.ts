@@ -4,13 +4,15 @@
 import { actorOf, placeOf } from './notification-text';
 import type { NotificationRow } from './notifications';
 
-export type InboxFilter = 'all' | 'waiting' | 'mentions' | 'assigned' | 'requests' | 'invites';
+export type InboxFilter =
+  'all' | 'waiting' | 'mentions' | 'messages' | 'assigned' | 'requests' | 'invites';
 
 export const INBOX_FILTERS: { id: InboxFilter; label: string; kinds: NotificationRow['kind'][] }[] =
   [
     { id: 'all', label: 'Everything', kinds: [] },
     { id: 'waiting', label: 'Waiting for you', kinds: ['waiting'] },
     { id: 'mentions', label: 'Mentions', kinds: ['mention', 'reply'] },
+    { id: 'messages', label: 'Messages', kinds: ['message', 'chat', 'comment'] },
     { id: 'assigned', label: 'Assigned', kinds: ['assignment'] },
     {
       id: 'requests',
@@ -31,6 +33,7 @@ const FOLDS = new Set<NotificationRow['kind']>([
   'assignment',
   'comment',
   'chat',
+  'message',
   'finished',
 ]);
 
@@ -58,6 +61,15 @@ export function crowdLine(group: InboxGroup, meId: string | null): string | null
   const row = group.rows[0]!;
   const where = placeOf(row);
   return `${names[0]} and ${names.length - 1} more ${row.channel_id ? 'in' : 'on'} ${where}`;
+}
+
+/** The heading a day's items stand under. */
+export function dayOf(iso: string, now = new Date()): 'Today' | 'Yesterday' | 'Earlier' {
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const at = new Date(iso);
+  if (at >= midnight) return 'Today';
+  midnight.setDate(midnight.getDate() - 1);
+  return at >= midnight ? 'Yesterday' : 'Earlier';
 }
 
 export function shortAge(iso: string, now = Date.now()): string {

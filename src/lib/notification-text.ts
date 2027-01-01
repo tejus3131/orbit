@@ -57,7 +57,13 @@ export function placeOf(
   return row.card_number !== null ? `#${row.card_number}` : (row.board_name ?? 'a board');
 }
 
-/** One line of prose for the row, plus its supporting detail. */
+/** The thing it happened on, when the line does not say it in full. */
+export function aboutOf(row: Pick<NotificationRow, 'card_title' | 'board_name'>): string {
+  return row.card_title ? [row.card_title, row.board_name].filter(Boolean).join(' · ') : '';
+}
+
+/** One line of prose for the row, plus its supporting detail: what was said,
+ *  where something was said. */
 export function notificationLine(
   row: NotificationRow,
   meId: string | null,
@@ -68,19 +74,22 @@ export function notificationLine(
   const board = row.board_name ?? 'a board';
   const where = placeOf(row);
   if (row.channel_id) {
+    const did = row.kind === 'reply' ? 'replied to you in' : 'mentioned you in';
     return {
       text:
-        row.kind === 'reply'
-          ? `${actor} replied to you in ${where}`
-          : `${actor} mentioned you in ${where}`,
+        row.kind !== 'message'
+          ? `${actor} ${did} ${where}`
+          : row.channel_name
+            ? `${actor} in ${where}`
+            : `${actor} sent you a message`,
       detail: excerptOf(row.body ?? ''),
     };
   }
   switch (row.kind) {
     case 'mention':
       return {
-        text: `${actor} mentioned you on ${where}`,
-        detail: [row.card_title, board].filter(Boolean).join(' · '),
+        text: `${actor} mentioned you ${row.card_number !== null ? 'on' : 'in'} ${where}`,
+        detail: excerptOf(row.body ?? '') || (row.card_title ?? ''),
       };
     case 'reply':
       return {
@@ -95,7 +104,7 @@ export function notificationLine(
     case 'comment':
       return {
         text: `${actor} commented on ${where}`,
-        detail: [row.card_title, board].filter(Boolean).join(' · '),
+        detail: excerptOf(row.body ?? '') || (row.card_title ?? ''),
       };
     case 'finished':
       return {
@@ -150,11 +159,8 @@ export function notificationLine(
       };
     case 'chat':
       return {
-        text:
-          row.card_number !== null
-            ? `${actor} commented on ${where}`
-            : `${actor} messaged ${board}`,
-        detail: row.body ?? row.card_title ?? '',
+        text: row.card_number !== null ? `${actor} commented on ${where}` : `${actor} in ${board}`,
+        detail: excerptOf(row.body ?? '') || (row.card_title ?? ''),
       };
     case 'team_added':
       return {
@@ -175,7 +181,7 @@ export function notificationLine(
     case 'invite':
       return {
         text: `${actor} invited you to ${row.body ?? 'a workspace'}`,
-        detail: 'Tap to accept',
+        detail: '',
       };
   }
   // A kind this build doesn't know yet: degrade to the stored body

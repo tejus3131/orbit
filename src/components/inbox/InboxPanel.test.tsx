@@ -1,4 +1,4 @@
-// The panel keeps your place: on Unread an opened item stays listed, and a
+// One list of everything, and it keeps your place: a
 // control that leaves hands focus to the item now in its place.
 import { describe, expect, it, vi } from 'vitest';
 import { createSignal, flush } from 'solid-js';
@@ -30,8 +30,8 @@ const actions = {
   inviteAnswer: () => null,
 } as unknown as InboxActions;
 
-function open(rows: () => NotificationRow[], kept: string[] = []) {
-  const view: InboxView = { all: false, filter: 'all', open: null, kept, chat: false };
+function open(rows: () => NotificationRow[], unread = false) {
+  const view: InboxView = { unread, filter: 'all' };
   return render(() => (
     <InboxPanel
       rows={rows()}
@@ -49,14 +49,23 @@ function open(rows: () => NotificationRow[], kept: string[] = []) {
 }
 
 describe('InboxPanel', () => {
-  it('lists an item opened this visit under Unread though it is read', () => {
-    const utils = open(() => [row('one', '2026-12-13T00:00:00.000Z'), row('two')], ['one']);
-    expect(utils.container.querySelectorAll('[data-inbox-row]')).toHaveLength(2);
+  it('is one list, newest day first, and Unread leaves out what is read', () => {
+    const rows = () => [
+      row('one', '2026-12-13T00:00:00.000Z'),
+      { ...row('two'), kind: 'message', channel_id: 'c1' } as NotificationRow,
+    ];
+    const count = (unread: boolean) => {
+      const utils = open(rows, unread);
+      const found = utils.container.querySelectorAll('[data-inbox-row]').length;
+      utils.unmount();
+      return found;
+    };
+    expect([count(false), count(true)]).toEqual([2, 1]);
   });
 
   it('moves focus to the next item when the focused control leaves', async () => {
     const [rows, setRows] = createSignal([row('one'), row('two')]);
-    const utils = open(rows);
+    const utils = open(rows, true);
     flush();
     utils.getAllByLabelText('Mark as read')[0]!.focus();
     setRows([row('two')]);
