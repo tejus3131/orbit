@@ -738,8 +738,12 @@ the first preview deploy shipped to prod because of exactly that
 (caught in the run log: `Uploaded orbit`, prod URL in bindings).
 Custom domains are attached in the dashboard (they survive deploys;
 `routes` stays out of the config so deploys never fight the dashboard).
-**Disable each worker's `*.workers.dev` route** — the preview custom
-domain is Access-protected, the workers.dev route would bypass it.
+**The workers answer on their custom domains only**: `workers_dev` and
+`preview_urls` are `false` in `wrangler.jsonc`, for both environments.
+The preview custom domain is Access-protected and a workers.dev address
+would bypass it. Turning it off in the dashboard is not enough: without
+the setting in the config, every `wrangler deploy` turns it on again.
+`scripts/wrangler-config.test.mjs` keeps both settings off.
 
 **Placement (ADR-0027):** both environments run Smart Placement —
 `"placement": { "mode": "smart" }` at `wrangler.jsonc`'s top level,
