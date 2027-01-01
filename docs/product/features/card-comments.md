@@ -88,4 +88,4 @@ files), fired when the echo retires. The
 
 ## Known gaps
 
-- `comment_created` is never sent, so comments are not counted.
+- None known.

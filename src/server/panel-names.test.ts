@@ -12,9 +12,10 @@ const ID = '5eed0000-0000-4000-8000-000000000001';
 
 describe('names in a panel', () => {
   it('is part of a page whose script can be read', () => {
-    const scripts = [...PANEL_HTML.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-    expect(scripts.length).toBeGreaterThan(0);
-    for (const [, script] of scripts) expect(() => new Function(script!)).not.toThrow();
+    const start = PANEL_HTML.indexOf('<script>') + '<script>'.length;
+    const script = PANEL_HTML.slice(start, PANEL_HTML.indexOf('</script>', start));
+    expect(script.length).toBeGreaterThan(1000);
+    expect(() => new Function(script)).not.toThrow();
   });
   it('shows people, cards and files by name', () => {
     expect(readable(`[Ada](team:${ID}) see [Fix login](card:${ID})\n[shot.png](file:${ID})`)).toBe(

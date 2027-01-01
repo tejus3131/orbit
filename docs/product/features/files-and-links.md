@@ -69,7 +69,8 @@ not answer leaves a plain link and is tried again later.
 
 ## Telemetry
 
-None for files. The links Worker logs what happened, never the address.
+`file_added`, `file_opened`, `link_opened` and `link_copied`: never a name or an address
+([data playbook](../data-playbook.md)). The links Worker logs what happened, not the address.
 
 ## Known gaps
 
