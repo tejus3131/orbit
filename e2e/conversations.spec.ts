@@ -67,6 +67,10 @@ test('a direct message reaches the other person, and only them', async ({ page, 
     const row = mia
       .getByRole('list', { name: 'Direct messages' })
       .getByRole('link', { name: /Olivia Owner/ });
+    // A browser that never says whether it takes pushes must not keep it back.
+    await mia.evaluate(() => {
+      PushManager.prototype.getSubscription = () => new Promise(() => {});
+    });
     await away(true);
     await page.locator('[data-placeholder^="Message "]').click();
     await page.keyboard.type(`${run} still there?`);

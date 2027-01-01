@@ -71,8 +71,10 @@ async function wordsFor(
  *  another one need not say it a second time. */
 async function pushComesHere(): Promise<boolean> {
   try {
+    // Some browsers never answer.
+    const late = new Promise<null>((resolve) => setTimeout(() => resolve(null), 2000));
     const registration = await navigator.serviceWorker?.getRegistration();
-    return Boolean(await registration?.pushManager?.getSubscription());
+    return Boolean(await Promise.race([registration?.pushManager?.getSubscription(), late]));
   } catch {
     return false;
   }
@@ -263,10 +265,13 @@ export function NotificationFeed() {
           // Behind another tab or app the system says it, once: by the push, or
           // by the page where none comes. A page in sight beside that app says it
           // as well, for who has the system's notices turned off.
-          const pushed = !isLooking() && (await pushComesHere());
-          if (!pushed) chime();
-          if (!pushed && !isLooking())
-            fresh.slice(0, 3).forEach((row, at) => void systemNotification(row, lines[at]!));
+          if (isLooking()) chime();
+          else
+            void pushComesHere().then((pushed) => {
+              if (pushed) return;
+              chime();
+              fresh.slice(0, 3).forEach((row, at) => void systemNotification(row, lines[at]!));
+            });
           if (document.visibilityState !== 'visible') continue;
           const added = fresh.map((row, at) => ({ ...row, key: row.id, ...lines[at]! }));
           const same = (one: Toast, other: Toast) =>
