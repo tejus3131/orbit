@@ -75,7 +75,7 @@ name of somebody who said yes (ADR-0063); it is never on an event.
 | `panel_open`                                                                           | `panel`, `authed`, `warm`, `p50_ms`, `p95_ms`, `count` — same bucketing and split                                                                                                                                                                                                                                                                                                 | the budgets table's reality check, warm vs cold — a cold p95 inside the ≤1.5s budget with a warm p95 outside the ≤100ms one means the cache, not the fetch, is the problem                                                                                                                                                                               |
 | `mutation_echo`                                                                        | `op_kind`, `ms`, `ok`, `remote` (author's own op vs a received provisional)                                                                                                                                                                                                                                                                                                       | is the outbox meeting its budgets — the author's echo retirement, and (with `remote: true`) the receiver's provisional→echo, which is the ≤500ms cross-viewer budget in [`performance.md`](../architecture/performance.md)                                                                                                                               |
 | `op_failed`                                                                            | `op_kind`, `error_code` (catalogue code or null) — never the summary or the message: both carry user text                                                                                                                                                                                                                                                                         | which write kinds actually fail, and with which catalogue codes — the retry/tray UX's reality check (#121)                                                                                                                                                                                                                                               |
-| `sync_resync`                                                                          | `trigger` (`access` \| `board-delete` \| `vocabulary` \| `periodic`), `ms`                                                                                                                                                                                                                                                                                                        | resyncs should be rare — a spike means a one-row change is falling off the fold (the canonical test, caught in prod)                                                                                                                                                                                                                                     |
+| `sync_resync`                                                                          | Not sent since #390; `realtime_health` replaced it. Was: `trigger`, `ms`                                                                                                                                                                                                                                                                                                          | resyncs should be rare — a spike means a one-row change is falling off the fold (the canonical test, caught in prod)                                                                                                                                                                                                                                     |
 | `sync_ingest_malformed`                                                                | `shape` (`null` \| `no_board` \| `no_cards`)                                                                                                                                                                                                                                                                                                                                      | the #231 lesson: a snapshot shape the server never sends once threw inside the engine's merge effect and halted the page silently — the boundary now skips and reports it, so even one event is a wire or hydration bug to fix                                                                                                                           |
 | `$exception` (boundaries)                                                              | PostHog's exception shape, message-free: `$exception_list` (one entry — `type` = sanitized name, `mechanism` {handled: true, 'generic'}, `stacktrace.frames` from the sanitized stack), `$exception_level: 'error'`, plus `panel`, `route`, `code`, `error_id`, `release` — one per error a boundary catches (cards #118/#122), deduped per (panel, route, name, code) within 5 s | which surfaces actually fail in the wild, in Error Tracking's native format — the `error_id` is the handle the user can report (it matches the ID the boundary shows), and `code` is the catalogue handle; the message, titles and emails never travel (`src/lib/errors/report.ts` is the reporting path; `src/lib/errors/sanitize.ts` is the sanitiser) |
 | `$exception` (unhandled)                                                               | Same shape with `mechanism` {handled: false, 'onerror' \| 'onunhandledrejection'} and `source` (`window` \| `rejection`) instead of `panel`, plus `route`, `code`, `error_id`, `release` — the errors NO boundary caught (card #122), same dedupe + per-load cap                                                                                                                  | the unhandled half of client failures: a crash the boundaries never saw, with the same no-content allowlist — the SDK's `$exception` autocapture stays OFF because it sends the raw exception message; these events are hand-built in the SDK's ErrorTracking shape minus the message                                                                    |
@@ -215,8 +215,8 @@ production share the project.
 | What do agents do, and why do calls fail? | Dashboard _Agents_                                                                                             |
 | What is slow or full on our side?         | Dashboard _Server and database_                                                                                |
 | Which features and settings get used?     | Dashboard _What people do_                                                                                     |
-| Do saves and live updates work?           | Dashboard _Sync health_, and `realtime_health`                                                                 |
-| How fast do pages open?                   | Dashboard _Pre-redesign baseline_                                                                              |
+| Do saves and live updates work?           | Dashboard _Saving and live updates_                                                                            |
+| How fast do pages open?                   | Dashboard _How fast pages open_                                                                                |
 | Someone sent an error id                  | Logs, search `request_id`; its `trace_id` opens the trace, and the `$exception` with the same id has the stack |
 | What did that person see?                 | The session recording linked from the log or the error, if they allowed it                                     |
 | Did a release cause it?                   | `deployed` next to the number, or break it down by `release`                                                   |
@@ -225,6 +225,12 @@ production share the project.
 A chart that adds up `server_call` uses `weight`. To get percentiles right,
 repeat each event `weight` times:
 `arrayJoin(range(0, toInt(properties.weight)))`.
+
+**The maintainer's own use is left out** of _What people do_ and of the visitors
+on _Orbit today_. Their accounts on production and preview carry the person
+property `$internal_or_test_user`, which puts them into the cohort "Internal /
+Test users". Errors, speed and agent calls count everybody, so that nothing
+broken is hidden. A new account of theirs needs the property too.
 
 ## Dashboards
 
@@ -235,7 +241,7 @@ self-consistency with the taxonomy — whether each tile exists as
 described in the live project is dashboard state, not repo state, and
 is not verified here:
 
-1. **Pre-redesign baseline** — `page_open`/`panel_open` p50/p95 by route
+1. **How fast pages open** (was Pre-redesign baseline) — `page_open`/`panel_open` p50/p95 by route
    and panel vs. the budgets table in [`performance.md`](../architecture/performance.md):
    the frozen "before" every redesign result compares against. With the
    warm/cold split (#125), this is four tiles per event kind — one per
@@ -271,26 +277,20 @@ is not verified here:
    ORDER BY day, route
    ```
 
-2. **Sync health**: `mutation_echo` p95, `sync_resync` count by trigger —
-   this is the "is the architecture holding" dashboard (fold stats join
-   when `fold_applied` lands).
-3. **Adoption**: the North Star inputs — `card_created`,
-   `card_completed`, `chat_message_sent`, `teammate_invited`, plus
-   `mcp_tool_call` by tool (what to build next).
-4. **Errors**: the `$exception` stream trend by route and code
-   (breakdown: `panel`/`source`, then `code`), with the
-   exception-adjacent replays (masked) as the "why" layer — the events
-   are sanitized (no message), so the standard Error Tracking stream is
-   safe to read.
+2. **Saving and live updates** (was Sync health): `mutation_echo` time and
+   failures, and `realtime_health` (updates, whole boards loaded again,
+   unreadable updates). `sync_resync` has not been sent since #390.
+3. **Adoption** and **Errors** are gone since 1 Jan 2027. Their charts moved:
+   people's actions per week to _What people do_, tools by use to _Agents_,
+   errors per day to _Orbit today_.
+4. **Orbit today, Agents, Server and database, What people do** (31 Dec):
+   the four to open first, described under "Where to look".
 5. **Cost**: flag-evaluation requests against the 1M allowance
    (PostHog's flag usage view), events/mo against the cap, replays
    against 5K.
 
-6. **Orbit today, Agents, Server and database, What people do** (31 Dec):
-   the four to open first, described under "Where to look".
-
-The weekly decision ritual reads one dashboard (the adoption one) plus
-sync health — the cadence and the questions each tile answers are in
+The weekly decision ritual reads _What people do_ plus
+_Saving and live updates_ — the cadence and the questions each tile answers are in
 [`data-playbook.md`](../product/data-playbook.md).
 
 ## Alerts
@@ -308,7 +308,7 @@ owns the taxonomy and the thresholds below, not the live alert config:
    already bound the stream, so at solo scale every event past the
    threshold is a real occurrence — a rate would just re-divide by a
    traffic number that is effectively constant. PostHog insight alert;
-   the dashboard-tile spec is the Errors dashboard above.
+   the chart to look at is _Errors per day_ on _Orbit today_.
 2. **Op failure rate per op kind** — Trends with a formula,
    `op_failed / (mutation_echo + op_failed)` per `op_kind`. **Threshold:
    ≥ 25% of an op kind's echoes failing in 24 hours, or ≥ 10
@@ -321,7 +321,7 @@ Alert delivery (email, and any future webhook) and the live thresholds
 are maintained in PostHog's project settings; this section is the spec
 they are configured against. The edge function's `mcpLog` lines have no
 alert — Supabase's free tier has none to configure, and `mcp_tool_call`'s
-`ok` property in the Errors dashboard covers tool-failure visibility.
+`ok` property, and _Why agent calls fail_ on _Agents_, cover tool-failure visibility.
 
 **Error-event budget**: errors need no sampling at current volume. The
 dedupe + per-load caps bound the client stream (worst case ≈ tens of
