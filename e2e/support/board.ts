@@ -110,6 +110,16 @@ export async function openWorkspace(page: Page): Promise<void> {
   await expect(page.getByPlaceholder('Search boards…')).toBeVisible();
 }
 
+/** To the workspace's people, tags or settings, by the menu beside its name. */
+export async function openInWorkspace(
+  page: Page,
+  what: 'People' | 'Tags' | 'Settings',
+): Promise<void> {
+  const pane = page.getByRole('navigation', { name: 'Main' });
+  await pane.getByRole('button', { name: 'People, tags and settings' }).click();
+  await pane.getByRole('menuitem', { name: what }).click();
+}
+
 /** From `/home`, into a workspace by its name in the left pane — a client
  *  navigation, so no reload can hide a stale list. */
 export async function openFromHome(page: Page, workspace: string): Promise<void> {

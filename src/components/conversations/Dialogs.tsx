@@ -24,6 +24,7 @@ import { conversationPath } from '../../lib/nav/addresses';
 import { track } from '../../lib/telemetry';
 import { AssignPicker } from '../board/AssignPicker';
 import { AssigneeAvatar } from '../board/AssigneeAvatar';
+import { useBoards } from '../frame/boards-context';
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { Radio } from '../ui/Choice';
@@ -33,6 +34,7 @@ import { Icon } from '../ui/Icon';
 import { Field, Input } from '../ui/Input';
 import { Picker } from '../ui/Picker';
 import { Menu, type MenuItem } from '../ui/Popover';
+import { Select } from '../ui/Select';
 import { ErrorState } from '../ui/States';
 import { change } from './actions';
 import { useMyPerson } from './my-person';
@@ -114,7 +116,11 @@ function People(props: {
   );
 }
 
-function DirectDialog(props: { workspaceId: string; with: string[] }) {
+function DirectDialog(props: { workspaceId: string; with: string[]; choose: boolean }) {
+  const boards = useBoards();
+  const all = () => boards()?.workspaces() ?? [];
+  const [chosen, setChosen] = createSignal<string | null>(null);
+  const workspaceId = () => chosen() ?? props.workspaceId;
   const leaveFor = useLeaveFor();
   const submit = createSubmit();
   const [people, setPeople] = createSignal(props.with);
@@ -124,10 +130,10 @@ function DirectDialog(props: { workspaceId: string; with: string[] }) {
     people().every((id) => props.with.includes(id));
   const open = () =>
     submit.run(async () => {
-      const id = await openDirect(props.workspaceId, people());
+      const id = await openDirect(workspaceId(), people());
       track('conversation_opened', { kind: 'dm', how: 'new' });
       await refreshConversations();
-      leaveFor(conversationPath(id, props.workspaceId));
+      leaveFor(conversationPath(id, workspaceId()));
     }, 'Could not open the conversation. Try again.');
   return (
     <Dialog
@@ -150,9 +156,21 @@ function DirectDialog(props: { workspaceId: string; with: string[] }) {
       }
     >
       <div class="flex flex-col gap-orb-3">
+        <Show when={props.choose && all().length > 1}>
+          <Field label="Workspace">
+            <Select
+              value={workspaceId()}
+              options={all().map(({ id, name }) => ({ value: id, label: name }))}
+              onChange={(id) => {
+                setPeople([]);
+                setChosen(id);
+              }}
+            />
+          </Field>
+        </Show>
         <People
           label="To"
-          workspaceId={props.workspaceId}
+          workspaceId={workspaceId()}
           chosen={people()}
           onChange={setPeople}
           hint={
@@ -422,7 +440,13 @@ export default function Dialogs(props: { dialog: ConversationDialog }) {
   return (
     <>
       <Show when={props.dialog.kind === 'direct' && props.dialog} keyed>
-        {(dialog) => <DirectDialog workspaceId={dialog.workspaceId} with={dialog.with ?? []} />}
+        {(dialog) => (
+          <DirectDialog
+            workspaceId={dialog.workspaceId}
+            with={dialog.with ?? []}
+            choose={!!dialog.choose}
+          />
+        )}
       </Show>
       <Show when={props.dialog.kind === 'channel' && props.dialog} keyed>
         {(dialog) => <ChannelDialog workspaceId={dialog.workspaceId} />}

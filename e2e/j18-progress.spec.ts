@@ -3,7 +3,7 @@
 import { existsSync } from 'node:fs';
 
 import { expect, test, type Page, type Route } from './support/test';
-import { gotoHydrated } from './support/board';
+import { gotoHydrated, openInWorkspace } from './support/board';
 import { WORKSPACE_ALPHA, authFile } from './support/seed';
 
 const shot = async (page: Page, name: string) => {
@@ -102,10 +102,7 @@ test.describe('signed in', () => {
       else void route.continue();
     });
     await page.route('**/assets/*.js', (route) => void held.push(route));
-    await page
-      .getByRole('navigation', { name: 'Main' })
-      .getByRole('link', { name: 'Tags' })
-      .click();
+    await openInWorkspace(page, 'Tags');
     await expect(activity(page)).toHaveAttribute('data-state', 'loading');
     await shot(page, 'page-waiting');
     await page.unrouteAll({ behavior: 'ignoreErrors' });

@@ -73,6 +73,8 @@ export type MenuItem = {
   shortcut?: string;
   danger?: boolean;
   disabled?: boolean;
+  /** It leads to a page: a real link, so a new tab works too. */
+  href?: string;
   onSelect: () => void;
 };
 
@@ -100,6 +102,26 @@ export function moveFocus(menu: HTMLElement, key: string): boolean {
 /** What each menu button offers, so that a right-click on its row can offer the
  *  same (under-pointer.ts). A row without a button can be here itself. */
 export const menusOfButtons = new WeakMap<Element, () => readonly MenuItem[]>();
+
+function MenuWords(props: { item: MenuItem }) {
+  return (
+    <>
+      <Show when={props.item.icon}>{(name) => <Icon name={name()} />}</Show>
+      <span class="flex-1">
+        {props.item.label}
+        <Show when={props.item.hint}>
+          <span class="block pb-orb-1 text-orb-sm text-orb-text-2">{props.item.hint}</span>
+        </Show>
+      </span>
+      <Show when={props.item.checked}>
+        <Icon name="check" />
+      </Show>
+      <Show when={props.item.shortcut}>
+        <kbd class="font-orb text-orb-xs text-orb-text-3">{props.item.shortcut}</kbd>
+      </Show>
+    </>
+  );
+}
 
 export function Menu(
   props: TriggerProps & {
@@ -153,31 +175,39 @@ export function Menu(
         </Show>
         <For each={props.items}>
           {(item) => (
-            <button
-              type="button"
-              role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
-              aria-checked={
-                item.checked === undefined ? undefined : item.checked ? 'true' : 'false'
+            <Show
+              when={item.href}
+              fallback={
+                <button
+                  type="button"
+                  role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+                  aria-checked={
+                    item.checked === undefined ? undefined : item.checked ? 'true' : 'false'
+                  }
+                  tabindex={-1}
+                  disabled={item.disabled}
+                  onClick={() => choose(item)}
+                  class={[MENU_ROW, item.danger ? 'text-orb-danger' : 'text-orb-text']}
+                >
+                  <MenuWords item={item} />
+                </button>
               }
-              tabindex={-1}
-              disabled={item.disabled}
-              onClick={() => choose(item)}
-              class={[MENU_ROW, item.danger ? 'text-orb-danger' : 'text-orb-text']}
             >
-              <Show when={item.icon}>{(name) => <Icon name={name()} />}</Show>
-              <span class="flex-1">
-                {item.label}
-                <Show when={item.hint}>
-                  <span class="block pb-orb-1 text-orb-sm text-orb-text-2">{item.hint}</span>
-                </Show>
-              </span>
-              <Show when={item.checked}>
-                <Icon name="check" />
-              </Show>
-              <Show when={item.shortcut}>
-                <kbd class="font-orb text-orb-xs text-orb-text-3">{item.shortcut}</kbd>
-              </Show>
-            </button>
+              {(href) => (
+                <a
+                  role="menuitem"
+                  href={href()}
+                  tabindex={-1}
+                  onClick={() => {
+                    menu.hidePopover?.();
+                    button.focus();
+                  }}
+                  class={[MENU_ROW, 'text-orb-text']}
+                >
+                  <MenuWords item={item} />
+                </a>
+              )}
+            </Show>
           )}
         </For>
         <Show when={props.note}>

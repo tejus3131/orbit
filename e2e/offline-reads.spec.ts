@@ -20,7 +20,14 @@
 // opens and reads, and leaves the seed as it found it.
 import { expect, test, type Page, type Request } from './support/test';
 
-import { card, gotoHydrated, liveBoard, workspaceCrumb } from './support/board';
+import {
+  card,
+  gotoHydrated,
+  liveBoard,
+  openFromHome,
+  openInWorkspace,
+  workspaceCrumb,
+} from './support/board';
 import { authFile, BOARDS, WORKSPACE_ALPHA } from './support/seed';
 
 /** Nothing a network failure could legitimately print. */
@@ -89,10 +96,7 @@ test('offline reads: every cache-backed surface paints from the device, and noth
   await expect(page.getByPlaceholder('Search boards…')).toBeVisible();
   await openSearch(page);
   await expect(page.getByRole('searchbox', { name: 'Search cards' })).toBeEnabled();
-  await page
-    .getByRole('navigation', { name: 'Main' })
-    .getByRole('link', { name: 'People' })
-    .click();
+  await openInWorkspace(page, 'People');
   await expect(page.getByRole('heading', { name: 'People' })).toBeVisible();
   await expect(page.getByText('Olivia Owner')).toBeVisible();
 
@@ -116,7 +120,7 @@ test('offline reads: every cache-backed surface paints from the device, and noth
   });
 
   await test.step('dashboard: the saved board list reads back', async () => {
-    await page.getByRole('link', { name: 'Overview' }).click();
+    await openFromHome(page, 'Seed Alpha');
     await expect(page.getByPlaceholder('Search boards…')).toBeVisible({ timeout: 15_000 });
     await expect(page.locator(`a[href$="/b/${BOARDS.roadmap}"]`).first()).toBeVisible();
     await expectNoLeakage(page);
@@ -138,7 +142,7 @@ test('offline reads: every cache-backed surface paints from the device, and noth
   });
 
   await test.step('board: the saved snapshot paints, with its last-synced time', async () => {
-    await page.getByRole('link', { name: 'Overview' }).click();
+    await openFromHome(page, 'Seed Alpha');
     await expect(page.getByPlaceholder('Search boards…')).toBeVisible({ timeout: 15_000 });
     await page.locator(`a[href$="/b/${BOARDS.roadmap}"]`).first().click();
     await expect(card(page, 'Seed card 1')).toBeVisible({ timeout: 15_000 });

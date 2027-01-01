@@ -1,7 +1,7 @@
-// `/home`: what needs me, anywhere (journeys: Home) — Continue, Needs you,
-// your cards, recent boards and workspaces, across the account.
+// `/home`: what needs me, anywhere (journeys: Home) — Needs you and your cards,
+// across the account. Direct messages and recent boards are in the left pane.
 import { Title } from '@solidjs/meta';
-import { For, Show, createMemo, onSettled } from 'solid-js';
+import { For, Show, createMemo } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 
 import { Page } from '../../components/frame/Page';
@@ -13,14 +13,11 @@ import { OfflineNote } from '../../components/OfflineNote';
 import { CreateWorkspaceCard } from '../../components/dashboard/CreateWorkspaceCard';
 import { NeedsYou } from '../../components/home/NeedsYou';
 import { CardRow } from '../../components/members/CardRow';
-import { WorkspaceList } from '../../components/home/WorkspaceList';
-import { boardChanges, myCards, type Visit } from '../../lib/activity';
+import { myCards } from '../../lib/activity';
 import { getMe, type MeProfile } from '../../lib/auth';
 import { brand } from '../../lib/brand';
-import { useEntities } from '../../lib/entity-store';
 import { boardPath, workspacePath } from '../../lib/nav/addresses';
-import { loadPlaces, places } from '../../lib/nav/places';
-import { useOffline } from '../../lib/use-offline';
+
 export default function HomePage() {
   const me = createMemo(() => getMe());
   return (
@@ -33,37 +30,10 @@ export default function HomePage() {
 function Home(props: { me: () => MeProfile | null }) {
   const me = () => props.me();
   const navigate = useNavigate();
-  const offline = useOffline();
   const boards = useBoards();
   const cards = createBlockRead(
     () => 'mine',
     () => myCards(),
-  );
-  onSettled(() => {
-    void loadPlaces();
-  });
-
-  const last = () => places()[0];
-  const entities = useEntities();
-  /** Boards used lately, newest first: from this device's trail and the live
-   *  board list, so a rename or retire shows at once, offline included. */
-  const recent = createMemo(() => {
-    const rows = boards()?.engine.view().boards ?? [];
-    const at = new Map<string, number>();
-    for (const place of places()) {
-      if (!at.has(place.boardId)) at.set(place.boardId, place.at);
-    }
-    return [...at]
-      .flatMap(([boardId, when]) => {
-        const row = rows.find((board) => board.id === boardId);
-        if (!row) return [];
-        return [{ boardId, at: when, name: entities.boardById(boardId)?.name ?? row.name }];
-      })
-      .slice(0, 6);
-  });
-  const changes = createBlockRead(
-    () => JSON.stringify(recent().map(({ boardId, at }) => ({ boardId, at }))),
-    (key) => boardChanges(JSON.parse(key) as Visit[]),
   );
   const noWorkspace = () => boards() !== null && boards()!.workspaces().length === 0;
 
@@ -82,19 +52,6 @@ function Home(props: { me: () => MeProfile | null }) {
 
       <Show when={noWorkspace()}>
         <CreateWorkspaceCard onCreated={(id) => navigate(workspacePath(id))} />
-      </Show>
-
-      <Show when={last()}>
-        {(place) => (
-          <Block title="Continue">
-            <div class={LIST}>
-              <a href={place().href} class={ROW}>
-                <span class="truncate font-medium">{place().title}</span>
-                <span class="truncate text-orb-text-3">{place().context}</span>
-              </a>
-            </div>
-          </Block>
-        )}
       </Show>
 
       <NeedsYou meId={me()?.id ?? null} />
@@ -118,32 +75,6 @@ function Home(props: { me: () => MeProfile | null }) {
           </ul>
         </Block>
       </Show>
-
-      <Show when={recent().length > 0}>
-        <Block title="Recent boards">
-          <ul class={LIST}>
-            <For each={recent()} keyed={(board) => board.boardId}>
-              {(board) => {
-                const count = () => changes.data()?.[board().boardId] ?? 0;
-                return (
-                  <li>
-                    <a href={boardPath(board().boardId)} class={ROW}>
-                      <span class="min-w-0 flex-1 truncate">{board().name}</span>
-                      <Show when={!offline() && count() > 0}>
-                        <span class="shrink-0 text-orb-sm text-orb-text-2 tabular-nums">
-                          {count() > 99 ? '99+' : count()} new
-                        </span>
-                      </Show>
-                    </a>
-                  </li>
-                );
-              }}
-            </For>
-          </ul>
-        </Block>
-      </Show>
-
-      <WorkspaceList workspaces={boards()?.workspaces() ?? []} />
     </Page>
   );
 }

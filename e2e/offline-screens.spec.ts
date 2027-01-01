@@ -16,11 +16,12 @@ import {
 } from './support/test';
 
 import {
-  BOARDS_PATH,
   boardPanelsLoaded,
+  BOARDS_PATH,
   card,
   gotoHydrated,
   openHome,
+  openInWorkspace,
   workspaceCrumb,
 } from './support/board';
 import { authFile, BOARDS, WORKSPACE_ALPHA } from './support/seed';
@@ -69,11 +70,10 @@ test('offline members page disables its controls with the reason, and re-enables
 }) => {
   const ctx = await context(browser, 'owner');
   const page = await ctx.newPage();
-  const pane = page.getByRole('navigation', { name: 'Main' });
   // Both pages once online: this context has no worker to hold their code.
   await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/settings`);
   await expect(page.getByRole('button', { name: 'Delete this workspace…' })).toBeEnabled();
-  await pane.getByRole('link', { name: 'People' }).click();
+  await openInWorkspace(page, 'People');
   await expect(page.getByRole('heading', { name: 'People' })).toBeVisible();
   await ctx.setOffline(true);
 
@@ -83,10 +83,10 @@ test('offline members page disables its controls with the reason, and re-enables
   await page.getByRole('tab', { name: /Teams/ }).click();
   await expect(page.getByRole('button', { name: 'New team' })).toBeDisabled();
   await expect(page.getByText(NOTE).first()).toBeVisible();
-  await pane.getByRole('link', { name: 'Settings' }).click();
+  await openInWorkspace(page, 'Settings');
   await expect(page.getByRole('button', { name: 'Delete this workspace…' })).toBeDisabled();
   await expectNoLeakage(page);
-  await pane.getByRole('link', { name: 'People' }).click();
+  await openInWorkspace(page, 'People');
 
   // The frame the network returns, the controls return.
   await ctx.setOffline(false);
@@ -266,10 +266,7 @@ test('offline tags page hides card counts it cannot know, and loads them on reco
   // Online first: the counts show, and both route chunks are loaded.
   await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/tags`);
   await expect(counts.first()).toBeVisible();
-  await page
-    .getByRole('navigation', { name: 'Main' })
-    .getByRole('link', { name: 'People' })
-    .click();
+  await openInWorkspace(page, 'People');
   await expect(page.getByRole('heading', { name: 'People' })).toBeVisible();
 
   await ctx.setOffline(true);

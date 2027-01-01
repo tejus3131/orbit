@@ -37,14 +37,14 @@ a session: signed out, it goes to `/auth` and comes back after sign-in.
 
 ```
 ┌ left ──────────┬ ← →                      [ Search or jump ⌘K ]  Bell ┐
-│ ← Home         ├ middle ──────────────────────┬ right panel ─────────┤
-│ Acme ▾         │ the thing you work in        │ one thing at a time  │
-│ Overview       │                              │                      │
-│ Boards         │                              │                      │
+│ ⌂ [A] [B] +    ├ middle ──────────────────────┬ right panel ─────────┤
+│ Acme         ⚙ │ the thing you work in        │ one thing at a time  │
+│ Boards       + │                              │                      │
 │  Roadmap       │                              │                      │
-│ + New board    │                              │                      │
-│ People · Tags  │                              │                      │
-│ Settings       │                              │                      │
+│ Channels     + │                              │                      │
+│  # general     │                              │                      │
+│ Direct msgs  + │                              │                      │
+│  Olivia        │                              │                      │
 │ You            │                              │                      │
 └────────────────┴──────────────────────────────┴──────────────────────┘
 ```
@@ -52,20 +52,24 @@ a session: signed out, it goes to `/auth` and comes back after sign-in.
 **The address decides the left pane:** your account under `/home`,
 otherwise the workspace of what is shown.
 
-| Left pane at `/home`                                                     | Left pane in a workspace    |
-| ------------------------------------------------------------------------ | --------------------------- |
-| Home                                                                     | back to Home                |
-| workspaces with unread counts, new, invites                              | workspace switcher          |
-| account: Profile, Notifications, Appearance, Security, Agents, Your data | Overview, boards, new board |
-|                                                                          | People, Tags, Settings      |
-| You                                                                      | You                         |
+| Left pane at `/home`                               | Left pane in a workspace                 |
+| -------------------------------------------------- | ---------------------------------------- |
+| squares: Home, workspaces (a dot is unread), new   | the same squares                         |
+| invites, while there are any                       | its name; a gear: People, Tags, Settings |
+| direct messages of all workspaces                  | Boards, Channels, Direct messages        |
+| boards you used lately                             |                                          |
+| the account sections, while you are in one of them |                                          |
+| You                                                | You                                      |
+
+([ADR-0055](../../decisions/0055-the-left-pane-is-places-and-conversations.md))
 
 | Thing                                         | Its one home                      | Key          |
 | --------------------------------------------- | --------------------------------- | ------------ |
-| Switch workspace                              | workspace name, top of left pane  |              |
+| Switch workspace                              | squares, top of left pane         |              |
 | Home                                          | left pane, first                  | `G` `H`      |
+| Channels, direct messages                     | left pane                         |              |
 | Boards, new board                             | left pane                         | `[` hides it |
-| People and teams, tags, workspace settings    | left pane                         |              |
+| People and teams, tags, workspace settings    | gear beside the workspace's name  |              |
 | Sprints (later, #198)                         | left pane, above Boards           |              |
 | You: profile, status, theme, agents, sign out | bottom of left pane               |              |
 | Search and every action                       | the search box, top right         | `⌘K`         |

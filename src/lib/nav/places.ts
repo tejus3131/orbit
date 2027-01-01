@@ -1,5 +1,5 @@
-// Where you have been, on this device: Home's Continue and Recent boards, and
-// the palette's first list. Kept in the user-scoped cache, which sign-out
+// Where you have been, on this device: the boards under Home in the left
+// pane, and the palette's first list. Kept in the user-scoped cache, which sign-out
 // purges, so a shared device shows nobody else's trail.
 import { createSignal } from 'solid-js';
 

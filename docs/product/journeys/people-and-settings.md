@@ -75,7 +75,7 @@ can change each.
 
 ### P9 · Another workspace
 
-**Workspace name → New workspace**. It opens at its Home (D2).
+**"+" beside the workspace squares**. It opens at its Home (D2).
 
 ## You
 

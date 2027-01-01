@@ -212,17 +212,16 @@ test('offline workspace create is disabled with the reason, never the raw fetch 
   const ctx = await context(browser, 'member', false);
   const page = await ctx.newPage();
   await openHome(page);
-  // The switcher's create form, filled while online — then the
+  // The form for a new workspace, filled while online — then the
   // connection drops mid-fill (#261). A workspace create is a direct
   // server write that can never queue, so Create states its condition
   // BEFORE the click — disabled, with the reason — instead of a submit
   // left to fail (#255's members-setting treatment).
-  await page.getByTitle('Switch workspace').click();
-  await page.getByRole('menuitem', { name: '+ New workspace' }).click();
-  await page.getByPlaceholder('Workspace name…').fill('Offline WS');
+  await page.getByRole('button', { name: 'New workspace' }).click();
+  await page.getByRole('textbox', { name: 'Workspace name' }).fill('Offline WS');
   await ctx.setOffline(true);
 
-  await expect(page.getByRole('button', { name: 'Create', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Create workspace' })).toBeDisabled();
   await expect(page.getByText('Creating a workspace needs a connection')).toBeVisible();
   await expectNoTransportLeakage(page);
   await ctx.close();

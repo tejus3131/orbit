@@ -187,19 +187,15 @@ test('offline profile, teammate page and New workspace are truthful; reconnect r
   await expectNoLeakage(page);
 
   // Offline: New workspace says why it is unavailable before the user
-  // starts typing — the entry point is a menuitem in the switcher menu.
-  await page.getByTitle('Switch workspace').click();
-  await expect(page.getByRole('menuitem', { name: '+ New workspace' })).toBeDisabled();
-  await expect(page.getByText('Creating a workspace needs a connection')).toBeVisible();
+  // starts typing.
+  const create = page.getByRole('button', { name: 'New workspace' });
+  await expect(create).toBeDisabled();
+  await expect(create).toHaveAttribute('title', 'Creating a workspace needs a connection');
 
-  // Reconnect: controls re-enable in place (the switcher menu is still
-  // open, its entry point un-greys with no reload), and the teammate's
+  // Reconnect: controls re-enable in place (no reload), and the teammate's
   // page fills in on its own — no retry, no navigation.
   await ctx.setOffline(false);
-  await expect(page.getByRole('menuitem', { name: '+ New workspace' })).toBeEnabled({
-    timeout: 20_000,
-  });
-  await expect(page.getByText('Creating a workspace needs a connection')).toBeHidden();
+  await expect(create).toBeEnabled({ timeout: 20_000 });
   await expect(page.getByRole('heading', { name: 'Olivia Owner' })).toBeVisible({
     timeout: 20_000,
   });

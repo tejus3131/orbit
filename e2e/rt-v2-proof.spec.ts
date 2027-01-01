@@ -98,7 +98,7 @@ test('row 5 — removing a member: 0 events to the removed client (rotate ignore
     const olivia = await pageAs(browser, ownerState);
     await gotoHydrated(olivia, privatePath);
     await liveBoard(olivia).getByTitle('Board settings — name, description, member access').click();
-    const miaRow = olivia.locator('li').filter({ hasText: 'Mia Member' });
+    const miaRow = olivia.locator('main li').filter({ hasText: 'Mia Member' });
     await expect(miaRow).toBeVisible();
     await takeAccess(olivia, miaRow);
     await expect(miaRow.getByRole('combobox')).toHaveValue('');

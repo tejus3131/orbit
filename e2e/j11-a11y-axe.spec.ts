@@ -132,7 +132,7 @@ const APP_PAGES: SweptPage[] = [
     key: '/w/:workspaceId/people',
     route: `/w/${WORKSPACE_ALPHA}/people`,
     ready: async (page) => {
-      await expect(page.locator('li').filter({ hasText: 'Mia Member' })).toBeVisible();
+      await expect(page.locator('main li').filter({ hasText: 'Mia Member' })).toBeVisible();
     },
   },
   {

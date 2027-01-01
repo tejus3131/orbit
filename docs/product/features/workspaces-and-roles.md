@@ -87,7 +87,8 @@ Notifications of kind `invite`, `role_changed`, `team_added`,
 
 ## Web surface
 
-- Workspace switcher (`src/components/WorkspaceSwitcher.tsx`). The
+- The squares on top of the left pane, one for each workspace
+  (`src/components/frame/WorkspaceSquares.tsx`, ADR-0055). The
   active workspace rides the `ob_ws` cookie (`switchWorkspace`).
 - The workspace overview's boards list (`src/routes/w/[workspaceId]/index.tsx`): a skeleton owns
   the window before the boards stream answers; the "no boards in this

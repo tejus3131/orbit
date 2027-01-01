@@ -285,7 +285,7 @@ test('teams: a create and a membership ride the topic with zero workspace-detail
     await olivia.getByRole('option', { name: /Mia Member/ }).click({ timeout: 10_000 });
     // The observer's team members list gains Mia from the folded
     // team_member row — no full detail read on her side.
-    await expect(page.locator('li').filter({ hasText: 'Mia Member' }).first()).toBeVisible({
+    await expect(page.locator('main li').filter({ hasText: 'Mia Member' }).first()).toBeVisible({
       timeout: 10_000,
     });
   });
