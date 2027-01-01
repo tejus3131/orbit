@@ -24,8 +24,7 @@ export async function withLinks(op: string, data: unknown, origin: string, looku
   const items = Array.isArray(data.items) ? data.items.filter(isItem) : [];
   const parts = [data, data.card, data.board, ...items].filter(isItem);
   const ids = [...new Set(parts.flatMap(idsOf))];
-  if (ids.length === 0) return data;
-  const places = new Map((await lookup(ids).catch(() => null))?.map((place) => [place.id, place]));
+  const places = new Map((ids.length ? await lookup(ids).catch(() => null) : null)?.map((place) => [place.id, place]));
   const linked = <T>(value: T): T => {
     if (!isItem(value)) return value;
     const place = idsOf(value)
@@ -33,10 +32,15 @@ export async function withLinks(op: string, data: unknown, origin: string, looku
       .find((found) => found);
     return place ? { ...value, open_url: `${origin}${shortPath(place)}` } : value;
   };
-  return linked({
+  // A direct message or channel opens by its own id; so do its messages.
+  const talk = (value: Item): Item => {
+    const id = value.conversation_id ?? data.conversation_id;
+    return typeof id === 'string' && !value.open_url ? { ...value, open_url: `${origin}/c/${id}` } : value;
+  };
+  return talk(linked({
     ...data,
     ...(isItem(data.card) ? { card: linked(data.card) } : {}),
     ...(isItem(data.board) ? { board: linked(data.board) } : {}),
-    ...(Array.isArray(data.items) ? { items: data.items.map(linked) } : {}),
-  });
+    ...(Array.isArray(data.items) ? { items: data.items.map((item) => (isItem(item) ? talk(linked(item)) : item)) } : {}),
+  }));
 }

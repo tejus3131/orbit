@@ -1272,6 +1272,15 @@ isOneToOne: false
 "agent_asks":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
+"agent_kept_out":
+{ Args: { "p_workspace_id": string }; Returns: boolean
+                           },
+"agent_talk_check":
+{ Args: { "p_user_id": string }; Returns: undefined
+                           },
+"agent_talk_in":
+{ Args: { "p_op": string,"p_scope": (string)[],"p_ws_ops": Json }; Returns: (string)[]
+                           },
 "allocate_card_position":
 { Args: { "p_list_id": string }; Returns: number
                            },
@@ -1375,6 +1384,9 @@ isOneToOne: false
                            },
 "conversation_changed_for":
 { Args: { "p_account_id": string,"p_channel_id": string,"p_message_id"?: string,"p_op": string }; Returns: undefined
+                           },
+"conversation_json":
+{ Args: { "p_row": Json }; Returns: Json
                            },
 "create_channel":
 { Args: { "p_name": string,"p_people"?: (string)[],"p_private"?: boolean,"p_topic"?: string,"p_workspace_id": string }; Returns: string
@@ -1525,6 +1537,9 @@ isOneToOne: false
 "mcp_create_card":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
+"mcp_create_channel":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
 "mcp_create_list":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
@@ -1564,6 +1579,9 @@ isOneToOne: false
 "mcp_delete_comment":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
+"mcp_delete_conversation_message":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
 "mcp_delete_list":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
@@ -1583,6 +1601,9 @@ isOneToOne: false
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
 "mcp_edit_comment":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
+"mcp_edit_conversation_message":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
 "mcp_excerpt":
@@ -1615,6 +1636,9 @@ isOneToOne: false
 "mcp_get_cards":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
+"mcp_get_conversation":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
 "mcp_get_files":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
@@ -1636,6 +1660,9 @@ isOneToOne: false
 "mcp_invite_member":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
+"mcp_join_channel":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
 "mcp_leave_workspace":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
@@ -1646,6 +1673,12 @@ isOneToOne: false
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
 "mcp_list_comments":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
+"mcp_list_conversation_messages":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
+"mcp_list_conversations":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
 "mcp_list_notifications":
@@ -1672,6 +1705,9 @@ isOneToOne: false
 "mcp_mark_all_notifications_read":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
+"mcp_mark_conversation_read":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
 "mcp_mark_notification_read":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
@@ -1693,7 +1729,13 @@ isOneToOne: false
 "mcp_op_ok":
 { Args: { "p_op": string,"p_ws": string,"p_ws_ops": Json }; Returns: boolean
                            },
+"mcp_open_direct_message":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
 "mcp_post_board_message":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
+"mcp_post_conversation_message":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
 "mcp_reinstate_team":
@@ -1759,7 +1801,13 @@ isOneToOne: false
 "mcp_set_card_status":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
+"mcp_set_channel_person":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
 "mcp_set_chat_level":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
+"mcp_set_conversation_level":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
 "mcp_set_notes":
@@ -1781,6 +1829,9 @@ isOneToOne: false
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
 "mcp_update_card":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
+"mcp_update_channel":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
 "mcp_update_list":
@@ -1883,6 +1934,9 @@ isOneToOne: false
 { Args: { "p_body": string }; Returns: {
               "kind": string,"num": number,"raw": string,"ref": string
             }[]
+                           },
+"people_in":
+{ Args: { "p_arg": Json }; Returns: (string)[]
                            },
 "person_of":
 { Args: { "p_account_id": string,"p_workspace_id": string }; Returns: string

@@ -20,7 +20,10 @@ I see what is new, and my phone tells me when somebody writes to me."
   it; admins of the workspace do that too for open ones.
 - **Who may read:** `channel_access_of` alone decides
   ([ADR-0054](../../decisions/0054-private-talk-is-closed-in-one-place.md)).
-  Owners cannot read a private one they are not in. Agents are refused.
+  Owners cannot read a private one they are not in. An agent is refused
+  too, unless its person ticked "Direct messages & channels" for that workspace; it
+  then has 13 tools for them and no other tool sees them
+  ([ADR-0056](../../decisions/0056-agents-in-private-talk-only-when-named.md), `0183`).
 - **Messages** are the board chat's: the same list, text box, answers, files,
   editing and deleting ([board chat](./board-chat.md)). What differs is in
   `src/components/conversations/source.ts`.
@@ -39,5 +42,6 @@ I see what is new, and my phone tells me when somebody writes to me."
 ## Checks
 
 - `supabase/tests/78_direct_messages_channels.test.sql`,
-  `supabase/tests/79_conversations_unread.test.sql`
+  `supabase/tests/79_conversations_unread.test.sql`,
+  `supabase/tests/80_agents_in_conversations.test.sql`
 - `e2e/conversations.spec.ts`

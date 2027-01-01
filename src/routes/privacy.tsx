@@ -22,7 +22,7 @@ export default function PrivacyPolicy() {
         `${brand.name} is a personal project, not a business. It is free, shows no ads, and never sells your data.`,
         'If you say yes, we record how you use it, linked to your account, to make it better. If you say no, everything still works.',
         'What you write is never sent to analytics.',
-        'Direct messages and private channels are only for the people in them. Workspace owners and AI agents cannot read them.',
+        'Direct messages and private channels are only for the people in them. Workspace owners cannot read them. An AI agent can only if a person in them allowed their own agent to.',
         'You can export your data, delete your account and turn recording off yourself.',
         'Usage records are kept for up to a year, screen recordings for up to 30 days. Deleting your account deletes them too.',
       ]}

@@ -91,6 +91,19 @@ export const ALL_TOOLS: string[] = [
   'delete_board_message',
   'list_board_messages',
   'set_chat_level',
+  'list_conversations',
+  'open_direct_message',
+  'create_channel',
+  'get_conversation',
+  'post_conversation_message',
+  'list_conversation_messages',
+  'edit_conversation_message',
+  'delete_conversation_message',
+  'mark_conversation_read',
+  'set_conversation_level',
+  'update_channel',
+  'join_channel',
+  'set_channel_person',
   'add_file',
   'finish_file',
   'get_files',
@@ -111,6 +124,8 @@ type Args = () => Record<string, unknown>;
 
 type HappyCase = {
   args: Args;
+  /** Defaults to the unscoped `all` connection. */
+  token?: string;
   /** Set when the happy contract IS a documented refusal. */
   error?: string;
   /** Shape assertion on the op's data payload (happy cases without `error`). */
@@ -131,6 +146,8 @@ export type ToolCases = { happy: HappyCase; invalid: ErrorCase; scope: ErrorCase
 // ── shared shape checks ────────────────────────────────────────────────────
 
 const PULL = 'https://github.com/acme/app/pull/12';
+/** What the conversation tools made, for the ones after them. */
+const talk = { channel: '', message: '' };
 /** What add_file put on the card, for the file tools after it. */
 let fileId = '';
 /** What claim_card gave its holder, for release_card. */
@@ -913,6 +930,229 @@ export const CASES: Record<string, ToolCases> = {
     },
     invalid: { args: () => ({ done: 'yesterday' }), code: 'VALIDATION' },
     scope: { args: () => ({}), token: 'none', code: 'OUT_OF_SCOPE' },
+  },
+  // Private talk is ticked by name: `all`, which may do everything from before
+  // permission lists, was never asked and is refused (0183).
+  list_conversations: {
+    happy: {
+      token: 'readOnly',
+      args: () => ({ workspace_id: world.ws1 }),
+      check: (d) => {
+        paged(d);
+      },
+    },
+    invalid: { token: 'readOnly', args: () => ({ cursor: 'nonsense' }), code: 'VALIDATION' },
+    scope: { args: () => ({ workspace_id: world.ws1 }), code: 'OUT_OF_SCOPE' },
+  },
+  open_direct_message: {
+    happy: {
+      token: 'readOnly',
+      args: () => ({ workspace_id: world.ws1, person_ids: [world.memberPerson] }),
+      check: (d) => {
+        uuid(d, 'conversation_id');
+      },
+    },
+    invalid: {
+      token: 'readOnly',
+      args: () => ({ workspace_id: world.ws1, person_ids: [missingId()] }),
+      code: 'NOT_FOUND',
+    },
+    scope: {
+      args: () => ({ workspace_id: world.ws1, person_ids: [world.memberPerson] }),
+      code: 'OUT_OF_SCOPE',
+    },
+  },
+  create_channel: {
+    happy: {
+      token: 'readOnly',
+      args: () => ({ workspace_id: world.ws1, name: 'probe channel' }),
+      check: (d) => {
+        talk.channel = uuid(d, 'conversation_id');
+      },
+    },
+    invalid: {
+      token: 'readOnly',
+      args: () => ({ workspace_id: world.ws1, name: ' ' }),
+      code: 'VALIDATION',
+    },
+    scope: {
+      args: () => ({ workspace_id: world.ws1, name: 'probe channel' }),
+      code: 'OUT_OF_SCOPE',
+    },
+  },
+  get_conversation: {
+    happy: {
+      token: 'readOnly',
+      args: () => ({ conversation_id: talk.channel }),
+      check: (d) => {
+        assert(
+          (d.people as unknown[]).length === 1 && d.name === 'probe channel',
+          'not the channel',
+        );
+        assert(String(d.open_url).endsWith(`/c/${talk.channel}`), 'no link to it');
+      },
+    },
+    invalid: {
+      token: 'readOnly',
+      args: () => ({ conversation_id: missingId() }),
+      code: 'NOT_FOUND',
+    },
+    scope: { args: () => ({ conversation_id: talk.channel }), code: 'OUT_OF_SCOPE' },
+  },
+  join_channel: {
+    happy: {
+      token: 'readOnly',
+      args: () => ({ conversation_id: talk.channel }),
+      check: (d) => {
+        assert(d.joined === true, 'not joined');
+      },
+    },
+    invalid: {
+      token: 'readOnly',
+      args: () => ({ conversation_id: missingId() }),
+      code: 'NOT_FOUND',
+    },
+    scope: { args: () => ({ conversation_id: talk.channel }), code: 'OUT_OF_SCOPE' },
+  },
+  update_channel: {
+    happy: {
+      token: 'readOnly',
+      args: () => ({ conversation_id: talk.channel, topic: 'probing' }),
+      check: (d) => {
+        assert(d.topic === 'probing', 'topic not changed');
+      },
+    },
+    invalid: {
+      token: 'readOnly',
+      args: () => ({ conversation_id: talk.channel, name: '' }),
+      code: 'VALIDATION',
+    },
+    scope: {
+      args: () => ({ conversation_id: talk.channel, topic: 'probing' }),
+      code: 'OUT_OF_SCOPE',
+    },
+  },
+  set_channel_person: {
+    happy: {
+      token: 'readOnly',
+      args: () => ({
+        conversation_id: talk.channel,
+        person_id: world.memberPerson,
+        access: 'post',
+      }),
+      check: (d) => {
+        assert(d.access === 'post', 'not added');
+      },
+    },
+    invalid: {
+      token: 'readOnly',
+      args: () => ({ conversation_id: talk.channel, person_id: missingId(), access: 'post' }),
+      code: 'NOT_FOUND',
+    },
+    scope: {
+      args: () => ({
+        conversation_id: talk.channel,
+        person_id: world.memberPerson,
+        access: 'post',
+      }),
+      code: 'OUT_OF_SCOPE',
+    },
+  },
+  post_conversation_message: {
+    happy: {
+      token: 'readOnly',
+      args: () => ({ conversation_id: talk.channel, body: 'probe talk' }),
+      check: (d) => {
+        talk.message = uuid(d, 'message_id');
+      },
+    },
+    invalid: {
+      token: 'readOnly',
+      args: () => ({ conversation_id: missingId(), body: 'x' }),
+      code: 'NOT_FOUND',
+    },
+    scope: {
+      args: () => ({ conversation_id: talk.channel, body: 'probe talk' }),
+      code: 'OUT_OF_SCOPE',
+    },
+  },
+  list_conversation_messages: {
+    happy: {
+      token: 'readOnly',
+      args: () => ({ conversation_id: talk.channel }),
+      check: (d) => {
+        const items = paged(d);
+        assert(
+          items[0]!.body === 'probe talk' && items[0]!.agent === true,
+          'the message is not there',
+        );
+      },
+    },
+    invalid: {
+      token: 'readOnly',
+      args: () => ({ conversation_id: missingId() }),
+      code: 'NOT_FOUND',
+    },
+    scope: { args: () => ({ conversation_id: talk.channel }), code: 'OUT_OF_SCOPE' },
+  },
+  mark_conversation_read: {
+    happy: {
+      token: 'readOnly',
+      args: () => ({ conversation_id: talk.channel }),
+      check: (d) => {
+        assert(d.read_to_seq === 1, 'not read to the end');
+      },
+    },
+    invalid: {
+      token: 'readOnly',
+      args: () => ({ conversation_id: missingId() }),
+      code: 'NOT_FOUND',
+    },
+    scope: { args: () => ({ conversation_id: talk.channel }), code: 'OUT_OF_SCOPE' },
+  },
+  set_conversation_level: {
+    happy: {
+      token: 'readOnly',
+      args: () => ({ conversation_id: talk.channel, level: 'all' }),
+      check: (d) => {
+        assert(d.level === 'all', 'level not set');
+      },
+    },
+    invalid: {
+      token: 'readOnly',
+      args: () => ({ conversation_id: missingId(), level: 'all' }),
+      code: 'NOT_FOUND',
+    },
+    scope: { args: () => ({ conversation_id: talk.channel, level: 'all' }), code: 'OUT_OF_SCOPE' },
+  },
+  edit_conversation_message: {
+    happy: {
+      token: 'readOnly',
+      args: () => ({ message_id: talk.message, body: 'probe talk, better' }),
+      check: (d) => {
+        assert(d.edited === true, 'not edited');
+      },
+    },
+    invalid: {
+      token: 'readOnly',
+      args: () => ({ message_id: missingId(), body: 'x' }),
+      code: 'NOT_FOUND',
+    },
+    scope: {
+      args: () => ({ message_id: talk.message, body: 'probe talk, better' }),
+      code: 'OUT_OF_SCOPE',
+    },
+  },
+  delete_conversation_message: {
+    happy: {
+      token: 'readOnly',
+      args: () => ({ message_id: talk.message }),
+      check: (d) => {
+        assert(d.deleted === true, 'not deleted');
+      },
+    },
+    invalid: { token: 'readOnly', args: () => ({ message_id: missingId() }), code: 'NOT_FOUND' },
+    scope: { args: () => ({ message_id: talk.message }), code: 'OUT_OF_SCOPE' },
   },
   add_file: {
     happy: {

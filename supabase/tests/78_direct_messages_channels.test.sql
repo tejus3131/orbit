@@ -196,8 +196,10 @@ select alike(pg_temp.why($$ select public.notify_board_message_mentions(pg_temp.
 select public.log_board_mentions('[z](board:5eed0000-0000-4000-8003-000000000001)', 'chat', '5eed0000-0000-4000-8003-000000000001', null, pg_temp.id('private said'));
 reset role;
 select is((select count(*)::int from public.link_targets(array[pg_temp.id('private said')])), 0, 'a link to a message in it leads nowhere yet');
+select set_config('orbit.agent', 'true', true);
 select ok(not public.mcp_may_file((select c from public.channels c where c.id = pg_temp.id('open')), false, null, null),
-  'no file permission of an agent covers a conversation');
+  'no file permission of an agent for boards covers a conversation');
+select set_config('orbit.agent', '', true);
 
 -- ── nothing gets out ─────────────────────────────────────────────────────
 select is((select count(*)::int from public.events where id > (select id from events_before)), 0,

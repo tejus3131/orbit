@@ -12,6 +12,7 @@ import { accessTools } from './tools/access.ts';
 import { accountTools } from './tools/account.ts';
 import { teamsTools } from './tools/teams.ts';
 import { chatTools } from './tools/chat.ts';
+import { conversationsTools } from './tools/conversations.ts';
 import { filesTools } from './tools/files.ts';
 import { notificationsTools } from './tools/notifications.ts';
 
@@ -24,6 +25,7 @@ export const TOOLS: ToolDef[] = [
   ...accountTools,
   ...teamsTools,
   ...chatTools,
+  ...conversationsTools,
   ...filesTools,
   ...notificationsTools,
 ];

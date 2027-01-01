@@ -81,6 +81,7 @@ decision as ADR-000N below.
 | [0053](./0053-files-are-written-like-mentions.md)           | Files live in a private bucket and are written into a message like a mention                                 | Accepted                                            | done                                       |
 | [0054](./0054-private-talk-is-closed-in-one-place.md)       | Private talk is closed in one place, and its people are fixed                                                | Accepted                                            | done                                       |
 | [0055](./0055-the-left-pane-is-places-and-conversations.md) | The left pane is workspaces on top, and boards, channels and people below                                    | Accepted                                            | done                                       |
+| [0056](./0056-agents-in-private-talk-only-when-named.md)    | An agent reads private talk only when its person ticked exactly that                                         | Accepted                                            | done                                       |
 
 ## Adding a decision
 

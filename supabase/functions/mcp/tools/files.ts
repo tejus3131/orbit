@@ -9,12 +9,13 @@ export const filesTools: ToolDef[] = [
     name: 'add_file',
     effect: 'changes',
     description:
-      'Add a file: an image, PDF, video or audio (10 MB; 25 MB for video and audio). Say where: card_id with on_card true puts it on the card itself; card_id alone is for a comment, board_id for the board chat. Up to 2 MB you can send it here as content_base64 and it is done. Otherwise the answer has upload: send the bytes there with HTTP PUT and the headers it names, then call finish_file. For a comment or message, write the returned reference into its body (at most 5); a file you never post is deleted after a day.',
+      'Add a file: an image, PDF, video or audio (10 MB; 25 MB for video and audio). Say where: card_id with on_card true puts it on the card itself; card_id alone is for a comment, board_id for the board chat, conversation_id for a direct message or channel. Up to 2 MB you can send it here as content_base64 and it is done. Otherwise the answer has upload: send the bytes there with HTTP PUT and the headers it names, then call finish_file. For a comment or message, write the returned reference into its body (at most 5); a file you never post is deleted after a day.',
     inputSchema: {
       type: 'object',
       properties: {
         card_id: { type: 'string', format: 'uuid' },
         board_id: { type: 'string', format: 'uuid' },
+        conversation_id: { type: 'string', format: 'uuid' },
         on_card: { type: 'boolean', description: 'Put it on the card itself. Needs card_id.' },
         name: { type: 'string', maxLength: 120, description: 'With its ending, such as report.pdf.' },
         mime: { type: 'string', maxLength: 100, description: 'Such as image/png or application/pdf.' },
@@ -25,7 +26,7 @@ export const filesTools: ToolDef[] = [
       additionalProperties: false,
     },
     op: 'add_file',
-    grant: 'add_comment',
+    grant: ['add_comment', 'post_conversation_message'],
   },
   {
     name: 'finish_file',
@@ -38,7 +39,7 @@ export const filesTools: ToolDef[] = [
       additionalProperties: false,
     },
     op: 'finish_file',
-    grant: 'add_comment',
+    grant: ['add_comment', 'post_conversation_message'],
   },
   {
     name: 'get_files',
@@ -54,7 +55,7 @@ export const filesTools: ToolDef[] = [
       additionalProperties: false,
     },
     op: 'get_files',
-    grant: 'get_cards',
+    grant: ['get_cards', 'list_conversation_messages'],
   },
   {
     name: 'remove_file',
@@ -67,6 +68,6 @@ export const filesTools: ToolDef[] = [
       additionalProperties: false,
     },
     op: 'remove_file',
-    grant: 'add_comment',
+    grant: ['add_comment', 'post_conversation_message'],
   },
 ];

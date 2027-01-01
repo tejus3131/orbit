@@ -68,6 +68,10 @@ export function ConsentCard(props: {
             onChange={props.onPermissionsChange}
           />
         </Show>
+        <p class="mt-orb-2 text-orb-sm text-orb-text-2">
+          Direct messages and channels are never included on their own. You tick them yourself, here
+          or later under Agents, for each workspace.
+        </p>
       </div>
     </div>
   );

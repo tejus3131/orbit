@@ -13,8 +13,9 @@ export type ToolDef = {
   inputSchema: Record<string, unknown>;
   op: string;
   /** The op whose grant opens this tool, when it is not its own: reading
-   *  one card is the permission to read cards. */
-  grant?: string;
+   *  one card is the permission to read cards. Any one of several opens a tool
+   *  for more than one place; the database then asks about that place. */
+  grant?: string | string[];
   /** The panel an AI app draws on every call of this tool (panels.ts). Only for
    *  a tool whose purpose is to show something. */
   panel?: string;
