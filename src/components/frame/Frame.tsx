@@ -19,6 +19,7 @@ import type { MeProfile } from '../../lib/auth';
 import { isAuthRequired } from '../../lib/auth-required';
 import { boardIn, panelOf } from '../../lib/nav/panel';
 import { loadPlaces } from '../../lib/nav/places';
+import { keepAboveKeyboard } from '../../lib/keyboard-room';
 import { installViewMemory } from '../../lib/nav/view-memory';
 import { dismissToast, toast } from '../../lib/toasts';
 import { getMyWorkspaces, switchWorkspaceOrdered, type MyWorkspace } from '../../lib/workspaces';
@@ -29,6 +30,7 @@ import { ToastRegion } from '../ui/Toast';
 import { BoardsContext } from './boards-context';
 import { createFrameCommands } from './create-frame-commands';
 import { LeftPane } from './LeftPane';
+import { installPaneSwipe } from './pane-swipe';
 import { TopBar } from './TopBar';
 
 const ConversationsHost = lazy(() => import('../conversations/ConversationsHost'));
@@ -54,22 +56,19 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
   const hasPane = () => pathWorkspace() !== null;
   const workspaceId = () =>
     pathWorkspace() ?? (workspaces().find((w) => w.current) ?? workspaces()[0])?.id ?? null;
-  // For the back arrow: the workspaces may still be on their way.
-  const shownWorkspace = () => {
-    try {
-      return workspaceId();
-    } catch {
-      return null;
-    }
-  };
-
-  const shownWorkspaceName = () => {
-    try {
-      return workspaces().find((w) => w.id === workspaceId())?.name ?? null;
-    } catch {
-      return null;
-    }
-  };
+  // For the top bar, which does not wait for them: the last list that arrived. To
+  // read and catch "not yet" would leave it at that, and the trail without a name.
+  const [known, setKnown] = createSignal<MyWorkspace[]>([]);
+  createEffect(() => workspaces(), {
+    effect: (list) => {
+      setKnown(list);
+    },
+    // A dead session: the page's own read carries the person to sign-in.
+    error: () => {},
+  });
+  const shownWorkspace = () =>
+    pathWorkspace() ?? (known().find((w) => w.current) ?? known()[0])?.id ?? null;
+  const shownWorkspaceName = () => known().find((w) => w.id === shownWorkspace())?.name ?? null;
 
   // The address decides the workspace: going to one makes it the current one
   // for everything workspace-scoped. Keyed on the address alone, so making a
@@ -101,6 +100,12 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
   const [over, setOver] = createSignal(false);
   const [palette, setPalette] = createSignal(false);
   const [shortcuts, setShortcuts] = createSignal(false);
+
+  let frame!: HTMLDivElement;
+  const setPaneOver = (open: boolean) => {
+    setOver(open);
+    flush();
+  };
 
   /** Too narrow for the pane beside the page: it opens over it, for now. */
   const covers = () =>
@@ -149,7 +154,11 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
     };
     document.addEventListener('keydown', onKey);
     const forget = installViewMemory();
+    const unfit = keepAboveKeyboard();
+    const unswipe = installPaneSwipe(frame, { here: hasPane, open: over, set: setPaneOver });
     return () => {
+      unfit();
+      unswipe();
       document.removeEventListener('keydown', onKey);
       forget();
     };
@@ -170,11 +179,14 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
 
   return (
     <BoardsContext value={boards}>
-      <div class="orb-frame bg-orb-bg text-orb-text" data-left-over={over() ? 'true' : 'false'}>
+      <div
+        ref={frame}
+        class="orb-frame bg-orb-bg text-orb-text"
+        data-left-over={over() ? 'true' : 'false'}
+      >
         <TopBar
           me={props.me}
           pane={hasPane}
-          workspaceId={shownWorkspace}
           workspaceName={shownWorkspaceName}
           onSearch={() => setPalette(true)}
           onToggleLeft={toggleLeft}

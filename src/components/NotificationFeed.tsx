@@ -133,6 +133,7 @@ export function NotificationFeed() {
   // forever, holding the socket to tab close.
   let owned: CancellableStream<NotificationRow[]> | null = null;
   let disposed = false;
+  let untell: (() => void) | undefined;
   onCleanup(() => {
     disposed = true;
     owned?.cancel();
@@ -201,6 +202,11 @@ export function NotificationFeed() {
         if (isTalkRow(row) && !isRowSeen(row) && isScopeOpen(row)) readNotification(row.id);
     };
     document.addEventListener('visibilitychange', onReturn);
+    void import('../lib/in-front')
+      .then(({ tellInFront }) => {
+        if (!disposed) untell = tellInFront();
+      })
+      .catch(() => {});
     void (async () => {
       try {
         // The adopt point (#241): the shell may unmount (sign-out) while
@@ -284,6 +290,7 @@ export function NotificationFeed() {
       }
     })();
     return () => {
+      untell?.();
       document.removeEventListener('visibilitychange', onReturn);
       cleanup?.();
     };

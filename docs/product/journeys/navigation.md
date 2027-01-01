@@ -72,7 +72,6 @@ your filters' history or your collapsed lists.
 | phone, pinned results | open a result                    | the results, same place                                       |
 | typing a comment      | go anywhere                      | back finds the words still in the box                         |
 | anywhere              | refresh                          | exactly here                                                  |
-| opened from a link    | press the in-app back arrow      | the card's board, never off Orbit                             |
 | first Orbit page      | system back gesture              | leaves Orbit, as any site would                               |
 
 ## When the old place is gone
@@ -100,8 +99,8 @@ your filters' history or your collapsed lists.
 
 - The system back gesture does everything above. It first closes menus,
   dialogs, the left pane and glances.
-- The installed app has no browser buttons, so the top bar always has a
-  back arrow when there is somewhere to go.
+- The installed app has no browser buttons: the top bar shows the way up, and the
+  left pane, pulled in from the left, leads anywhere in the workspace.
 - Steps are added only in response to a tap: iOS Safari can skip history
   entries a script adds on its own.
 

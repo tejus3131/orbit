@@ -8,6 +8,21 @@ fixes bumps the patch.
 
 ## [Unreleased]
 
+### Changed
+
+- A conversation has one bar: its name is at the top, and a press on it opens everything
+  you can do with it. The back and forward buttons are gone; your browser has them
+- On a phone, pull the side panel in from the left with a finger
+- While Orbit is open in front of you, on any device, it tells you there. Push comes when
+  you are away
+- A new message begins with a list of people to choose from
+- The bottom of Home is tidier
+
+### Fixed
+
+- On a phone the messages stay in sight when the keyboard opens
+- The top of Orbit no longer looks blurred on an iPhone
+
 ## [0.7.0] - 2027-01-01
 
 ### Added

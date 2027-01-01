@@ -29,7 +29,7 @@ test('refresh keeps the card open; back closes it, then returns to the boards', 
   await expect(page).toHaveURL(board(BOARDS.roadmap));
   await expect(drawer).toBeHidden();
 
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.goBack();
   await expect(page).toHaveURL(`/w/${WORKSPACE_ALPHA}`);
 });
 
@@ -45,12 +45,6 @@ test('the panel stays when you switch boards', async ({ page }) => {
   await expect(page.getByRole('complementary').getByRole('textbox', { name: 'Title' })).toHaveValue(
     'Seed card 1',
   );
-});
-
-test('with nothing behind, back goes one level up and stays in the app', async ({ page }) => {
-  await gotoHydrated(page, board(BOARDS.roadmap));
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await expect(page).toHaveURL(`/w/${WORKSPACE_ALPHA}`);
 });
 
 test('old addresses forward and sign-in sends a signed-in visitor on', async ({ page }) => {
@@ -124,7 +118,7 @@ test('going from page to page moves neither the top bar nor the page', async ({ 
     const x = async (what: Locator) => Math.round((await what.boundingBox())!.x);
     return {
       mark: await x(page.getByRole('link', { name: 'Home', exact: true }).first()),
-      back: await x(page.getByRole('button', { name: 'Back', exact: true })),
+      search: await x(page.getByRole('button', { name: /^Search or jump/ })),
       you: await x(page.locator('[data-you-menu]')),
     };
   };

@@ -59,17 +59,25 @@ export function createChatScroll({
   let lastNewest: string | null = null;
   let following = true;
   let watched: HTMLElement | undefined;
+  let height = 0;
   // A preview or a picture that arrives late makes its row taller.
   const sizes =
     typeof ResizeObserver === 'undefined'
       ? null
       : new ResizeObserver(() => {
-          if (watched && following && !landing) watched.scrollTop = watched.scrollHeight;
+          if (!watched || landing) return;
+          const grew = watched.clientHeight - height;
+          height = watched.clientHeight;
+          if (following) watched.scrollTop = watched.scrollHeight;
+          // The keyboard came or went: the lowest message stays the lowest.
+          else if (grew !== 0) watched.scrollTop -= grew;
         });
   onCleanup(() => sizes?.disconnect());
   const watch = (el: HTMLElement) => {
     if (watched === el) return;
     watched = el;
+    height = el.clientHeight;
+    sizes?.observe(el);
     let top = el.scrollTop;
     el.addEventListener(
       'scroll',

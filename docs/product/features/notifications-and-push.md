@@ -72,6 +72,10 @@ quiet, and each chat can be set to as loud or quiet as I like."
   (`push_subscriptions`, `0022`). Endpoints that answer 404/410 are
   deleted. It's only on if `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` are
   set (`env.ts`). Without them, notifications are in-app only.
+- **No push while Orbit is in front of you**, on any device (`0189`): the page says it
+  there. A page tells the server while it is visible, has the focus and was touched in the
+  last three minutes (`src/lib/in-front.ts`), and takes it back when you leave. If it ends
+  without a word, pushes are held back for 75 seconds at most.
 - **What a push says** (`payloadFor`, `src/server/notify.ts`): who and where in
   the title, what was said as plain words below, and the sender's picture. The
   service worker draws the picture, or the initials, as a round icon; iPhones
@@ -108,7 +112,7 @@ quiet, and each chat can be set to as loud or quiet as I like."
 
 `notifications` (`account_id`, `event_id`, `seen_at`, `created_at`);
 everything shown comes from the event (`events`: kind, board, card, actor,
-subject team, body and link in `detail`, `agent`). `push_subscriptions`, `channel_state`, `teams` (person-status columns), `status_settings`.
+subject team, body and link in `detail`, `agent`). `push_subscriptions`, `pages_in_front`, `channel_state`, `teams` (person-status columns), `status_settings`.
 
 ## Web surface
 

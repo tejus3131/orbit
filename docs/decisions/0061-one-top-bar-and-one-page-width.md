@@ -1,6 +1,6 @@
 # ADR-0061: One top bar and one page width, so nothing jumps
 
-**Status:** Accepted · **Date:** 2027-01-01 · **Implementation:** implemented (`src/components/frame/Frame.tsx`, `TopBar.tsx`, `Page.tsx`, `src/components/profile/Section.tsx`)
+**Status:** Accepted; back and forward left the bar with [ADR-0065](./0065-one-bar-names-the-page.md) · **Date:** 2027-01-01 · **Implementation:** implemented (`src/components/frame/Frame.tsx`, `TopBar.tsx`, `Page.tsx`, `src/components/profile/Section.tsx`)
 
 **Type:** Decision · **Owner:** Tejus Gupta · **Describes:** current · **Last verified:** 2027-01-01
 

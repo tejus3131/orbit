@@ -20,9 +20,8 @@ test('a direct message reaches the other person, and only them', async ({ page, 
   await test.step('Olivia writes to Mia', async () => {
     await page.getByRole('button', { name: 'New message' }).click();
     const dialog = page.getByRole('dialog', { name: 'New message' });
-    await dialog.getByRole('button', { name: 'Add people' }).click();
-    await page.getByRole('option', { name: /Mia Member/ }).click();
-    await page.keyboard.press('Escape');
+    await dialog.getByRole('combobox', { name: 'To' }).fill('mia');
+    await dialog.getByRole('option', { name: /Mia Member/ }).click();
     await dialog.getByRole('button', { name: 'Open conversation' }).click();
     await expect(page).toHaveURL(/\/w\/[^/]+\/c\//);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Mia Member');
@@ -109,7 +108,9 @@ test('a channel is made, found, joined, named in the bell and archived', async (
     await dialog.getByLabel('Topic (optional)').fill('What we ship next');
     await dialog.getByRole('button', { name: 'Create channel' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(run);
-    await expect(page.locator('main').getByText('What we ship next')).toBeVisible();
+    await expect(
+      page.getByRole('navigation', { name: 'You are here' }).getByTitle('What we ship next'),
+    ).toBeVisible();
   });
 
   await test.step('Mia finds it, reads it and joins', async () => {
@@ -152,7 +153,7 @@ test('a channel is made, found, joined, named in the bell and archived', async (
   });
 
   await test.step('an archived channel can only be read', async () => {
-    await page.getByRole('button', { name: 'Conversation actions' }).click();
+    await page.getByRole('button', { name: /conversation actions$/ }).click();
     await page.getByRole('menuitem', { name: 'Archive channel…' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Archive channel' }).click();
     await expect(page.getByText('This channel is archived.')).toBeVisible();
