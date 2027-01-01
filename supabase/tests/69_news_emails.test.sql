@@ -18,7 +18,7 @@ select ok(not public.claim_news_email_test('release-9.0.0'), 'the second does no
 select is((select count(*) from public.claim_news_email('release-9.0.0', 100)), 0::bigint, 'a test is not an approval');
 
 insert into public.status_settings (account_id, news_emails) values (pg_temp.mia(), false);
-update public.news_emails set approved_at = now() + interval '1 second';
+update public.news_emails set approved_at = now() + interval '1 second' where key = 'release-9.0.0';
 select is((select count(*) from public.claim_news_email('release-9.0.0', 1)), 1::bigint, 'as many as asked for');
 select is((select count(*) from public.claim_news_email('release-9.0.0', 100)),
   least(pg_temp.people() - 1, 50) - 1, 'then the others');
@@ -32,6 +32,7 @@ select is((select count(*) from public.claim_news_email('release-9.0.0', 100)), 
 
 delete from public.news_email_deliveries where account_id <> pg_temp.olivia();
 insert into public.account_deletions (account_id) values (pg_temp.olivia());
+update public.news_emails set approved_at = now() + interval '1 second' where key = 'policy-2030-01-01';
 select is((select count(*) from public.news_email_people('policy-2030-01-01')), pg_temp.people() - 1, 'a policy goes to everybody but who is leaving');
 delete from public.account_deletions;
 

@@ -437,15 +437,29 @@ Release, blog and policy emails ([ADR-0042](../decisions/0042-emails-need-an-app
 3. **Approve the release.** The run page of `deploy-prod` shows the text above the
    approval. The deploy sends a test copy to the production contact address.
 4. **Approve each email.** Every email has a `send-emails` run of its own, named
-   after it, that waits for a `production` approval. Approve it, and everyone gets
-   it once. Reject it, and nobody does; the other emails are not affected.
+   after it, that waits for a `production` approval. Approve it, and it joins the
+   queue: the first goes out at once, the others six hours apart, policy before
+   release before blog ([ADR-0062](../decisions/0062-approved-emails-wait-in-a-queue.md)).
+   Reject it, and nobody gets it. An unanswered one holds the less important ones
+   for a day.
 
 **To fix a text**, reject the `send-emails` run. The release stays live and nobody
 got anything. Change the file through a PR and release again: that sends a new test
 copy and asks again. A text that was approved cannot be changed.
 
-**To go on** after a failure or the limit of 50 a day, run `send-emails` by hand from
-`main` with the same name. Nobody gets an email twice.
+**To go on** after a failure or the limit of 50 a day, do nothing: `email-queue`
+(W13) does. Nobody gets an email twice.
+
+**To send one now**, or to change the time between two: Actions → `send-emails` →
+Run workflow, from `main`. Name the email and tick **Send now**; it may already
+wait in the queue. Or leave the name empty and write the hours. Both ask for the
+`production` approval.
+
+### W13 — `email-queue` (cron, every half hour; workflow_dispatch)
+
+Asks production to send the approved email whose turn it is. No secret, no
+approval: what may go out, and when, is decided in the database
+(`news_email_turn`, `0187`). Most runs find nothing to do.
 
 ### Merge methods
 
