@@ -695,6 +695,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"message_shares": {
+                  Row: {
+                    "at": number,"host_id": string,"message_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "at": number,"host_id": string,"message_id": string
+                  }
+                  Update: {
+                    "at"?: number,"host_id"?: string,"message_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "message_shares_host_id_fkey"
+      columns: ["host_id"]
+isOneToOne: false
+      referencedRelation: "messages"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "message_shares_message_id_fkey"
+      columns: ["message_id"]
+isOneToOne: false
+      referencedRelation: "messages"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"messages": {
                   Row: {
                     "agent": boolean,"author": string,"board_id": string | null,"body": string,"card_id": string | null,"channel_id": string,"client_op": string | null,"connection_name": string | null,"created_at": string,"deleted_as": string | null,"deleted_as_team_id": string | null,"deleted_at": string | null,"deleted_by": string | null,"edited_at": string | null,"id": string,"reply_to": string | null,"seq": number,"workspace_id": string
@@ -1458,6 +1484,9 @@ isOneToOne: false
 { Args: { "p_ids": (string)[] }; Returns: {
               "board_id": string,"card_id": string,"id": string,"message_id": string
             }[]
+                           },
+"linked_messages":
+{ Args: { "p_body": string }; Returns: (string)[]
                            },
 "list_id_by_client_op":
 { Args: { "p_board_id": string,"p_client_op": string }; Returns: string
