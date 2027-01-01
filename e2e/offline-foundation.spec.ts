@@ -175,7 +175,7 @@ test('offline reload of a warm board paints the board from cache', async ({ brow
   // The full load hydrates the neutral shell, the identity and board
   // read answer from the saved copies — a seeded card proves the
   // snapshot painted, not just the chrome.
-  await expect(page.getByRole('main').getByText('Roadmap', { exact: true })).toBeVisible({
+  await expect(page.getByRole('banner').getByText('Roadmap', { exact: true })).toBeVisible({
     timeout: 15_000,
   });
   await expect(card(page, 'Seed card 1')).toBeVisible({ timeout: 15_000 });

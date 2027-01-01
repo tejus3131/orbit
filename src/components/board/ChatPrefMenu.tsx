@@ -39,7 +39,7 @@ export function ChatPrefMenu(props: { scopeType: 'board' | 'card'; scopeId: stri
       label="Notification settings"
       button={
         <span class={level() === null ? '' : 'text-orb-text'}>
-          <Icon name="bell" />
+          <Icon name="dots-three" />
         </span>
       }
       title="Notify me about"

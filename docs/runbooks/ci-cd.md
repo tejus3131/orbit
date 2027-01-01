@@ -453,7 +453,7 @@ copy and asks again. A text that was approved cannot be changed.
 **To send one now**, or to change the time between two: Actions → `send-emails` →
 Run workflow, from `main`. Name the email and tick **Send now**; it may already
 wait in the queue. Or leave the name empty and write the hours. Both ask for the
-`production` approval.
+`production` approval. The page of every run says so too.
 
 ### W13 — `email-queue` (cron, every half hour; workflow_dispatch)
 

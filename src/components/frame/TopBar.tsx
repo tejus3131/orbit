@@ -1,18 +1,17 @@
-// The top bar: across the whole window, over the left pane. The mark and back at
-// the left, search, the bell and you at the right, in the same place on every
-// page (ADR-0061).
-import { useLocation, useNavigate } from '@solidjs/router';
-import { For, Loading, Show, createEffect, createSignal } from 'solid-js';
+// The top bar: across the whole window, over the left pane. The mark and the
+// button for the pane at the left, search, the bell and you at the right, in the
+// same place on every page (ADR-0061). Between them where you are: a board and a
+// conversation have their own title there, and no second bar (ADR-0065).
+import { useLocation } from '@solidjs/router';
+import { Errored, For, Loading, Show, createSignal, onSettled } from 'solid-js';
 
 import type { MeProfile } from '../../lib/auth';
 import { isMac, keyLabel } from '../../lib/commands/shortcuts';
 import { crumbsOf } from '../../lib/nav/crumbs';
 import { calls, conversations } from '../../lib/conversations/store';
-import { canGoBack } from '../../lib/nav/history';
 import { boardIn } from '../../lib/nav/panel';
-import { pageName } from '../../lib/nav/page-name';
+import { pageName, pageTitle } from '../../lib/nav/page-name';
 import { canShare, copyShareLink } from '../../lib/nav/share-link';
-import { parentOf } from '../../lib/nav/up';
 import { NotificationBell } from '../NotificationBell';
 import { UserMenu } from '../UserMenu';
 import { ActivityMark } from './ActivityMark';
@@ -20,33 +19,38 @@ import { useBoards } from './boards-context';
 import { OpFailuresTray } from '../OpFailuresTray';
 import { IconButton, buttonClass } from '../ui/Button';
 import { Icon } from '../ui/Icon';
+import { FOCUS } from '../ui/styles';
+
+const Here = (props: { children: string }) => (
+  <span aria-current="page" class="truncate font-medium text-orb-text">
+    {props.children}
+  </span>
+);
+
+const isWorkspace = (href: string) => /^\/w\/[^/]+\/?$/.test(href);
 
 export function TopBar(props: {
   me: () => MeProfile | null;
   /** The left pane belongs to this page, beside it or behind the button. */
   pane: () => boolean;
-  workspaceId: () => string | null;
+  /** Waits for the list of workspaces. */
   workspaceName: () => string | null;
+  /** Does not wait: null until it is there. */
+  workspaceNow: () => string | null;
   onSearch: () => void;
   onToggleLeft: () => void;
 }) {
   const location = useLocation();
-  const navigate = useNavigate();
-  // History is the browser's, not the server's: filled in after mount.
-  const [behind, setBehind] = createSignal(false);
+  // The keyboard is the browser's, not the server's: filled in after mount.
   const [hint, setHint] = createSignal('');
-  createEffect(
-    () => location.pathname + location.search,
-    () => {
-      setBehind(canGoBack());
-      setHint(keyLabel('mod+k', isMac()));
-    },
-  );
+  onSettled(() => {
+    setHint(keyLabel('mod+k', isMac()));
+  });
   const boards = useBoards();
   const crumbs = () => {
     const board = boardIn(location.pathname);
     return crumbsOf(location.pathname, {
-      workspace: props.workspaceName(),
+      workspace: props.workspaceNow(),
       board:
         boards()
           ?.allBoards()
@@ -54,11 +58,10 @@ export function TopBar(props: {
       page: pageName(location.pathname.split('/').at(-1)),
     });
   };
-  const parent = () => parentOf(location.pathname, location.search, props.workspaceId());
-  const back = () => {
-    if (canGoBack()) window.history.back();
-    else navigate(parent() ?? '/home');
-  };
+  const own = () => pageTitle(location.pathname.split('/').at(-1));
+  /** A phone has room for one: the page's own title, or the way up from it. */
+  const onPhone = (index: number) =>
+    own() ? index === crumbs().length - 1 : index === Math.max(0, crumbs().length - 2);
 
   return (
     <header class="flex h-12 shrink-0 items-center border-b border-orb-line bg-orb-bg px-orb-2 max-[599px]:px-orb-1 min-[600px]:gap-orb-1">
@@ -70,15 +73,6 @@ export function TopBar(props: {
         ]}
       >
         <ActivityMark />
-        <IconButton
-          icon="caret-left"
-          label="Back"
-          disabled={!(behind() || parent())}
-          onClick={back}
-        />
-        <span class="hidden min-[600px]:contents">
-          <IconButton icon="caret-right" label="Forward" onClick={() => window.history.forward()} />
-        </span>
         {/* One place, two names: app.css shows the one that is true. */}
         <Show when={props.pane()}>
           <span class="relative min-[840px]:ml-auto">
@@ -110,12 +104,13 @@ export function TopBar(props: {
       </div>
       <nav aria-label="You are here" class="min-w-0 flex-1">
         <ol class="flex items-center gap-orb-1 text-orb-md text-orb-text-3">
-          <For each={crumbs()}>
+          {/* By place: a list read again must not close a name being written. */}
+          <For each={crumbs()} keyed={(crumb) => crumb.href ?? ''}>
             {(crumb, index) => (
               <li
                 class={[
                   'flex min-w-0 items-center gap-orb-1',
-                  { 'max-[599px]:hidden': index() < crumbs().length - 1 },
+                  { 'max-[599px]:hidden': !onPhone(index()) },
                 ]}
               >
                 <Show when={index() > 0}>
@@ -124,16 +119,35 @@ export function TopBar(props: {
                   </span>
                 </Show>
                 <Show
-                  when={crumb.href}
+                  when={crumb().href}
                   fallback={
-                    <span aria-current="page" class="truncate font-medium text-orb-text">
-                      {crumb.label}
-                    </span>
+                    <Show when={own()} keyed fallback={<Here>{crumb().label}</Here>}>
+                      {(Title) => (
+                        <Loading fallback={<Here>{crumb().label}</Here>}>
+                          <Title />
+                        </Loading>
+                      )}
+                    </Show>
                   }
                 >
                   {(href) => (
-                    <a href={href()} class="truncate hover:text-orb-text">
-                      {crumb.label}
+                    <a
+                      href={href()}
+                      class={`flex min-w-0 items-center gap-orb-1 rounded-orb-sm hover:text-orb-text pointer-coarse:min-h-11 ${FOCUS}`}
+                    >
+                      <span class="contents min-[600px]:hidden">
+                        <Icon name="caret-left" />
+                      </span>
+                      <span class="truncate">
+                        {/* The list may still be on its way, or refused. */}
+                        <Show when={isWorkspace(href())} fallback={crumb().label}>
+                          <Errored fallback={crumb().label}>
+                            <Loading fallback={crumb().label}>
+                              {props.workspaceName() ?? crumb().label}
+                            </Loading>
+                          </Errored>
+                        </Show>
+                      </span>
                     </a>
                   )}
                 </Show>

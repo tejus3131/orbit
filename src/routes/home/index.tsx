@@ -20,7 +20,7 @@ import { NeedsYou } from '../../components/home/NeedsYou';
 import { CardRow } from '../../components/members/CardRow';
 import { myCards } from '../../lib/activity';
 import { getMe, type MeProfile } from '../../lib/auth';
-import { brand } from '../../lib/brand';
+import { art, brand } from '../../lib/brand';
 import { BLOG, postPath, posts } from '../../lib/blog';
 import {
   CONTACT,
@@ -35,8 +35,9 @@ const Messages = lazy(() => import('../../components/home/Messages'));
 const RecentBoards = lazy(() => import('../../components/home/RecentBoards'));
 
 const MORE = [
+  ['What’s new', `${brand.social[0]}/releases`],
   ['Blog', BLOG],
-  ['Connect an agent', MCP_DOCS],
+  ['Docs', MCP_DOCS],
   ['Contact', CONTACT],
   ['Privacy', PRIVACY],
   ['Terms', TERMS],
@@ -140,21 +141,37 @@ function Home(props: { me: () => MeProfile | null }) {
 
 function Foot() {
   return (
-    <nav aria-label={`About ${brand.name}`} class="border-t border-orb-line pt-orb-3">
-      <ul class="flex flex-wrap gap-x-orb-4 text-orb-sm text-orb-text-2">
-        <For each={MORE}>
-          {([label, href]) => (
-            <li>
-              <a
-                href={href}
-                class="inline-flex min-h-8 items-center hover:text-orb-text pointer-coarse:min-h-11"
-              >
-                {label}
-              </a>
-            </li>
-          )}
-        </For>
-      </ul>
-    </nav>
+    <footer class="flex flex-col gap-orb-4 border-t border-orb-line pt-orb-5 text-orb-sm text-orb-text-2 md:flex-row md:items-center md:justify-between">
+      <p class="flex items-center gap-orb-2">
+        <img
+          src={art('/icons/icon-192.png')}
+          alt=""
+          width="20"
+          height="20"
+          loading="lazy"
+          class="size-5 shrink-0"
+        />
+        <span>
+          <span class="font-semibold text-orb-text">{brand.name}</span>
+          <span class="text-orb-text-3"> · {brand.tagline}</span>
+        </span>
+      </p>
+      <nav aria-label={`About ${brand.name}`}>
+        <ul class="grid grid-cols-3 gap-x-orb-4 md:flex">
+          <For each={MORE}>
+            {([label, href]) => (
+              <li>
+                <a
+                  href={href}
+                  class={`inline-flex min-h-8 items-center rounded-orb-sm hover:text-orb-text pointer-coarse:min-h-11 ${FOCUS}`}
+                >
+                  {label}
+                </a>
+              </li>
+            )}
+          </For>
+        </ul>
+      </nav>
+    </footer>
   );
 }

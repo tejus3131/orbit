@@ -217,7 +217,16 @@ export async function pushToUsers(
         )
         .map((row) => row.account_id),
     );
-    const recipients = silenced.size > 0 ? unique.filter((id) => !silenced.has(id)) : unique;
+    // In front of somebody on any device, the page itself says it (0189).
+    const { data: pages } = payload.always
+      ? { data: [] }
+      : await supabase
+          .from('pages_in_front')
+          .select('account_id')
+          .gt('until', new Date().toISOString())
+          .in('account_id', unique);
+    const inFront = new Set((pages ?? []).map((row) => row.account_id));
+    const recipients = unique.filter((id) => !silenced.has(id) && !inFront.has(id));
     if (recipients.length === 0) return 'quiet';
     const { data: subs } = await supabase
       .from('push_subscriptions')

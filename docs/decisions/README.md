@@ -90,6 +90,7 @@ decision as ADR-000N below.
 | [0062](./0062-approved-emails-wait-in-a-queue.md)           | Approved emails wait in one queue, six hours apart                                                           | Accepted                                            | done                                       |
 | [0063](./0063-a-display-name-in-analytics.md)               | Analytics shows a display name, after a yes                                                                  | Accepted                                            | done                                       |
 | [0064](./0064-changed-terms-ask-in-a-popup.md)              | Changed terms ask in a small popup; the welcome page is for new people; visitors are not asked               | Accepted                                            | done                                       |
+| [0065](./0065-one-bar-names-the-page.md)                    | One bar names the page: no back and forward buttons, and no second bar for a conversation                    | Accepted                                            | done                                       |
 
 ## Adding a decision
 

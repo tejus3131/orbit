@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { canGoBack, currentEntry, installHistory } from './history';
 import { carryPanel, closePanel, panelOf, withPanel, withoutPanel } from './panel';
-import { parentOf } from './up';
 import { remember } from './places';
 
 describe('the panel in the address', () => {
@@ -57,26 +56,5 @@ describe('history', () => {
     closePanel('/b/one', '?card=b', navigate);
     expect(navigate).toHaveBeenCalledWith('/b/one');
     back.mockRestore();
-  });
-});
-
-describe('the back arrow with nothing behind', () => {
-  it('goes one level up and never off Orbit', () => {
-    expect(parentOf('/b/one', '?card=a', 'ws')).toBe('/b/one');
-    expect(parentOf('/b/one', '', 'ws')).toBe('/w/ws');
-    expect(parentOf('/b/one', '', null)).toBe('/home');
-    expect(parentOf('/w/ws/tags/t', '', null)).toBe('/w/ws/tags');
-    expect(parentOf('/w/ws/t/x', '', null)).toBe('/w/ws/people?tab=teams');
-    expect(parentOf('/w/ws', '', 'ws')).toBe('/home');
-    expect(parentOf('/home/agents/x', '', null)).toBe('/home/agents');
-    expect(parentOf('/home', '', null)).toBeNull();
-  });
-});
-
-describe('recent places', () => {
-  it('keeps the newest first, once each', () => {
-    const place = (href: string) => ({ href, title: href, context: '', boardId: 'b', at: 1 });
-    const list = remember(remember([place('/b/1')], place('/b/2')), place('/b/1'));
-    expect(list.map((entry) => entry.href)).toEqual(['/b/1', '/b/2']);
   });
 });

@@ -8,7 +8,7 @@ import type { JSX } from '@solidjs/web';
 
 import { isAuthRequired } from '../lib/auth-required';
 import { reportClientError } from '../lib/errors/report';
-import { signInHref } from '../lib/next-path';
+import { afterSessionEnd } from '../lib/next-path';
 import { showToast } from '../lib/toasts';
 import { Skeleton } from './ui/Feedback';
 
@@ -27,7 +27,7 @@ function Failed(props: {
       route: props.route,
     });
     if (isAuthRequired(props.error())) {
-      window.location.assign(signInHref(window.location.pathname + window.location.search));
+      window.location.assign(afterSessionEnd(window.location.pathname + window.location.search));
       return;
     }
     if (props.what) {

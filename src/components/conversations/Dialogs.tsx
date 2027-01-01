@@ -38,6 +38,7 @@ import { Select } from '../ui/Select';
 import { ErrorState } from '../ui/States';
 import { change } from './actions';
 import { useMyPerson } from './my-person';
+import { PeopleField } from './PeopleField';
 import { createWorkspaceWords } from './workspace-words';
 
 /** One thing at a time, and what went wrong with it. */
@@ -91,7 +92,6 @@ function useOthers(workspaceId: () => string) {
 
 function People(props: {
   label: string;
-  hint?: string;
   workspaceId: string;
   chosen: string[];
   onChange: (people: string[]) => void;
@@ -109,9 +109,6 @@ function People(props: {
           onChange={props.onChange}
         />
       </div>
-      <Show when={props.hint}>
-        <p class="mt-1 text-orb-sm text-orb-text-2">{props.hint}</p>
-      </Show>
     </div>
   );
 }
@@ -124,6 +121,7 @@ function DirectDialog(props: { workspaceId: string; with: string[]; choose: bool
   const leaveFor = useLeaveFor();
   const submit = createSubmit();
   const [people, setPeople] = createSignal(props.with);
+  const others = useOthers(workspaceId);
   const same = () =>
     props.with.length > 0 &&
     people().length === props.with.length &&
@@ -138,6 +136,7 @@ function DirectDialog(props: { workspaceId: string; with: string[]; choose: bool
   return (
     <Dialog
       open
+      size="md"
       title="New message"
       onClose={closeConversationDialog}
       actions={
@@ -168,19 +167,14 @@ function DirectDialog(props: { workspaceId: string; with: string[]; choose: bool
             />
           </Field>
         </Show>
-        <People
-          label="To"
-          workspaceId={workspaceId()}
-          chosen={people()}
-          onChange={setPeople}
-          hint={
-            people().length > 8
+        <PeopleField label="To" people={others()} chosen={people()} onChange={setPeople} />
+        <Show when={people().length > 8 || props.with.length > 0}>
+          <p class="text-orb-sm text-orb-text-2">
+            {people().length > 8
               ? 'A direct message is for up to 8 others. Make a channel for more.'
-              : props.with.length > 0
-                ? 'This starts a new conversation. What was said before stays with the people who were in it.'
-                : 'The same people always share the same conversation.'
-          }
-        />
+              : 'This starts a new conversation. What was said before stays with the people who were in it.'}
+          </p>
+        </Show>
         <Problem text={submit.problem()} />
       </div>
     </Dialog>
