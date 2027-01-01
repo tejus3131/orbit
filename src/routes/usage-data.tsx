@@ -30,7 +30,10 @@ export default function UsageData() {
         />
 
         <h2>If you say yes</h2>
-        <p>This is linked to your account, on every device you sign in on.</p>
+        <p>
+          This is linked to your account and your display name, on every device you sign in on. The
+          name tells us who met a problem, so we can help.
+        </p>
         <Facts
           rows={[
             {

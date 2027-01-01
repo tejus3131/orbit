@@ -4,7 +4,7 @@
 /** The terms and privacy policy in force. A new value sends everyone through
  *  the welcome page once more, so change it only when the text changes in a way
  *  people must agree to. */
-export const TERMS_VERSION = '2027-01-01';
+export const TERMS_VERSION = '2027-01-02';
 
 /** What someone answered, as their account has it. */
 export type Consent = {
@@ -57,4 +57,14 @@ export function consentOf(
  *  nothing, and the next answer from the server does. */
 export function mustAcceptTerms(me: { consent?: Consent } | null | undefined): boolean {
   return !!me?.consent && me.consent.terms !== TERMS_VERSION;
+}
+
+/** The name analytics may show for someone: only after a yes to terms that say
+ *  so, and never an email address typed as a name (ADR-0063). */
+export function nameToSend(
+  me: { display_name: string | null; consent?: Consent } | null,
+): string | null {
+  if (me?.consent?.tracking !== true || mustAcceptTerms(me)) return null;
+  const name = me.display_name?.trim();
+  return name && !name.includes('@') ? name : null;
 }

@@ -88,6 +88,7 @@ decision as ADR-000N below.
 | [0060](./0060-only-a-workspace-has-a-left-pane.md)          | Only a workspace has a left pane, and Orbit opens on Home                                                    | Accepted                                            | done                                       |
 | [0061](./0061-one-top-bar-and-one-page-width.md)            | One top bar and one page width, so nothing jumps                                                             | Accepted                                            | done                                       |
 | [0062](./0062-approved-emails-wait-in-a-queue.md)           | Approved emails wait in one queue, six hours apart                                                           | Accepted                                            | done                                       |
+| [0063](./0063-a-display-name-in-analytics.md)               | Analytics shows a display name, after a yes                                                                  | Accepted                                            | done                                       |
 
 ## Adding a decision
 

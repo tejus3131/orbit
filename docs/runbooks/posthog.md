@@ -115,8 +115,9 @@ and the PostHog flag's description (for dashboard visibility):
    to their declared fallback (with a bounded diagnostic in Workers Logs).
 4. Permission flags fail closed and never replace server authorization
    or RLS ([ADR-17](../decisions/README.md)).
-5. Never send PII to PostHog — the distinct ID is the Orbit user
-   UUID. Flag conditions target UUIDs (`distinct_id`), never emails;
+5. Never put PII in a flag — the distinct ID is the Orbit user UUID. The
+   only name PostHog gets is the display name of somebody who said yes
+   (ADR-0063). Flag conditions target UUIDs (`distinct_id`), never emails;
    the event property allowlist is the taxonomy.
 
 ## Current flags

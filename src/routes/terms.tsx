@@ -10,7 +10,7 @@ export default function Terms() {
       title={`Terms of Service — ${brand.name}`}
       description={`The terms governing your use of ${brand.name}: accounts, acceptable use, content ownership, liability, and termination.`}
       path="/terms"
-      updated="January 1, 2027"
+      updated="January 2, 2027"
       lead={`The agreement between you and ${brand.name}: what you can expect from us, and what we expect from you.`}
       inShort={[
         `${brand.name} is a personal project, not a business. It is free and comes as it is, with no uptime guarantee.`,
@@ -69,10 +69,10 @@ export default function Terms() {
         </p>
         <p>
           <strong>Recording is your choice.</strong> If you agree to help make {brand.name} better,
-          we record how you use it: pages, clicks, errors, the screen with all text hidden, and what
-          your agents do, as the <a href="/privacy">privacy policy</a> describes. If you refuse,
-          everything works the same. You can change your answer at any time in Home → Your data. We
-          never sell your data.
+          we record how you use it, with your display name: pages, clicks, errors, the screen with
+          all text hidden, and what your agents do, as the <a href="/privacy">privacy policy</a>{' '}
+          describes. If you refuse, everything works the same. You can change your answer at any
+          time in Home → Your data. We never sell your data.
         </p>
       </LegalSection>
 

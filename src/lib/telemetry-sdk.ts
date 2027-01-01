@@ -48,6 +48,7 @@ export function consentingRuntime(
 ): ConsentingRuntime {
   let choice = stored;
   let userId: string | null = null;
+  let person: { name: string } | undefined;
   let flagProperties: Record<string, string> | null = null;
   const registered: Record<string, unknown> = {};
   const apply = () => {
@@ -57,7 +58,7 @@ export function consentingRuntime(
       posthog.opt_out_capturing();
     }
     posthog.register(registered);
-    if (choice === 'on' && userId) posthog.identify(userId);
+    if (choice === 'on' && userId) posthog.identify(userId, person);
     if (flagProperties) posthog.setPersonPropertiesForFlags(flagProperties);
   };
   apply();
@@ -66,13 +67,15 @@ export function consentingRuntime(
       choice = next;
       apply();
     },
-    // Without a yes the account's id stays out of analytics.
-    identify: (id) => {
+    // Without a yes the account's id and name stay out of analytics.
+    identify: (id, about) => {
       userId = id;
-      if (choice === 'on') posthog.identify(id);
+      person = about;
+      if (choice === 'on') posthog.identify(id, about);
     },
     reset: () => {
       userId = null;
+      person = undefined;
       flagProperties = null;
       posthog.reset();
       apply();

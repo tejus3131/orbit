@@ -66,7 +66,8 @@ record for every free-tier ceiling, including Workers Logs'.
 One rule first: **an event that answers no question is deleted.** Every
 event below answers a question we have already needed to answer by reading
 code. Names are `snake_case`, no PII — user/workspace identities are the
-existing UUIDs, never emails or display names.
+existing UUIDs, never emails. The one name is the person property `name`, the display
+name of somebody who said yes (ADR-0063); it is never on an event.
 
 | Event                                                                                  | Properties                                                                                                                                                                                                                                                                                                                                                                        | Answers                                                                                                                                                                                                                                                                                                                                                  |
 | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -411,7 +412,8 @@ rows by a maintainer-run script):
    **every** input value is masked — a recording shows layout and
    interaction, never content. A surface that leaks content in a
    recording is a PII incident, not a bug.
-3. **No PII ever** — emails, tokens, message bodies, board names. The
+3. **No PII in events** — emails, tokens, message bodies, board names. A person's
+   display name is a person property after their yes, and nothing else is. The
    event property allowlist is the taxonomy above; a new property needs a
    line in this table.
 4. **Instrument in the same PR** as the feature (the phase walkthrough
