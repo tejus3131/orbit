@@ -1,14 +1,14 @@
-# Sends one release, blog or policy email to everyone, after the maintainer read
-# it (ADR-0042). deploy-prod starts a run for each email once a release is live and
-# the test copies are sent. Each run waits for its own `production` approval, so
-# one email can go out and another not. The approval page links to the run, which
-# shows the full text. To change a text, do not approve: edit content/emails and
-# release again.
+# Puts one release, blog or policy email into the queue, after the maintainer
+# read it (ADR-0042, ADR-0062). deploy-prod starts a run for each email once a
+# release is live and the test copies are sent. Each run waits for its own
+# `production` approval, so one email can go out and another not. The approval page
+# links to the run, which shows the full text. To change a text, do not approve:
+# edit content/emails and release again.
 #
-# Run it by hand to go on after a failure or after the daily limit. Nobody gets
-# the same email twice.
+# The first in the queue goes out at once. The others follow by themselves, six
+# hours apart (email-queue.yml). Nobody gets the same email twice.
 name: send-emails
-run-name: 'Send ${{ inputs.emails }}'
+run-name: 'Approve ${{ inputs.emails }}'
 
 on:
   workflow_dispatch:
@@ -53,7 +53,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
-      - name: Send to everyone
+      - name: Put it into the queue, and send if it is first
         env:
           EMAILS: ${{ inputs.emails }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
@@ -61,4 +61,4 @@ jobs:
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
           VITE_APP_URL: ${{ vars.VITE_APP_URL }}
           VITE_CONTACT_EMAIL: ${{ vars.VITE_CONTACT_EMAIL }}
-        run: node scripts/send-emails.mjs send $EMAILS
+        run: node scripts/send-emails.mjs approve $EMAILS

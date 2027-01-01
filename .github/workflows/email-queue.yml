@@ -1,0 +1,33 @@
+# Sends the approved email whose turn it is (ADR-0062): one starts six hours after
+# the one before, policy first, then releases, then the blog. An email that met
+# the limit of 50 a day goes on the next day.
+#
+# It needs no secret and no approval: the app sends only what was approved
+# (send-emails.yml), and the database decides the turn. Most runs find nothing.
+name: email-queue
+
+on:
+  schedule:
+    - cron: '11,41 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: email-queue
+  cancel-in-progress: false
+
+jobs:
+  next:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - name: Send the next one
+        run: node scripts/send-emails.mjs next

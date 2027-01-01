@@ -1,6 +1,6 @@
 # ADR-0042: Release and policy emails go out after their own approval
 
-**Status:** Accepted · **Date:** 2026-12-28 · **Implementation:** done (verified 2026-12-28)
+**Status:** Accepted; when an approved email goes out is decided by [ADR-0062](./0062-approved-emails-wait-in-a-queue.md) · **Date:** 2026-12-28 · **Implementation:** done (verified 2026-12-28)
 
 **Type:** Decision · **Owner:** Tejus Gupta · **Describes:** current · **Last verified:** 2026-12-29
 
@@ -35,8 +35,8 @@ and sign-in links use the same 100.
 
 ## Consequences (good, bad, and what this rules out)
 
-- With more than 50 people, somebody runs `send-emails` again the next day. When
-  that gets tedious, move to a paid mail plan or a daily job.
+- With more than 50 people, the queue goes on the next day by itself (ADR-0062).
+  When that takes too long, move to a paid mail plan.
 - A text that was approved never changes. A correction is a new email.
 - Preview sends only the test copy.
 

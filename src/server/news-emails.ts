@@ -1,6 +1,6 @@
-// Sends an approved news email, a few people per call (0168, ADR-0042). The
-// "Send emails" workflow calls until nobody is left. Nothing here decides who
-// or what: the database hands out people for a text that was approved.
+// Sends an approved news email, a few people per call (0168, 0187, ADR-0042,
+// ADR-0062). Two workflows call it until nobody is left. Nothing here decides
+// who, what or when: the database hands out people for the text whose turn it is.
 import { env } from 'virtual:solid-env/server';
 
 import { brand } from '../lib/brand';
@@ -47,7 +47,9 @@ async function send(to: string, text: Text, idempotencyKey: string, stop: string
     if (!response.ok) {
       serverLog('error', { code: `resend_${response.status}`, route: 'send-emails' });
     }
-    return response.ok;
+    // 422 is about this one address. The test copy got through, so another try
+    // changes nothing, and the others must not wait for it.
+    return response.ok || (stop !== null && response.status === 422);
   } catch {
     recorded(false, null, stop === null);
     serverLog('error', { code: 'resend_unreachable', route: 'send-emails' });
@@ -55,11 +57,21 @@ async function send(to: string, text: Text, idempotencyKey: string, stop: string
   }
 }
 
-/** One call's worth. `failed` asks the caller to stop and look. */
-export async function sendNewsEmail(key: string): Promise<{ sent: number; failed: boolean }> {
+/** One call's worth, of the email whose turn it is unless one is named.
+ *  `failed` asks the caller to stop and look. */
+export async function sendNewsEmail(
+  name: string | null,
+): Promise<{ sent: number; failed: boolean }> {
   const nothing = { sent: 0, failed: false };
   if (!env.RESEND_API_KEY || !env.RESEND_FROM) return { sent: 0, failed: true };
   const db = createSupabaseServiceClient();
+  let key = name;
+  if (!key) {
+    const { data: turn, error: turnError } = await db.rpc('news_email_turn');
+    if (turnError) return { sent: 0, failed: true };
+    if (!turn) return nothing;
+    key = turn;
+  }
   const { data: text, error: textError } = await db
     .from('news_emails')
     .select('subject, html, plain')

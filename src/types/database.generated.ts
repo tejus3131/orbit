@@ -811,14 +811,14 @@ isOneToOne: false
                   ]
                 },"news_emails": {
                   Row: {
-                    "approved_at": string | null,"created_at": string,"html": string,"key": string,"plain": string,"subject": string,"tested_at": string | null
+                    "approved_at": string | null,"created_at": string,"finished_at": string | null,"html": string,"key": string,"plain": string,"subject": string,"tested_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "approved_at"?: string | null,"created_at"?: string,"html": string,"key": string,"plain": string,"subject": string,"tested_at"?: string | null
+                    "approved_at"?: string | null,"created_at"?: string,"finished_at"?: string | null,"html": string,"key": string,"plain": string,"subject": string,"tested_at"?: string | null
                   }
                   Update: {
-                    "approved_at"?: string | null,"created_at"?: string,"html"?: string,"key"?: string,"plain"?: string,"subject"?: string,"tested_at"?: string | null
+                    "approved_at"?: string | null,"created_at"?: string,"finished_at"?: string | null,"html"?: string,"key"?: string,"plain"?: string,"subject"?: string,"tested_at"?: string | null
                   }
                   Relationships: [
                     
@@ -1908,6 +1908,9 @@ isOneToOne: false
 { Args: { "p_key": string }; Returns: {
               "account_id": string
             }[]
+                           },
+"news_email_turn":
+{ Args: Record<PropertyKey, never>; Returns: string
                            },
 "next_message_seq":
 { Args: { "p_channel_id": string }; Returns: number
