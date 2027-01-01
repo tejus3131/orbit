@@ -138,6 +138,10 @@ export function wantFiles(ids: readonly string[]): void {
   });
 }
 
+/** One by its address; null when it is gone or not for you. */
+export const fileById = async (id: string): Promise<FileInfo | null> =>
+  (await readFiles([id]))[0] ?? null;
+
 const cardKey = (cardId: string) => `files:${cardId}`;
 export async function cardFiles(cardId: string): Promise<FileInfo[]> {
   try {

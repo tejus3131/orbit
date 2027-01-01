@@ -83,9 +83,10 @@ describe('the menu at the pointer', () => {
     expect(labels()).toEqual(['Open in a new tab', 'Copy link', 'Reply']);
     rightClick(ask([], '<a href="/w/1">a</a>').querySelector('a')!);
     expect(labels()).toEqual(['Open', 'Open in a new tab', 'Copy link']);
-    const file = '<div data-file="1" data-file-name="a.png"><img src="https://a.test/1"></div>';
+    const file =
+      '<div data-file="1" data-file-name="a.png" data-file-url="https://a.test/1"><img src="https://a.test/1"></div>';
     rightClick(ask(items, file).querySelector('img')!);
-    expect(labels()).toEqual(['Open file in a new tab', 'Download', 'Reply']);
+    expect(labels()).toEqual(['Open file in a new tab', 'Copy link', 'Download', 'Reply']);
     vi.spyOn(window, 'getSelection').mockReturnValue({
       toString: () => 'some',
       removeAllRanges: () => {},

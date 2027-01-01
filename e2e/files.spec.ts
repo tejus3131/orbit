@@ -60,7 +60,7 @@ test('files in a chat and on a card', async ({ page, browser }) => {
     await expect(tray).toBeHidden();
     const row = page.locator('[data-msg-id]').filter({ hasText: `look ${run}` });
     await expect(row.getByRole('img', { name: 'sketch.png' })).toBeVisible();
-    await expect(row.getByRole('link', { name: /Launch plan\.pdf/ })).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Open Launch plan.pdf' })).toBeVisible();
     await expect(row).not.toContainText('file:');
   });
 
@@ -81,21 +81,77 @@ test('files in a chat and on a card', async ({ page, browser }) => {
     await expect
       .poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth))
       .toBe(1600);
-    const pdf = other.getByRole('link', { name: /Launch plan\.pdf/ });
-    const answer = await other.request.get((await pdf.getAttribute('href'))!);
+    await other.getByRole('button', { name: 'Open Launch plan.pdf' }).click();
+    const large = other.getByRole('dialog', { name: 'Launch plan.pdf' });
+    // The browser of the tests draws no PDF: it offers a tab, as a phone does.
+    await expect(large.getByRole('button', { name: 'Open Launch plan.pdf' })).toBeVisible();
+    const address = await other
+      .locator('[data-file-name="Launch plan.pdf"]')
+      .getAttribute('data-file-url');
+    const answer = await other.request.get(address!);
     expect(answer.headers()['content-type']).toContain('application/pdf');
+    await expect(large.getByRole('button', { name: 'Copy link' })).toBeVisible();
+    const saving = other.waitForEvent('download');
+    await large.getByRole('button', { name: 'Download' }).click();
+    expect((await saving).suggestedFilename()).toBe('Launch plan.pdf');
+    await large.getByRole('button', { name: 'Close' }).click();
+    await expect(large).toBeHidden();
     await context.close();
+  });
+
+  await test.step('its link opens for a colleague, and not for a stranger', async () => {
+    const id = await page.locator('[data-file-name="sketch.png"]').getAttribute('data-file');
+    for (const [who, sees] of [
+      ['admin', true],
+      ['outsider', false],
+    ] as const) {
+      const context = await browser.newContext({ storageState: authFile(who) });
+      const other = await context.newPage();
+      await gotoHydrated(other, `/f/${id}`);
+      await expect(
+        sees
+          ? other.locator('main').getByRole('img', { name: 'sketch.png' })
+          : other.getByText("This file is gone, or you can't see it."),
+      ).toBeVisible();
+      await context.close();
+    }
+  });
+
+  await test.step('editing takes one out and adds another', async () => {
+    const row = page.locator('[data-msg-id]').filter({ hasText: `look ${run}` });
+    const gone = await row.locator('[data-file-name="Launch plan.pdf"]').getAttribute('data-file');
+    await row.getByText(`look ${run}`).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Edit' }).click();
+    const edited = page.getByRole('list', { name: 'Files of this message' });
+    await expect(edited.getByRole('listitem')).toHaveCount(2);
+    await edited.getByRole('button', { name: 'Remove Launch plan.pdf' }).click();
+    await page
+      .locator('[data-msg-id] form input[type="file"]')
+      .setInputFiles({ ...PDF, name: 'Second plan.pdf' });
+    await expect(edited.getByText('Second plan.pdf')).toBeVisible();
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(edited).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Open Second plan.pdf' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Open Launch plan.pdf' })).toHaveCount(0);
+    await expect(page.getByRole('img', { name: 'sketch.png' })).toBeVisible();
+    // Gone for everybody, and on the list of what storage deletes.
+    await expect
+      .poll(() => stackQuery(`select count(*) from public.files where id = '${gone}'`)[0])
+      .toBe('0');
+    expect(stackQuery(`select count(*) from public.file_trash where file_id = '${gone}'`)[0]).toBe(
+      '1',
+    );
   });
 
   await test.step('one on a card, and off again', async () => {
     await page.goto(`/b/${board_id}?card=${card_id}`);
     const files = page.locator('section').filter({ hasText: /^Files/ });
     await files.locator('input[type="file"]').setInputFiles(PDF);
-    await expect(files.getByRole('link', { name: /Launch plan\.pdf/ })).toBeVisible();
+    await expect(files.getByRole('button', { name: 'Open Launch plan.pdf' })).toBeVisible();
     await page.reload();
-    await expect(files.getByRole('link', { name: /Launch plan\.pdf/ })).toBeVisible();
+    await expect(files.getByRole('button', { name: 'Open Launch plan.pdf' })).toBeVisible();
     await files.getByRole('button', { name: 'Remove Launch plan.pdf' }).click();
     await page.getByRole('button', { name: 'Remove file' }).click();
-    await expect(files.getByRole('link', { name: /Launch plan\.pdf/ })).toHaveCount(0);
+    await expect(files.getByRole('button', { name: 'Open Launch plan.pdf' })).toHaveCount(0);
   });
 });

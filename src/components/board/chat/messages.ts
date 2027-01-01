@@ -338,7 +338,7 @@ export function createChatMessages(
   const [editDraft, setEditDraft] = createSignal('');
 
   let editOriginal = '';
-  /** They stay with the message while its words change. */
+  /** What it had when editing began. */
   let editFiles: FileRef[] = [];
   // The row's client_op at editor-open time: the identity that survives
   // the provisional→durable id swap (#230) — the editor can stay open
@@ -363,16 +363,16 @@ export function createChatMessages(
    *  its provisional id: the op queues behind the create (awaits) and
    *  sends the durable id the create resolved (#230) — never the
    *  provisional one. */
-  const saveEdit = () => {
+  const saveEdit = (files: readonly FileRef[] = editFiles): boolean => {
     const id = editingId();
-    const body = joinFiles(editDraft(), editFiles);
-    if (!id || !body) return;
+    const body = joinFiles(editDraft(), files);
+    if (!id || !body) return false;
     if (body === editOriginal) {
       setEditingId(null);
       setEditingKey(null);
-      return;
+      return true;
     }
-    if (refusedOffline()) return;
+    if (refusedOffline()) return false;
     const clientOp = editClientOp;
     const editedAt = new Date().toISOString();
     // An older-page row (#225) lives outside the engine's snapshot —
@@ -415,6 +415,7 @@ export function createChatMessages(
           : durable.list.some((row) => row.id === id && row.body === body)) ||
         (prev ? older().some((row) => row.id === id && row.body === body) : false),
     });
+    return true;
   };
   /** Optimistic delete: the row becomes a tombstone in place (who deleted
    *  it, in what role); the guard holds until the echo carries the

@@ -10,6 +10,7 @@ export const APP_PATH_PREFIXES = [
   '/open',
   '/b/',
   '/c/',
+  '/f/',
   '/m/',
   '/w/',
   '/p/',

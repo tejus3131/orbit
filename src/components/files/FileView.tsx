@@ -1,13 +1,15 @@
-// Files as they are read: a picture shows, video and audio play, a PDF opens
-// beside the page.
-import { For, Match, Show, Switch, createEffect, createSignal } from 'solid-js';
+// Files as they are read: small where they were put, large over the page when
+// pressed.
+import { For, Match, Show, Switch, createEffect, createSignal, lazy } from 'solid-js';
 import type { JSX } from '@solidjs/web';
 
 import { fileSize, type FileRef } from '../../lib/file-refs';
 import { knownFile, wantFiles, type FileInfo } from '../../lib/files';
 import { Icon } from '../ui/Icon';
-import { Dialog } from '../ui/Dialog';
 import { FOCUS } from '../ui/styles';
+import { LazyPanel } from '../LazyPanel';
+
+const FileLarge = lazy(() => import('./FileLarge'));
 
 const FRAME = 'rounded-orb-md border border-orb-line bg-orb-surface';
 
@@ -29,21 +31,22 @@ export function FileView(props: { file: FileRef; actions?: JSX.Element }) {
     <div
       data-file={props.file.id}
       data-file-name={props.file.name}
+      data-file-url={url() ?? undefined}
       class="flex max-w-full items-start gap-orb-1"
     >
       <Switch
         fallback={
-          <a
-            href={url() ?? undefined}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-disabled={url() ? undefined : 'true'}
+          <button
+            type="button"
+            disabled={!url()}
+            aria-label={`Open ${props.file.name}`}
             class={[
               FRAME,
               FOCUS,
               'flex w-72 max-w-full min-w-0 items-center gap-orb-2 px-orb-3 py-orb-2 text-left',
               { 'hover:border-orb-line-2': !!url() },
             ]}
+            onClick={() => setLarge(true)}
           >
             <Icon name="file" />
             <span class="min-w-0 flex-1">
@@ -56,7 +59,7 @@ export function FileView(props: { file: FileRef; actions?: JSX.Element }) {
                   : 'Not available'}
               </span>
             </span>
-          </a>
+          </button>
         }
       >
         <Match when={kind() === 'image' && url()}>
@@ -80,15 +83,39 @@ export function FileView(props: { file: FileRef; actions?: JSX.Element }) {
         </Match>
         <Match when={kind() === 'video' && url()}>
           {(src) => (
-            // oxlint-disable-next-line jsx-a11y/media-has-caption -- people's own videos have no captions
-            <video
-              src={src()}
-              controls
-              preload="metadata"
-              aria-label={props.file.name}
-              class={[FRAME, 'aspect-video w-80 max-w-full bg-black']}
-              onError={() => setBroken(true)}
-            />
+            <button
+              type="button"
+              class={[
+                FRAME,
+                FOCUS,
+                'relative aspect-video w-80 max-w-full cursor-pointer overflow-hidden bg-black',
+              ]}
+              aria-label={`Play ${props.file.name}`}
+              onClick={() => setLarge(true)}
+            >
+              {/* The time asks for a picture: a phone shows none by itself. */}
+              <video
+                src={`${src()}#t=0.1`}
+                preload="metadata"
+                muted
+                playsinline
+                aria-hidden="true"
+                tabindex="-1"
+                class="pointer-events-none size-full object-contain"
+                onError={() => setBroken(true)}
+              />
+              <span class="absolute inset-0 m-auto flex size-12 items-center justify-center rounded-full bg-black/60 text-white">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="24"
+                  height="24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path d="M8 5v14l11-7z" />
+                </svg>
+              </span>
+            </button>
           )}
         </Match>
         <Match when={kind() === 'audio' && url()}>
@@ -109,15 +136,15 @@ export function FileView(props: { file: FileRef; actions?: JSX.Element }) {
         </Match>
       </Switch>
       {props.actions}
-      <Show when={large() && url()}>
-        {(src) => (
-          <Dialog open title={props.file.name} size="lg" onClose={() => setLarge(false)}>
-            <img
-              src={src()}
-              alt={props.file.name}
-              class="mx-auto max-h-[75vh] max-w-full rounded-orb-sm object-contain"
-            />
-          </Dialog>
+      <Show when={large() && info()}>
+        {(file) => (
+          <Show when={url()}>
+            {(src) => (
+              <LazyPanel name="file" route="app" what="this file" onFail={() => setLarge(false)}>
+                <FileLarge file={file()} url={src()} onClose={() => setLarge(false)} />
+              </LazyPanel>
+            )}
+          </Show>
         )}
       </Show>
     </div>

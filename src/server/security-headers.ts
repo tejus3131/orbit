@@ -101,7 +101,8 @@ export function reportOnlyCsp(nonce: string, scriptHashes: readonly string[]): s
     // PostHog goes through the same-origin /ingest proxy; Supabase REST,
     // auth, storage uploads and realtime are the only cross-origin calls.
     'connect-src': ["'self'", ...(supabase ? [supabase.https, supabase.wss] : [])],
-    'frame-src': [...FRAME_HOSTS],
+    // A PDF people add opens in a frame of its own.
+    'frame-src': ['blob:', ...(supabase ? [supabase.https] : []), ...FRAME_HOSTS],
     'worker-src': ["'self'"],
     'manifest-src': ["'self'"],
     'form-action': ["'self'", ...(supabase ? [supabase.https] : []), ...OAUTH_PROVIDER_HOSTS],
