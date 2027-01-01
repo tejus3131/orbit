@@ -9,7 +9,9 @@ import { createEffect, createMemo, flush, For, Show } from 'solid-js';
 import { AddList } from '../AddList';
 import { BoardColumn } from '../BoardColumn';
 import { PanelBoundary } from '../../PanelBoundary';
+import { Skeleton } from '../../ui/Feedback';
 import { useEntities } from '../../../lib/entity-store';
+import { cardMenu } from './card-menu';
 import { columnCards } from './column-membership';
 import { createListDrag } from './create-list-drag';
 import { listMenu } from './list-menu';
@@ -23,6 +25,21 @@ import type { BoardOps } from './create-board-ops';
 import type { BoardSync } from './create-board-sync';
 import type { BoardUi } from './create-board-ui';
 
+function ColumnsSkeleton() {
+  return (
+    <div role="status" aria-label="Loading the board" class="flex gap-orb-3">
+      <For each={[3, 2, 4]}>
+        {(cards) => (
+          <div class="flex w-[85vw] max-w-72 shrink-0 flex-col gap-orb-2 self-start rounded-orb-lg p-orb-2">
+            <Skeleton class="h-5 w-24" />
+            <For each={Array.from({ length: cards })}>{() => <Skeleton class="h-16 w-full" />}</For>
+          </div>
+        )}
+      </For>
+    </div>
+  );
+}
+
 export function BoardColumns(props: {
   view: BoardSync['view'];
   detail: BoardActions['detail'];
@@ -35,7 +52,9 @@ export function BoardColumns(props: {
   renameList: BoardOps['renameList'];
   moveList: BoardOps['moveList'];
   finishCardsIn: BoardOps['finishCardsIn'];
+  onNewCard: (listId: string) => void;
   toggleResolve: BoardOps['toggleResolve'];
+  updateCard: BoardOps['updateCard'];
   openCard: BoardUi['openCard'];
   openCardId: BoardUi['openCardId'];
   dragging: BoardUi['dragging'];
@@ -58,6 +77,27 @@ export function BoardColumns(props: {
   // its provisional (temp-id) rows, which the store cannot have yet.
   const entities = useEntities();
   let scroller: HTMLDivElement | undefined;
+  const cardActions = (cardId: string) => {
+    const card = () => props.view().cards.find((entry) => entry.id === cardId);
+    return cardMenu({
+      card,
+      boardId: props.view().board.id,
+      workspaceId: props.view().board.workspace_id,
+      lists: () => props.view().lists,
+      members: () => props.detail().members,
+      canEdit: props.canEdit() && !props.engine.isTemp(cardId),
+      open: () => props.openCard(cardId, card()?.client_op ?? null),
+      // Like from the open card: to the end of the list.
+      move: (listId) =>
+        props.moveCard(
+          cardId,
+          listId,
+          props.view().cards.filter((entry) => entry.list_id === listId).length,
+        ),
+      update: (patch) => props.updateCard(cardId, patch),
+      finish: () => props.toggleResolve(cardId, true),
+    });
+  };
   // The card panel narrows the board, which can hide the very list the card
   // was opened from. Only opening a card may move the board: a card moving
   // list, or the board changing, must not.
@@ -71,6 +111,7 @@ export function BoardColumns(props: {
     },
   );
   const columns = createMemo(() => columnsOf(props.view().lists));
+  const waiting = () => !props.engine.resolved() && columns().length === 0;
   const listDrag = createListDrag({
     columns,
     dragging: props.draggingList,
@@ -102,6 +143,11 @@ export function BoardColumns(props: {
         onDragOver={listDrag.onDragOver}
         onDrop={listDrag.onDrop}
       >
+        {/* Nothing saved and nothing answered yet: an empty board would be a
+            lie, and an "Add list" on it an invitation to a wrong start. */}
+        <Show when={waiting()}>
+          <ColumnsSkeleton />
+        </Show>
         <For each={columns().map((column) => column.id)}>
           {(columnId) => {
             const lists = createMemo(
@@ -222,6 +268,7 @@ export function BoardColumns(props: {
                           onRename={(name) => props.renameList(listId, name)}
                           onOpenCard={(cardId, clientOp) => props.openCard(cardId, clientOp)}
                           onResolveCard={(cardId) => props.toggleResolve(cardId, true)}
+                          cardMenu={cardActions}
                           collapsed={props.collapsedLists().has(listId)}
                           strip={asStrips()}
                           menu={listMenu({
@@ -229,6 +276,7 @@ export function BoardColumns(props: {
                             list: list(),
                             move: (place) => moveFromMenu(listId, place),
                             finishCards: (on) => props.finishCardsIn(listId, on),
+                            newCard: () => props.onNewCard(listId),
                           })}
                           moving={props.draggingList() === listId}
                           dropEdge={
@@ -249,7 +297,7 @@ export function BoardColumns(props: {
           }}
         </For>
 
-        <Show when={props.canEdit()}>
+        <Show when={props.canEdit() && !waiting()}>
           <AddList onAdd={props.addList} />
         </Show>
       </div>

@@ -1,6 +1,6 @@
 # ADR-0038: Full tracking, after people are told
 
-**Status:** Accepted · **Date:** 2026-12-28 · **Implementation:** done (verified 2026-12-28)
+**Status:** Accepted; the question and where its answer lives superseded by [0044](./0044-one-question-on-the-account.md) · **Date:** 2026-12-28 · **Implementation:** done (verified 2026-12-28)
 
 **Type:** Decision · **Owner:** Tejus Gupta · **Describes:** current · **Last verified:** 2026-12-28
 

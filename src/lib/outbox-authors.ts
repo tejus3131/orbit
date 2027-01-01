@@ -170,6 +170,8 @@ export const BOARD_QUEUE_KINDS: ReadonlySet<string> = new Set([
 
 /** The board chat's queue kind (panel-authored posts). */
 export const CHAT_QUEUE_KIND = 'board-chat-message';
+/** The same for a direct message or channel; the record's board is that one. */
+export const TALK_QUEUE_KIND = 'conversation-message';
 
 /** The dashboard's queue kinds (workspace board create/delete). */
 export const WORKSPACE_QUEUE_KINDS: ReadonlySet<string> = new Set([
@@ -185,6 +187,7 @@ export const SINGLE_SENDER_KINDS: ReadonlySet<string> = new Set([
   'create-list',
   'delete-list',
   CHAT_QUEUE_KIND,
+  TALK_QUEUE_KIND,
   'board-created',
   'board-deleted',
 ]);

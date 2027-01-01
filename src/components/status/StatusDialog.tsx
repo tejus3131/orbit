@@ -3,6 +3,7 @@
 // sets it. Emoji and text go together, or neither (0169).
 import { For, Show, createSignal } from 'solid-js';
 
+import { askFirst } from '../../lib/confirm';
 import {
   deleteStatusPreset,
   myStatus,
@@ -14,6 +15,7 @@ import { errorMessage } from '../../lib/error-message';
 import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
 import { Button, IconButton } from '../ui/Button';
+import { Checkbox } from '../ui/Choice';
 import { Dialog } from '../ui/Dialog';
 import { Field } from '../ui/Input';
 import { Select } from '../ui/Select';
@@ -32,6 +34,9 @@ import {
 } from './clear-after';
 import { SUGGESTED, groupsOf } from './to-pick';
 
+/** The button whose answer is awaited: only that one shows it. */
+type Pressed = 'save' | 'keep' | 'clear' | 'other';
+
 export function StatusDialog(props: { onClose: () => void }) {
   const offline = useOffline();
   let field!: HTMLInputElement;
@@ -47,7 +52,7 @@ export function StatusDialog(props: { onClose: () => void }) {
   const first = firstTimes();
   const [start, setStart] = createSignal(first.start);
   const [end, setEnd] = createSignal(first.end);
-  const [busy, setBusy] = createSignal(false);
+  const [busy, setBusy] = createSignal<Pressed | null>(null);
   const [error, setError] = createSignal<string | null>(null);
 
   const hasStatus = Boolean(current?.emoji || current?.label || current?.dnd);
@@ -65,7 +70,10 @@ export function StatusDialog(props: { onClose: () => void }) {
     return Boolean(now && 'startsAt' in now && now.startsAt);
   };
   const cannotSave = () =>
-    offline() || busy() || problem() !== null || !(complete() || (empty() && (dnd() || hasStatus)));
+    offline() ||
+    busy() !== null ||
+    problem() !== null ||
+    !(complete() || (empty() && (dnd() || hasStatus)));
   /** What "Save for later" would save; the time left of a running status and a
    *  chosen day are no choice to repeat. */
   const typed = (): StatusPreset => ({
@@ -95,9 +103,9 @@ export function StatusDialog(props: { onClose: () => void }) {
       : [...known, { value: after(), label: afterLabel(after()) }];
   };
 
-  const run = async (work: () => Promise<unknown>, close: boolean) => {
+  const run = async (work: () => Promise<unknown>, close: boolean, pressed: Pressed = 'other') => {
     if (busy()) return;
-    setBusy(true);
+    setBusy(pressed);
     setError(null);
     try {
       await work();
@@ -105,7 +113,7 @@ export function StatusDialog(props: { onClose: () => void }) {
     } catch (cause) {
       setError(errorMessage(cause, 'Could not save your status'));
     }
-    setBusy(false);
+    setBusy(null);
   };
   const fill = (status: StatusPreset) => {
     setEmoji(status.emoji ?? '');
@@ -127,7 +135,7 @@ export function StatusDialog(props: { onClose: () => void }) {
           const chosen = times();
           if (chosen && 'problem' in chosen) return setError(chosen.problem);
           const minutes = empty() || chosen ? null : minutesFor(after(), new Date(), clearAt);
-          void run(() => setStatus({ ...typed(), minutes, ...chosen }), true);
+          void run(() => setStatus({ ...typed(), minutes, ...chosen }), true, 'save');
         }}
       >
         <div class="flex items-center gap-orb-1 rounded-orb-sm border border-orb-line-2 bg-orb-surface px-orb-1 py-orb-1 focus-within:border-orb-accent-strong">
@@ -185,9 +193,14 @@ export function StatusDialog(props: { onClose: () => void }) {
                                 icon="x"
                                 size="sm"
                                 label={`Delete saved status ${item.status.label ?? item.status.emoji ?? ''}`}
-                                disabled={offline() || busy()}
+                                disabled={offline() || busy() !== null}
                                 onClick={() =>
-                                  void run(() => deleteStatusPreset(item.index!), false)
+                                  askFirst({
+                                    title: `Delete “${item.status.label ?? item.status.emoji ?? ''}”?`,
+                                    body: 'It leaves your saved statuses. What others see now stays.',
+                                    action: 'Delete saved status',
+                                    run: () => run(() => deleteStatusPreset(item.index!), false),
+                                  })
                                 }
                               />
                             </Show>
@@ -226,16 +239,11 @@ export function StatusDialog(props: { onClose: () => void }) {
             </Show>
           </Show>
         </Show>
-        <label class="flex min-h-6 items-center gap-orb-2">
-          <input
-            type="checkbox"
-            data-orb=""
-            class="accent-(--orb-accent-strong)"
-            checked={dnd()}
-            onChange={(event) => setDnd(event.currentTarget.checked)}
-          />
-          Do not disturb (silences notifications)
-        </label>
+        <Checkbox
+          label="Do not disturb (silences notifications)"
+          checked={dnd()}
+          onChange={setDnd}
+        />
 
         <Show when={myStatus()?.scheduled}>
           {(waiting) => (
@@ -253,7 +261,7 @@ export function StatusDialog(props: { onClose: () => void }) {
                 icon="x"
                 size="sm"
                 label={`Cancel the scheduled status ${waiting().label ?? ''}`}
-                disabled={offline() || busy()}
+                disabled={offline() || busy() !== null}
                 onClick={() => void run(() => setStatus({ cancelScheduled: true }), false)}
               />
             </div>
@@ -270,8 +278,9 @@ export function StatusDialog(props: { onClose: () => void }) {
           <Show when={complete() && after() !== CUSTOM.value}>
             <Button
               variant="ghost"
-              disabled={offline() || busy() || alreadySaved()}
-              onClick={() => void run(() => saveStatusPreset(typed()), false)}
+              busy={busy() === 'keep'}
+              disabled={offline() || busy() !== null || alreadySaved()}
+              onClick={() => void run(() => saveStatusPreset(typed()), false, 'keep')}
             >
               {alreadySaved() ? 'Saved for later' : 'Save for later'}
             </Button>
@@ -279,18 +288,20 @@ export function StatusDialog(props: { onClose: () => void }) {
           <Show when={hasStatus}>
             <Button
               variant="secondary"
-              disabled={offline() || busy()}
+              busy={busy() === 'clear'}
+              disabled={offline() || busy() !== null}
               onClick={() =>
                 void run(
                   () => setStatus({ emoji: null, label: null, dnd: false, minutes: null }),
                   true,
+                  'clear',
                 )
               }
             >
               Clear status
             </Button>
           </Show>
-          <Button type="submit" disabled={cannotSave()}>
+          <Button type="submit" busy={busy() === 'save'} disabled={cannotSave()}>
             {willWait() ? 'Schedule' : 'Save'}
           </Button>
         </div>

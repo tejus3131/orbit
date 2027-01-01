@@ -4,6 +4,7 @@ import type { JSX } from '@solidjs/web';
 import { Show } from 'solid-js';
 
 import { Button } from './Button';
+import { PageMark } from './Feedback';
 import { Icon } from './Icon';
 import type { IconName } from './icon-paths';
 
@@ -38,9 +39,7 @@ export function ErrorState(props: {
       role="alert"
       class="flex items-start gap-orb-3 rounded-orb-md bg-orb-danger-tint p-orb-4 text-orb-md"
     >
-      <span class="text-orb-danger">
-        <Icon name="warning-circle" size={20} />
-      </span>
+      <PageMark state="issue" size={32} />
       <div class="flex flex-col items-start gap-orb-1">
         <p class="font-semibold text-orb-text">{props.title}</p>
         <p class="text-orb-text-2">{props.body}</p>

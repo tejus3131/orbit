@@ -8,13 +8,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const exchangeCodeForSession = vi.fn();
 const verifyOtp = vi.fn();
+const sendEvents = vi.hoisted(() => vi.fn());
+let acceptedTerms: string | null = null;
+vi.mock('../../server/events', () => ({ sendEvents }));
 
 vi.mock('../../server/supabase', () => ({
   createSupabaseRequestClient: () => ({
     auth: { exchangeCodeForSession, verifyOtp },
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({ data: { terms_version: acceptedTerms }, error: null }),
+        }),
+      }),
+    }),
   }),
 }));
 
+import { TERMS_VERSION } from '../../lib/consent-rules';
 import { GET } from './confirm';
 
 function event(url: string, cookie = '') {
@@ -40,6 +51,43 @@ describe('GET /auth/confirm', () => {
     expect(response.headers.get('location')).toBe('https://x.test/open');
     // The session cookies queued by the exchange ride the redirect.
     expect(exchangeCodeForSession).toHaveBeenCalledWith('abc123');
+  });
+
+  describe('the welcome page', () => {
+    const user = {
+      id: 'u1',
+      created_at: new Date().toISOString(),
+      identities: [
+        { provider: 'email', last_sign_in_at: '2026-01-01' },
+        { provider: 'google', last_sign_in_at: '2026-12-31' },
+      ],
+    };
+    const land = async (cookie = '') => {
+      exchangeCodeForSession.mockResolvedValue({ data: { user }, error: null });
+      const response = (await GET(
+        event('https://x.test/auth/confirm?code=abc', cookie),
+      )) as Response;
+      return response.headers.get('location');
+    };
+
+    it('comes first for a new person, and keeps the invite for after', async () => {
+      acceptedTerms = null;
+      expect(await land()).toBe('https://x.test/welcome?next=%2Fopen');
+      expect(await land('ob_next=%2Finvite%2Ftok9')).toBe(
+        'https://x.test/welcome?next=%2Finvite%2Ftok9',
+      );
+      expect(sendEvents).toHaveBeenCalledWith([
+        { event: 'signed_in', properties: { method: 'google', first_time: true } },
+      ]);
+    });
+
+    it('never comes on the way to your data, or to someone who agreed before', async () => {
+      acceptedTerms = null;
+      expect(await land('ob_next=%2Fhome%2Fdata')).toBe('https://x.test/home/data');
+      for (acceptedTerms of ['2025-01-01', TERMS_VERSION]) {
+        expect(await land()).toBe('https://x.test/open');
+      }
+    });
   });
 
   it('redeems an explicit token_hash link via verifyOtp', async () => {

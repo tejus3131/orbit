@@ -136,6 +136,24 @@ describe('the sign-in screen', () => {
     expect(stubs.signIn.mock.calls[0]![0].get('next')).toBe('/b/roadmap-9');
   });
 
+  it('has a form for new people: no passkey, the same doors, the same return path', async () => {
+    at('/auth?form=create&next=%2Finvite%2Ftok');
+    const screen = renderSignIn();
+    expect(screen.queryByRole('button', { name: /passkey/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Continue with GitHub' })).toBeEnabled();
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
+      'href',
+      '/auth?next=%2Finvite%2Ftok',
+    );
+    const email = screen.getByLabelText('Email') as HTMLInputElement;
+    fireEvent.input(email, { target: { value: 'new@example.test' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create account with email' }));
+    await waitFor(() => expect(stubs.signIn).toHaveBeenCalledTimes(1));
+    expect(stubs.signIn.mock.calls[0]![0].get('form')).toBe('create');
+    expect(stubs.signIn.mock.calls[0]![0].get('next')).toBe('/invite/tok');
+  });
+
   it('shows the "check your inbox" panel once the link is requested (?sent=1)', () => {
     at('/auth?sent=1');
     const screen = renderSignIn();
@@ -170,9 +188,7 @@ describe('the sign-in screen', () => {
     stubs.passkey.mockResolvedValueOnce({ ok: false, cancelled: true });
     const screen = renderSignIn();
     fireEvent.click(screen.getByRole('button', { name: /Sign in with a passkey/ }));
-    await waitFor(() =>
-      expect(screen.getByText(/Cancelled — nothing was signed in/)).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByText(/Sign-in was cancelled/)).toBeInTheDocument());
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByRole('button', { name: 'Email me a sign-in link' })).toBeEnabled();
   });

@@ -6,6 +6,7 @@
 // redeemed in the browser (support/perf-auth.ts).
 import { expect, test as setup } from '@playwright/test';
 
+import { passWelcome } from './support/auth';
 import { passCloudflareAccess, signInWithAdminLink } from './support/perf-auth';
 
 setup('sign in the perf user', async ({ page }, testInfo) => {
@@ -19,6 +20,7 @@ setup('sign in the perf user', async ({ page }, testInfo) => {
   await page.goto('/auth');
   await signInWithAdminLink(page);
   await expect(page).not.toHaveURL(/\/auth/);
+  await passWelcome(page);
   // storageState carries the app session; the Access headers are added
   // per request, so the journey installs them again for its own context.
   await page.context().storageState({ path: 'e2e/.auth/perf.json' });

@@ -4,7 +4,7 @@
 import { For } from 'solid-js';
 
 import { art, brand } from '../lib/brand';
-import { BLOG, CONTACT, MCP_DOCS, PRIVACY, TERMS } from '../lib/nav/addresses';
+import { BLOG, CONTACT, MCP_DOCS, PRIVACY, TERMS, USAGE_DATA } from '../lib/nav/addresses';
 import { FOCUS } from './ui/styles';
 
 const REPO = brand.social[0]!;
@@ -30,6 +30,7 @@ const COLUMNS = [
     links: [
       { href: PRIVACY, label: 'Privacy' },
       { href: TERMS, label: 'Terms' },
+      { href: USAGE_DATA, label: 'What we record' },
       { href: CONTACT, label: 'Contact' },
     ],
   },
@@ -78,14 +79,14 @@ export function PublicFooter() {
       </div>
       <div class="border-t border-orb-line">
         <p class="mx-auto max-w-5xl px-orb-4 py-orb-5 text-orb-sm text-orb-text-3">
-          © {brand.name}. Free for personal, research and noncommercial use under the{' '}
+          © {brand.name}. The code is public under the{' '}
           <a
             href={`${REPO}/blob/main/LICENSE`}
             class={`rounded-orb-xs underline underline-offset-2 hover:text-orb-text ${FOCUS}`}
           >
             PolyForm Noncommercial License
           </a>
-          . Commercial use needs a separate licence.
+          .
         </p>
       </div>
     </footer>

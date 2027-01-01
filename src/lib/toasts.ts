@@ -3,8 +3,11 @@
 // replaces the last; `⌘Z` runs the newest undo.
 import { createSignal } from 'solid-js';
 
+import { track } from './telemetry';
+
 export type ToastData = {
   message: string;
+  /** Without one it worked, and shows the tick. `plain` is only news. */
   tone?: 'plain' | 'danger';
   action?: { label: string; run: () => void };
 };
@@ -19,5 +22,6 @@ export function undoLast(): void {
   const current = toast();
   if (!current?.action) return;
   current.action.run();
+  track('undo_used', {});
   setToast(null);
 }

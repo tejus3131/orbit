@@ -13,6 +13,19 @@ updates:
         update-types:
           - minor
           - patch
+    # Held back, each for one reason. Check before every release if the reason
+    # is gone (docs/runbooks/ci-cd.md, Dependencies). Smaller updates and
+    # security fixes inside the held version still come.
+    ignore:
+      # 2.x no longer reads wrangler.jsonc, which both deploys are built from.
+      - dependency-name: '@cloudflare/vite-plugin'
+        versions: ['>=2']
+      # 6.x has no .woff files; the scripts that draw our pictures need them.
+      - dependency-name: '@fontsource/inter'
+        versions: ['>=6']
+      # @solidjs/vite-plugin accepts it only up to 7.
+      - dependency-name: '@testing-library/jest-dom'
+        versions: ['>=8']
   - package-ecosystem: github-actions
     directory: /
     schedule:

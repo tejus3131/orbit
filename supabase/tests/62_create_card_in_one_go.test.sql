@@ -89,7 +89,8 @@ select is((pg_temp.mcp('create_card', jsonb_build_object('list_id', pg_temp.id('
           'creating a card for someone needs only create_card');
 
 -- ── priority colours ────────────────────────────────────────────────────
-select is((select priority_colors from public.accounts where id = pg_temp.id('mia')), false, 'off until turned on');
+-- Null since 0174: never chosen, which the app shows as off.
+select is((select priority_colors from public.accounts where id = pg_temp.id('mia')), null, 'off until turned on');
 create function pg_temp.colour(p_who text) returns int language plpgsql as $$
 declare n int;
 begin

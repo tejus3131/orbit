@@ -4,7 +4,7 @@
 **Status:** Active
 **Owner:** Tejus Gupta
 **Created:** 2026-12-01
-**Last verified:** 2026-12-01
+**Last verified:** 2026-12-31
 **Describes:** current
 **Purpose:** The steps for registering, reading, testing, and retiring a PostHog-backed feature flag, using the flag runtime in `src/lib/flags/`.
 
@@ -17,7 +17,8 @@ This guide is the mechanics.
 **Current state:** the registry is **empty** (`FLAGS = {}` in
 `src/lib/flags/registry.ts`) and no component reads a flag yet. The first
 flag you add is also the first real consumer of the runtime, so check
-every step end to end.
+every step end to end. Defaults for settings are flags too, but work
+differently: see "A default for a setting" below.
 
 **Don't use a flag for the playground.** Its access is gated by
 environment (`VITE_APP_ENV`, `src/routes/playground/guard.ts`):
@@ -141,6 +142,28 @@ Then `pnpm preflight`.
 3. At 100% and past the observation window: delete the losing branch,
    remove the registry entry, archive the flag in PostHog, close the
    removal card. Update posthog.md → "Current flags" in the same PR.
+
+## A default for a setting
+
+A setting's default can be switched without a release, or tried on some people.
+What someone chose themselves always wins; a default only fills in for people
+who never chose. The server asks PostHog once an hour per account and keeps the
+answer in `setting_defaults`, so pages never wait for a flag.
+
+1. In the database, let the setting be null, where null means "never chose", and
+   read it through `given_default()` (`0174_setting_defaults.sql` shows how).
+2. Add it to `DEFAULT_FLAGS` in `src/lib/setting-defaults.ts` with its flag name
+   (`default-…`) and the value built in.
+3. Create the flag in PostHog with the variants `control` (the built-in value),
+   `on` and `off`. For everyone: one variant at 100%. For an experiment: split
+   them, and use the flag as the experiment's flag.
+4. To stop, **turn the flag off, don't delete it.** Off takes the default back
+   within the hour. A deleted flag looks the same as an outage, so people keep
+   what they were given.
+
+The browser reports which default a person got (`$feature_flag_called`) once
+they allowed tracking, and `setting_changed` when they choose for themselves.
+With today's number of people an experiment only shows very large differences.
 
 ## Checklist
 

@@ -263,12 +263,12 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
   });
 
   // 1. Boards — a full load of Home (the boards source mounts with the
-  //    app frame), then into the first workspace in the left pane: whatever
+  //    app frame), then into the first workspace on it: whatever
   //    the perf account is in (Seed Alpha locally, its own on preview).
   await timed('dashboard', async () => {
     await gotoHydrated(page, '/home');
     const workspace = page
-      .getByRole('navigation', { name: 'Main' })
+      .getByRole('list', { name: 'Workspaces' })
       .locator('a[href^="/w/"]')
       .first();
     const createWorkspace = page.getByRole('heading', { name: 'Create your workspace' });
@@ -358,9 +358,7 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
       await drawer.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(drawer).toBeHidden();
     await liveBoard(page).getByTitle('Board chat').click();
-    await expect(
-      page.locator('[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]'),
-    ).toBeVisible();
+    await expect(page.locator('[data-placeholder^="Message "]')).toBeVisible();
   });
   await expect.poll(async () => (await lastMark(page, 'board-chat-open')) !== undefined).toBe(true);
 
@@ -369,7 +367,11 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
   //    dashboard.
   await timed('back-to-dashboard', async () => {
     await page.getByRole('complementary').getByTitle('Close').click();
-    await page.getByRole('link', { name: 'Overview' }).click();
+    await page
+      .getByRole('navigation', { name: 'You are here' })
+      .locator('a[href^="/w/"]')
+      .first()
+      .click();
     await expect(page.getByPlaceholder('Search boards…')).toBeVisible();
   });
   // The frame kept the boards source, so this return opens nothing: the warm

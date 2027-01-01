@@ -1,10 +1,11 @@
-// A board's right-panel surfaces: the card, the chat and settings, and the
-// hover card. The board page mounts them beside its columns; the frame mounts
+// A board's right-panel surfaces: the card, the chat and settings.
+// The board page mounts them beside its columns; the frame mounts
 // the same ones for a panel that belongs to another board (ADR-0036).
 import { useLocation } from '@solidjs/router';
 import { Show, createEffect, createSignal } from 'solid-js';
 
 import { panelOf } from '../../../lib/nav/panel';
+import { LazyPanel, PanelWaiting } from '../../LazyPanel';
 import { IconButton } from '../../ui/Button';
 import { EmptyState } from '../../ui/States';
 import { CardDrawerLayer } from './CardDrawerLayer';
@@ -12,7 +13,7 @@ import type { BoardActions } from './create-board-actions';
 import type { BoardOps } from './create-board-ops';
 import type { BoardSync } from './create-board-sync';
 import type { BoardUi } from './create-board-ui';
-import { DetailHoverCard, NewCardDialog, SidePanel } from './lazy-panels';
+import { NewCardDialog, SidePanel } from './lazy-panels';
 import { createWaiting } from './waiting-cards';
 import { showListEnd } from './reveal-column';
 
@@ -83,7 +84,6 @@ export function BoardPanels(props: {
         relayMentionGrant={actions.relayMentionGrant}
         relayTeamMentionGrant={actions.relayTeamMentionGrant}
         me={sync.me}
-        setHover={ui.setHover}
         toggleResolve={ops.toggleResolve}
         markCard={ops.markCard}
         moveCard={ops.moveCard}
@@ -96,81 +96,85 @@ export function BoardPanels(props: {
       />
 
       <Show when={ui.newCard()?.boardId === props.boardId}>
-        <NewCardDialog
-          board={{ id: props.boardId, name: sync.view().board.name }}
-          workspaceId={sync.view().board.workspace_id ?? ''}
-          lists={sync.view().lists}
-          listId={ui.newCard()?.listId}
-          cards={sync.view().cards}
-          crossCards={ui.crossCards()}
-          workspaceBoards={ui.workspaceBoards()}
-          workspaceTags={actions.detail().tags}
-          members={actions.detail().members}
-          teams={actions.detail().teams}
-          canEdit={ops.canEdit()}
-          onAdd={(listId, title, extra) => {
-            if (ui.collapsedLists().has(listId)) ui.toggleListCollapse(listId);
-            const { clientOp } = ops.addCard(listId, title, extra);
-            props.onCardAdded(clientOp);
-            showListEnd(listId);
-          }}
-          onClose={() => ui.setNewCard(null)}
-        />
+        <LazyPanel
+          name="new-card"
+          route="board"
+          what="the new card window"
+          onFail={() => ui.setNewCard(null)}
+        >
+          <NewCardDialog
+            board={{ id: props.boardId, name: sync.view().board.name }}
+            workspaceId={sync.view().board.workspace_id ?? ''}
+            lists={sync.view().lists}
+            listId={ui.newCard()?.listId}
+            cards={sync.view().cards}
+            crossCards={ui.crossCards()}
+            workspaceBoards={ui.workspaceBoards()}
+            workspaceTags={actions.detail().tags}
+            members={actions.detail().members}
+            teams={actions.detail().teams}
+            canEdit={ops.canEdit()}
+            onAdd={(listId, title, extra) => {
+              if (ui.collapsedLists().has(listId)) ui.toggleListCollapse(listId);
+              const { clientOp } = ops.addCard(listId, title, extra);
+              props.onCardAdded(clientOp);
+              showListEnd(listId);
+            }}
+            onClose={() => ui.setNewCard(null)}
+          />
+        </LazyPanel>
       </Show>
 
-      <DetailHoverCard
-        hover={ui.hover()}
-        cardRef={ui.hoverCardRef}
-        boardId={props.boardId}
-        workspaceId={sync.view().board.workspace_id}
-        members={actions.detail().members}
-        cards={sync.view().cards}
-        lists={sync.view().lists}
-        crossCards={ui.crossCards()}
-        workspaceTags={actions.detail().tags}
-        teams={actions.detail().teams}
-        onOpenCard={ui.openCard}
-        onClose={() => ui.setHover(null)}
-      />
-
-      <SidePanel
-        boardId={props.boardId}
-        panel={ui.panel}
-        setPanel={ui.setPanel}
-        switchPanel={ui.switchPanel}
-        panelStyle={ui.panelStyle}
-        panelWidth={ui.panelWidth}
-        view={sync.view}
-        detail={actions.detail}
-        me={sync.me}
-        crossCards={ui.crossCards}
-        workspaceBoards={ui.workspaceBoards}
-        chatAnchor={ui.chatAnchor}
-        canEdit={ops.canEdit}
-        isWsAdmin={actions.isWsAdmin}
-        canRetireBoard={actions.canRetireBoard}
-        myWsRole={actions.myWsRole}
-        myTeamAdmin={actions.myTeamAdminOnBoard}
-        relayMentionGrant={actions.relayMentionGrant}
-        relayTeamMentionGrant={actions.relayTeamMentionGrant}
-        setHover={ui.setHover}
-        openCard={ui.openCard}
-        navigate={sync.navigate}
-        toggleDelegation={ops.toggleDelegation}
-        deleting={actions.deleting}
-        settingsError={actions.settingsError}
-        setSettingsError={actions.setSettingsError}
-        relayTeamAccess={actions.relayTeamAccess}
-        renameBoard={ops.renameBoard}
-        describeBoard={ops.describeBoard}
-        effectiveAccess={actions.effectiveAccess}
-        isGrantable={actions.isGrantable}
-        changeAccess={actions.changeAccess}
-        retireBoard={actions.retireBoard}
-        toggleResolve={ops.toggleResolve}
-        markCard={ops.markCard}
-        waiting={waiting}
-      />
+      <Show when={ui.panel()}>
+        <LazyPanel
+          name="side-panel"
+          route="board"
+          what="the panel"
+          onFail={() => ui.setPanel(null)}
+          waiting={
+            <aside class="orb-panel border-l border-orb-line bg-orb-surface" aria-label="Loading">
+              <PanelWaiting />
+            </aside>
+          }
+        >
+          <SidePanel
+            boardId={props.boardId}
+            panel={ui.panel}
+            setPanel={ui.setPanel}
+            switchPanel={ui.switchPanel}
+            panelStyle={ui.panelStyle}
+            panelWidth={ui.panelWidth}
+            view={sync.view}
+            detail={actions.detail}
+            me={sync.me}
+            crossCards={ui.crossCards}
+            workspaceBoards={ui.workspaceBoards}
+            chatAnchor={ui.chatAnchor}
+            canEdit={ops.canEdit}
+            isWsAdmin={actions.isWsAdmin}
+            canRetireBoard={actions.canRetireBoard}
+            myWsRole={actions.myWsRole}
+            myTeamAdmin={actions.myTeamAdminOnBoard}
+            relayMentionGrant={actions.relayMentionGrant}
+            relayTeamMentionGrant={actions.relayTeamMentionGrant}
+            openCard={ui.openCard}
+            navigate={sync.navigate}
+            toggleDelegation={ops.toggleDelegation}
+            settingsError={actions.settingsError}
+            setSettingsError={actions.setSettingsError}
+            relayTeamAccess={actions.relayTeamAccess}
+            renameBoard={ops.renameBoard}
+            describeBoard={ops.describeBoard}
+            effectiveAccess={actions.effectiveAccess}
+            isGrantable={actions.isGrantable}
+            changeAccess={actions.changeAccess}
+            retireBoard={actions.retireBoard}
+            toggleResolve={ops.toggleResolve}
+            markCard={ops.markCard}
+            waiting={waiting}
+          />
+        </LazyPanel>
+      </Show>
     </>
   );
 }

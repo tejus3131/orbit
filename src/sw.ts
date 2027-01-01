@@ -14,10 +14,10 @@
  *     instead of waiting forever; hashed assets are cache-first; the
  *     image cache (board card #51) stays stale-while-revalidate.
  *     Responses marked `cache-control: no-store` are never cached.
- *  4. `push` / `notificationclick` / `pushsubscriptionchange`: carried
- *     over unchanged from the notification-only worker (push shipped
- *     first) — same payloads, same `orbit-navigate` / `orbit-resubscribe`
- *     postMessage protocol.
+ *  4. `push` / `notificationclick` / `pushsubscriptionchange`: show what
+ *     happened with the sender's picture, and open exactly that. The page
+ *     is asked by `orbit-navigate` and answers on the port it gets;
+ *     `orbit-resubscribe` asks it to renew the subscription.
  *  5. `message`: the page-driven update protocol — SKIP_WAITING on the
  *     page's explicit request (the page owns the outbox-empty decision:
  *     lib/sw-update.ts's swOutboxChanged applies the waiting update
@@ -63,6 +63,9 @@ const APP_ROUTE_PREFIXES = [
   '/home',
   '/open',
   '/b/',
+  '/c/',
+  '/f/',
+  '/m/',
   '/w/',
   '/p/',
   '/t/',
@@ -193,6 +196,8 @@ async function handleNavigation(request: Request): Promise<Response> {
     const path = url.pathname;
     if (
       path.startsWith('/auth') ||
+      path.startsWith('/welcome') ||
+      path.startsWith('/usage-data') ||
       path.startsWith('/invite') ||
       path.startsWith('/api/') ||
       path.startsWith('/mcp') ||
@@ -399,25 +404,113 @@ async function staleWhileRevalidateImage(request: Request): Promise<Response> {
   return response;
 }
 
-// ── push — carried over unchanged (push shipped first) ───────────────────
+// ── push ─────────────────────────────────────────────────────────────────
+type PushPayload = {
+  title?: string;
+  body?: string;
+  url?: string;
+  tag?: string;
+  name?: string;
+  photo?: string;
+  unread?: number;
+  always?: boolean;
+};
+const MARK = '/icons/icon-192.png?v=2';
+/** The hues of `--orb-tag-1` to `8`, picked as ui/Avatar.tsx picks them. This
+ *  file is sent as it stands and can import nothing. */
+const FACE_HUES = [25, 80, 145, 195, 250, 300, 340, 60];
+
+/** Who it is from, as a round picture: their photo, else their initials on the
+ *  colour the app gives them. An iPhone shows the app's own icon whatever is
+ *  asked for. */
+async function faceOf(payload: PushPayload): Promise<string> {
+  if (!payload.name || typeof OffscreenCanvas === 'undefined') return MARK;
+  try {
+    const size = 192;
+    const canvas = new OffscreenCanvas(size, size);
+    const draw = canvas.getContext('2d');
+    if (!draw) return MARK;
+    draw.beginPath();
+    draw.arc(size / 2, size / 2, size / 2, 0, 2 * Math.PI);
+    draw.clip();
+    const photo = payload.photo
+      ? await fetch(payload.photo, {
+          signal: AbortSignal.timeout(3000),
+          referrerPolicy: 'no-referrer',
+        })
+          .then(async (answer) => (answer.ok ? createImageBitmap(await answer.blob()) : null))
+          .catch(() => null)
+      : null;
+    if (photo) {
+      const scale = size / Math.min(photo.width, photo.height);
+      const [w, h] = [photo.width * scale, photo.height * scale];
+      draw.drawImage(photo, (size - w) / 2, (size - h) / 2, w, h);
+    } else {
+      const sum = [...payload.name].reduce((all, char) => all + (char.codePointAt(0) ?? 0), 0);
+      draw.fillStyle = `oklch(0.9 0.06 ${FACE_HUES[sum % 8]})`;
+      draw.fillRect(0, 0, size, size);
+      draw.fillStyle = '#1c1b22';
+      draw.font = '600 76px system-ui, sans-serif';
+      draw.textAlign = 'center';
+      draw.textBaseline = 'middle';
+      const words = payload.name.trim().split(/\s+/);
+      const letters = (words[0]?.[0] ?? '?') + (words.length > 1 ? words.at(-1)![0] : '');
+      draw.fillText(letters.toUpperCase(), size / 2, size / 2 + 4);
+    }
+    const bytes = new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer());
+    let text = '';
+    for (const byte of bytes) text += String.fromCharCode(byte);
+    return `data:image/png;base64,${btoa(text)}`;
+  } catch {
+    return MARK;
+  }
+}
+
+/** Orbit in front of the person says it itself. Safari takes the permission
+ *  away from a site that shows nothing for a push, so there it always shows. */
+async function saidInOrbit(): Promise<boolean> {
+  const agent = navigator.userAgent;
+  if (/Safari\//.test(agent) && !/Chrom(e|ium)\//.test(agent)) return false;
+  const windows = await self.clients.matchAll({ type: 'window' });
+  return windows.some((client) => client.focused && client.visibilityState === 'visible');
+}
+
+async function showPush(payload: PushPayload): Promise<void> {
+  if (typeof payload.unread === 'number')
+    await navigator.setAppBadge?.(payload.unread).catch(() => {});
+  if (!payload.always && (await saidInOrbit())) return;
+  await self.registration.showNotification(payload.title || 'Orbit', {
+    body: payload.body || '',
+    tag: payload.tag || 'orbit',
+    // The second message of a talk takes the first one's place, and must make
+    // itself heard as the first did.
+    renotify: true,
+    icon: await faceOf(payload),
+    badge: MARK,
+    data: { url: payload.url || '/home' },
+  } as NotificationOptions);
+}
+
 self.addEventListener('push', (event) => {
-  type PushPayload = { title?: string; body?: string; url?: string; tag?: string };
   let payload: PushPayload = {};
   try {
     payload = event.data ? (event.data.json() as PushPayload) : {};
   } catch {
     payload = {};
   }
-  event.waitUntil(
-    self.registration.showNotification(payload.title || 'Orbit', {
-      body: payload.body || '',
-      tag: payload.tag || 'orbit',
-      icon: '/icons/icon-192.png?v=2',
-      badge: '/icons/icon-192.png?v=2',
-      data: { url: payload.url || '/home' },
-    }),
-  );
+  event.waitUntil(showPush(payload));
 });
+
+/** Ask an open Orbit to go there, and wait for its word. A page that is still
+ *  starting, asleep, or not signed in does not answer. */
+function goneTo(client: WindowClient, url: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => resolve(true);
+    setTimeout(() => resolve(false), 1200);
+    client.postMessage({ type: 'orbit-navigate', url }, [channel.port2]);
+  });
+}
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
@@ -425,14 +518,18 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-      for (const client of windows) {
-        if ('focus' in client) {
-          await client.focus();
-          client.postMessage({ type: 'orbit-navigate', url });
-          return;
-        }
+      // The one the person looked at last comes first.
+      const client = windows.find((one) => one.visibilityState === 'visible') ?? windows[0];
+      // The page cannot be told why it opened, so its address says it.
+      const from = new URL(url, self.location.origin);
+      from.searchParams.set('utm_source', 'push');
+      if (client) {
+        const shown = await client.focus().catch(() => client);
+        if (await goneTo(shown, url)) return;
+        // Only a page this worker looks after can be sent elsewhere.
+        if (await shown.navigate(from.href).catch(() => null)) return;
       }
-      await self.clients.openWindow(url);
+      await self.clients.openWindow(from.href);
     })(),
   );
 });

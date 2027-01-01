@@ -17,59 +17,58 @@ Ask what the person is doing with the thing. The first "yes" wins.
 
 | Question                                    | It goes                | Examples                                            |
 | ------------------------------------------- | ---------------------- | --------------------------------------------------- |
-| Is it a place you **go to**?                | left pane              | Home, boards, People, Tags, you                     |
+| Is it a place you **go to**?                | left pane              | boards, channels, direct messages                   |
 | Is it about **where you are** right now?    | top bar                | back, title, who's here, filter, chat, search, bell |
 | Do you **work in it**?                      | middle                 | Home, a board, a tag, people, settings              |
 | Do you **look at it beside your work**?     | right panel            | a card, chat, notifications, search results         |
 | Do you **decide, then it's gone**?          | overlay                | command palette, menu, dialog                       |
 | Did something **happen that you can undo**? | toast, over the middle | "Finished #12 · Undo"                               |
 
-Three things never move: the left pane's order, the bell (far right) and
-search (just left of it).
+What never moves: the left pane's order, you (far right), the bell beside you
+and search beside that.
 
 ## The frame
 
 Signed-in pages share one frame ([ADR-0036](../../decisions/0036-navigation-and-app-frame.md)):
-the left pane and the middle always, the right panel only when something is
-opened. Public pages (`/`, `/auth`, `/terms`, `/privacy`, `/contact`, later `/blog`,
+the top bar and the middle always, the left pane in a workspace, the right panel
+only when something is opened. Public pages (`/`, `/auth`, `/terms`, `/privacy`, `/contact`, later `/blog`,
 `/docs`, `/invite`, `/mcp/authorize`) have no panes. Every other address needs
 a session: signed out, it goes to `/auth` and comes back after sign-in.
 
 ```
-┌ left ──────────┬ ← →                      [ Search or jump ⌘K ]  Bell ┐
-│ ← Home         ├ middle ──────────────────────┬ right panel ─────────┤
-│ Acme ▾         │ the thing you work in        │ one thing at a time  │
-│ Overview       │                              │                      │
-│ Boards         │                              │                      │
+┌ ⟳ ← →        ▯ │ Acme / Roadmap    [ Search or jump ⌘K ]  Bell  You ┐
+├ left ──────────┼ middle ──────────────────────┬ right panel ─────────┤
+│ [A] Acme ▾     │ the thing you work in        │ one thing at a time  │
+│ Boards       + │                              │                      │
 │  Roadmap       │                              │                      │
-│ + New board    │                              │                      │
-│ People · Tags  │                              │                      │
-│ Settings       │                              │                      │
-│ You            │                              │                      │
+│ Channels     + │                              │                      │
+│  # general     │                              │                      │
+│ Direct msgs  + │                              │                      │
+│  Olivia        │                              │                      │
 └────────────────┴──────────────────────────────┴──────────────────────┘
 ```
 
-**The address decides the left pane:** your account under `/home`,
-otherwise the workspace of what is shown.
+**Only a workspace has a left pane:** its name on top, then Boards, Channels and
+Direct messages. The name opens a menu: People, Tags and Settings, the other
+workspaces, New workspace. Home, the account and search have no left pane.
+([ADR-0060](../../decisions/0060-only-a-workspace-has-a-left-pane.md))
 
-| Left pane at `/home`                                                     | Left pane in a workspace    |
-| ------------------------------------------------------------------------ | --------------------------- |
-| Home                                                                     | back to Home                |
-| workspaces with unread counts, new, invites                              | workspace switcher          |
-| account: Profile, Notifications, Appearance, Security, Agents, Your data | Overview, boards, new board |
-|                                                                          | People, Tags, Settings      |
-| You                                                                      | You                         |
+**Nothing jumps from page to page:** the top bar spans the window, with the mark
+and back at the left and you at the right, on every page. Every page has the
+same width, and its title stands in the same place.
+([ADR-0061](../../decisions/0061-one-top-bar-and-one-page-width.md))
 
 | Thing                                         | Its one home                      | Key          |
 | --------------------------------------------- | --------------------------------- | ------------ |
-| Switch workspace                              | workspace name, top of left pane  |              |
-| Home                                          | left pane, first                  | `G` `H`      |
+| Switch workspace                              | the workspace's name, or Home     |              |
+| Home                                          | the mark, start of the top bar    | `G` `H`      |
+| Channels, direct messages                     | left pane                         |              |
 | Boards, new board                             | left pane                         | `[` hides it |
-| People and teams, tags, workspace settings    | left pane                         |              |
+| People and teams, tags, workspace settings    | menu of the workspace's name      |              |
 | Sprints (later, #198)                         | left pane, above Boards           |              |
-| You: profile, status, theme, agents, sign out | bottom of left pane               |              |
+| You: profile, status, theme, agents, sign out | your picture, far right           |              |
 | Search and every action                       | the search box, top right         | `⌘K`         |
-| What is waiting on you                        | bell, far right                   | `G` `N`      |
+| What is waiting on you                        | bell, beside your picture         | `G` `N`      |
 | Back and forward through where you were       | top bar, left                     | browser keys |
 | Offline, saving, something didn't save        | top bar, only while true          |              |
 | Update ready, install Orbit                   | bottom of left pane, only if true |              |
@@ -97,7 +96,7 @@ forms `/b/:id`, `/t/:id`, `/p/:id` and `/u/:id` stay as **entry addresses**: a
 notification, a push, a chip or an old email names the thing without its
 workspace, so the app looks the workspace up and replaces the address with the
 canonical one. `/open` is where the installed app and the landing page's button
-start; `/s/:code` is a shared link.
+start: it goes on to Home. `/s/:code` is a shared link.
 
 ## The right panel
 
@@ -131,7 +130,7 @@ Picking one shows it **expanded in the middle**, while the list stays.
 
 | Screen             | Shows                                                               | Hidden until asked               |
 | ------------------ | ------------------------------------------------------------------- | -------------------------------- |
-| Home               | Continue, Needs you, Your cards, Recent boards                      | settings                         |
+| Home               | workspaces, Needs you, Your cards, messages, Recent boards          | settings                         |
 | Workspace overview | boards, what happened here                                          |                                  |
 | Board              | lists, cards                                                        | settings, access, finished cards |
 | Card face          | number, title, priority, up to three of: people, comments, tags     | description, history             |
@@ -156,12 +155,14 @@ Details are in the [RFC](../../rfcs/2026-12-ui-redesign-foundations.md).
 
 ## Widths
 
-| Window    | Left                       | Right panel       |
-| --------- | -------------------------- | ----------------- |
-| 1200+     | open                       | beside the middle |
-| 840–1199  | rail while the panel is on | beside the middle |
-| 600–839   | rail; opens over           | over the middle   |
-| under 600 | rail; opens over           | the whole screen  |
+| Window    | Left                         | Right panel       |
+| --------- | ---------------------------- | ----------------- |
+| 1200+     | open                         | beside the middle |
+| 840–1199  | button while the panel is on | beside the middle |
+| 600–839   | button; opens over           | over the middle   |
+| under 600 | button; opens over           | the whole screen  |
 
-On a phone the middle is what you see. The rail opens the left pane. The
-top bar keeps back, search and the bell. There is no bottom tab bar.
+On a phone the middle is what you see. A button at the start of
+the top bar opens the left pane over it, under the bar, and closes it, and nothing stays at the side
+([ADR-0048](../../decisions/0048-no-side-strip.md)). The
+top bar keeps back, search, the bell and you. There is no bottom tab bar.

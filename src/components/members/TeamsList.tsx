@@ -17,6 +17,8 @@ import { FOCUS } from '../ui/styles';
 import { createTeam, deleteTeam, reinstateTeam } from '../../lib/teams';
 import type { Member, TeamView, WorkspaceDetail } from '../../lib/workspaces';
 import { useEntities } from '../../lib/entity-store';
+import { askFirst } from '../../lib/confirm';
+import { deactivateQuestion } from '../../lib/questions';
 import { errorMessage } from '../../lib/error-message';
 import { useOffline } from '../../lib/use-offline';
 import { showToast } from '../../lib/toasts';
@@ -52,13 +54,12 @@ export function TeamsList(props: {
   const [description, setDescription] = createSignal('');
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
-  const [retiring, setRetiring] = createSignal<{ id: string; name: string } | null>(null);
   const [showDeactivated, setShowDeactivated] = createSignal(false);
 
-  const losing = () =>
-    props.boards.filter((board) =>
-      props.teamAccess[board.id]?.some((grant) => grant.teamId === retiring()?.id),
-    );
+  const losing = (teamId: string) =>
+    props.boards
+      .filter((board) => props.teamAccess[board.id]?.some((grant) => grant.teamId === teamId))
+      .map((board) => board.name);
 
   const closeCreate = () => {
     setName('');
@@ -105,10 +106,7 @@ export function TeamsList(props: {
     }
   };
 
-  const deactivate = () => {
-    const team = retiring();
-    if (!team) return;
-    setRetiring(null);
+  const deactivate = (team: { id: string; name: string }) => {
     void run(
       () => deleteTeam(team.id),
       `@${team.name} deactivated`,
@@ -145,7 +143,14 @@ export function TeamsList(props: {
                     class={['flex min-w-0 flex-1 items-center gap-orb-3 px-orb-4 py-orb-3', FOCUS]}
                   >
                     <span class="min-w-0 flex-1">
-                      <span class="block truncate text-orb-md font-medium">@{team.name}</span>
+                      <span class="block text-orb-md font-medium">
+                        <span
+                          class="inline-block max-w-full truncate align-bottom"
+                          data-team-id={team.id}
+                        >
+                          @{team.name}
+                        </span>
+                      </span>
                       <span class="block truncate text-orb-sm text-orb-text-2">
                         {team.members.length} member{team.members.length === 1 ? '' : 's'}
                         {team.description ? ` · ${team.description}` : ''}
@@ -154,7 +159,10 @@ export function TeamsList(props: {
                     <span class="hidden shrink-0 -space-x-1 sm:flex" aria-hidden="true">
                       <For each={team.members.slice(0, 4)}>
                         {(member) => (
-                          <span class="rounded-orb-full ring-2 ring-orb-surface">
+                          <span
+                            class="rounded-orb-full ring-2 ring-orb-surface"
+                            data-user-id={member.user_id}
+                          >
                             <Avatar
                               src={personOf(member.user_id)?.avatar_url ?? undefined}
                               name={personOf(member.user_id)?.display_name ?? 'Former member'}
@@ -175,7 +183,12 @@ export function TeamsList(props: {
                           icon: 'trash',
                           danger: true,
                           disabled: offline(),
-                          onSelect: () => setRetiring({ id: team.id, name: team.name }),
+                          onSelect: () =>
+                            askFirst(
+                              deactivateQuestion(team.name, losing(team.id), () =>
+                                deactivate(team),
+                              ),
+                            ),
                         },
                       ]}
                     />
@@ -255,36 +268,11 @@ export function TeamsList(props: {
             </p>
           </Show>
           <div class="flex justify-end">
-            <Button type="submit" disabled={!name().trim() || busy() || offline()}>
+            <Button type="submit" busy={busy()} disabled={!name().trim() || offline()}>
               {busy() ? 'Creating…' : 'Create team'}
             </Button>
           </div>
         </form>
-      </Dialog>
-
-      <Dialog
-        open={retiring() !== null}
-        title={`Deactivate @${retiring()?.name ?? ''}?`}
-        onClose={() => setRetiring(null)}
-        actions={
-          <>
-            <Button variant="ghost" onClick={() => setRetiring(null)}>
-              Cancel
-            </Button>
-            <Button variant="danger" disabled={offline()} onClick={deactivate}>
-              Deactivate
-            </Button>
-          </>
-        }
-      >
-        <p>
-          {losing().length === 0
-            ? 'It gives access to no boards. Its members leave the team.'
-            : `Its members lose the access it gives to: ${losing()
-                .map((board) => board.name)
-                .join(', ')}.`}
-        </p>
-        <p class="mt-orb-2 text-orb-text-2">You can reinstate it later.</p>
       </Dialog>
     </>
   );

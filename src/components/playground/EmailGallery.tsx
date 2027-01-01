@@ -2,6 +2,7 @@
 // computer, like a mail app does, and not the switch above.
 import { For } from 'solid-js';
 
+import { posts } from '../../lib/blog';
 import { brand } from '../../lib/brand';
 import {
   changeAddressEmail,
@@ -29,7 +30,9 @@ const EMAILS = [
   inviteEmail(brand, 'Acme', `${brand.url}/invite/example`),
   newsEmail(brand, 'release-1.0.0', '- Your agents have an inbox of their own\n- Open tabs update'),
   ...Object.entries(WRITTEN).map(([path, source]) =>
-    newsEmail(brand, path.slice(path.lastIndexOf('/') + 1, -3), source),
+    newsEmail(brand, path.slice(path.lastIndexOf('/') + 1, -3), source, (slug) =>
+      posts.find((post) => post.slug === slug),
+    ),
   ),
 ].map((email) => renderEmail(email, brand));
 

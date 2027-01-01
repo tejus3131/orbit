@@ -66,6 +66,9 @@ is its operating manual.
 - **PR size:** reviewable in one sitting, < ~400 changed lines of real code.
 - **PR description:** `.github/pull_request_template.md`, with evidence per
   area (UI → video; server → tests; MCP → tests + docs update).
+- **Pictures in a PR:** `pnpm pr:pictures <PR> <files>`, then paste what it
+  prints. Never push a branch to hold pictures, and never commit them to the
+  PR. Only branches with code go to the remote; they go away when merged.
 - **Self-review:** run the `pr-prep` skill (`.agents/skills/pr-prep/SKILL.md`)
   before every PR; it is the checklist the maintainer reviews against.
 - **After you push:** post a change-explanation comment (what changed for

@@ -17,6 +17,11 @@
   "main": "virtual:solid-ssr-handler",
   "compatibility_date": "2026-07-22",
   "compatibility_flags": ["nodejs_compat"],
+  // Custom domains only. Left out, wrangler turns workers.dev back on at
+  // every deploy, whatever the dashboard says, and that address skips
+  // Cloudflare Access on preview. Inherited by `env.preview`.
+  "workers_dev": false,
+  "preview_urls": false,
   // Smart Placement: the Worker runs near its most-consulted upstream (the
   // Supabase project) instead of near each request — the app makes 8-12 DB
   // round trips per snapshot read, so colocating with the database wins.
@@ -34,6 +39,10 @@
     "directory": "./dist/client",
     "binding": "ASSETS",
   },
+  // Reads web pages for link previews, away from the secrets of this Worker
+  // (workers/links, ADR-0052). It must exist before this one is deployed;
+  // both workflows deploy it first. Bindings are not inherited by `env`.
+  "services": [{ "binding": "LINKS", "service": "orbit-links" }],
   "observability": {
     "enabled": true,
   },
@@ -46,14 +55,18 @@
     // public-by-design but kept out of the repo like the Supabase
     // publishable key). See docs/runbooks/posthog.md.
     "POSTHOG_HOST": "https://us.i.posthog.com",
+    // The project a deleted account's analytics are erased from.
+    "POSTHOG_PROJECT_ID": "764976",
   },
   "env": {
     "preview": {
       "name": "orbit-preview",
+      "services": [{ "binding": "LINKS", "service": "orbit-links-preview" }],
       "vars": {
         "SUPABASE_URL": "https://nopozruoekakakvwfpmh.supabase.co",
         "SUPABASE_REGION": "ap-northeast-1",
         "POSTHOG_HOST": "https://us.i.posthog.com",
+        "POSTHOG_PROJECT_ID": "764976",
       },
     },
   },

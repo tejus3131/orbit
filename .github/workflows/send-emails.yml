@@ -1,25 +1,39 @@
-# Sends release and policy emails to everyone, after the maintainer read them
-# (ADR-0042). deploy-prod starts it once a release is live and the test copy is
-# sent; it then waits for the `production` approval. The approval page links to
-# this run, which shows the full text. To change a text, do not approve: edit
-# content/emails and release again.
+# Puts one release, blog or policy email into the queue, after the maintainer
+# read it (ADR-0042, ADR-0062). deploy-prod starts a run for each email once a
+# release is live and the test copies are sent. Each run waits for its own
+# `production` approval, so one email can go out and another not. The approval page
+# links to the run, which shows the full text. To change a text, do not approve:
+# edit content/emails and release again.
 #
-# Run it by hand to go on after a failure or after the daily limit. Nobody gets
-# the same email twice.
+# The first in the queue goes out at once. The others follow by themselves, six
+# hours apart (email-queue.yml). Nobody gets the same email twice.
+#
+# By hand: "Send now" sends one email before all others, also one that already
+# waits in the queue, and "Hours between two emails" changes the six.
 name: send-emails
+run-name: "${{ inputs.emails && format('Approve {0}', inputs.emails) || 'Email settings' }}"
 
 on:
   workflow_dispatch:
     inputs:
       emails:
         description: 'Names from content/emails, without .md, separated by spaces'
-        required: true
+        default: ''
+      now:
+        description: 'Send now: do not wait for the queue'
+        type: boolean
+        default: false
+      gap:
+        description: 'Hours between two emails from now on (empty: as it is)'
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
-  group: send-emails
+  # By email: with one group for all, a third run would cancel a waiting one. And
+  # "Send now" must not wait behind a run nobody answered.
+  group: send-emails-${{ inputs.emails }}-${{ inputs.now }}
   cancel-in-progress: false
 
 jobs:
@@ -36,7 +50,12 @@ jobs:
       - name: Show what will be sent
         env:
           EMAILS: ${{ inputs.emails }}
-        run: node scripts/send-emails.mjs show $EMAILS >> "$GITHUB_STEP_SUMMARY"
+          NOW: ${{ inputs.now }}
+          GAP: ${{ inputs.gap }}
+        run: |
+          [ "$NOW" = "true" ] && echo "**Goes out now, before all others.**" >> "$GITHUB_STEP_SUMMARY"
+          [ -n "$GAP" ] && echo "From now on \`$GAP\` hours between two emails." >> "$GITHUB_STEP_SUMMARY"
+          node scripts/send-emails.mjs show $EMAILS >> "$GITHUB_STEP_SUMMARY"
 
   send:
     needs: read
@@ -50,12 +69,22 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
-      - name: Send to everyone
+      - name: Change the hours between two emails
+        if: inputs.gap != ''
+        env:
+          GAP: ${{ inputs.gap }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+        run: node scripts/send-emails.mjs gap "$GAP"
+      - name: Put it into the queue, and send if it is first
+        if: inputs.emails != ''
         env:
           EMAILS: ${{ inputs.emails }}
+          SEND_NOW: ${{ inputs.now }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
           VITE_APP_URL: ${{ vars.VITE_APP_URL }}
           VITE_CONTACT_EMAIL: ${{ vars.VITE_CONTACT_EMAIL }}
-        run: node scripts/send-emails.mjs send $EMAILS
+        run: node scripts/send-emails.mjs approve $EMAILS

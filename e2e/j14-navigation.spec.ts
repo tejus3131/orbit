@@ -1,10 +1,12 @@
 // J14 — moving around the frame (ADR-0036): the address holds the page and
 // the right panel, back and refresh return to them, old addresses forward,
 // and the palette and its keys go where they say.
+import type { Locator } from '@playwright/test';
+
 import { expect, test } from './support/test';
 
-import { card, gotoHydrated, openWorkspace } from './support/board';
-import { BOARDS, WORKSPACE_ALPHA, authFile } from './support/seed';
+import { card, gotoHydrated, openInWorkspace, openWorkspace } from './support/board';
+import { BOARDS, ROLES, WORKSPACE_ALPHA, authFile } from './support/seed';
 
 test.use({ storageState: authFile('member') });
 
@@ -56,9 +58,9 @@ test('old addresses forward and sign-in sends a signed-in visitor on', async ({ 
   await expect(page).toHaveURL('/home/profile');
   await page.goto(`/w/${WORKSPACE_ALPHA}/members`);
   await expect(page).toHaveURL(`/w/${WORKSPACE_ALPHA}/people`);
-  // The signed-in visitor is sent on to where Orbit opens: the last page.
+  // The signed-in visitor is sent on to where Orbit opens.
   await page.goto('/sign-in');
-  await expect(page).toHaveURL(`/w/${WORKSPACE_ALPHA}/people`);
+  await expect(page).toHaveURL('/home');
   await page.goto('/legal/terms');
   await expect(page).toHaveURL('/terms');
 });
@@ -84,10 +86,81 @@ test('a shared link opens the same place', async ({ page }) => {
   await expect(page.getByRole('complementary')).toBeVisible();
 });
 
-test('Orbit opens on the last page you were on', async ({ page }) => {
+test('Orbit opens on Home, and only a workspace has a left pane', async ({ page }) => {
+  const pane = page.getByRole('navigation', { name: 'Main' });
   await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/people`);
+  await expect(pane).toBeVisible();
   await page.goto('/open');
-  await expect(page).toHaveURL(`/w/${WORKSPACE_ALPHA}/people`);
+  await expect(page).toHaveURL('/home');
+  const workspaces = page.getByRole('list', { name: 'Workspaces' });
+  await expect(workspaces.getByRole('button', { name: 'New workspace' })).toBeVisible();
+  await expect(pane).toHaveCount(0);
+
+  // Your account is under your picture, and has no pane either.
+  await page.getByRole('button', { name: ROLES.member.name }).click();
+  await page.getByRole('menuitem', { name: 'Appearance' }).click();
+  await expect(page).toHaveURL('/home/appearance');
+  await expect(pane).toHaveCount(0);
+  await page
+    .getByRole('navigation', { name: 'Account' })
+    .getByRole('link', { name: 'Security' })
+    .click();
+  await expect(page.getByRole('heading', { name: 'Security', exact: true })).toBeVisible();
+
+  // The mark leads Home from everywhere; a card opens its workspace.
+  await page.getByRole('link', { name: 'Home', exact: true }).first().click();
+  await workspaces.getByRole('link', { name: /^Seed Alpha/ }).click();
+  await expect(page).toHaveURL(`/w/${WORKSPACE_ALPHA}`);
+  await expect(pane).toBeVisible();
+
+  // So do its settings, as its people and tags.
+  await openInWorkspace(page, 'Settings');
+  await expect(page).toHaveURL(`/w/${WORKSPACE_ALPHA}/settings`);
+  await expect(pane).toBeVisible();
+});
+
+test('going from page to page moves neither the top bar nor the page', async ({ page }) => {
+  const places = async () => {
+    const x = async (what: Locator) => Math.round((await what.boundingBox())!.x);
+    return {
+      mark: await x(page.getByRole('link', { name: 'Home', exact: true }).first()),
+      back: await x(page.getByRole('button', { name: 'Back', exact: true })),
+      you: await x(page.locator('[data-you-menu]')),
+    };
+  };
+  const title = async () =>
+    Math.round((await page.getByRole('heading', { level: 1 }).boundingBox())!.x);
+  const inWorkspace = ['', '/people', '/tags', '/settings', '/channels'].map(
+    (part) => `/w/${WORKSPACE_ALPHA}${part}`,
+  );
+  const outside = ['/home', '/home/profile', '/home/data', '/search'];
+  for (const width of [1600, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    let bar: Awaited<ReturnType<typeof places>> | undefined;
+    for (const group of [inWorkspace, outside]) {
+      let left: number | undefined;
+      for (const path of group) {
+        await gotoHydrated(page, path);
+        await expect(page.locator('[data-you-menu]')).toBeVisible();
+        bar ??= await places();
+        expect(await places(), `${path} at ${width}`).toEqual(bar);
+        left ??= await title();
+        expect(await title(), `${path} at ${width}`).toBe(left);
+      }
+    }
+  }
+});
+
+test('the account leads back to Home', async ({ page }) => {
+  await gotoHydrated(page, '/home/data');
+  await page.getByRole('link', { name: 'Back to Home' }).click();
+  await expect(page).toHaveURL('/home');
+  // Short or long, the page ends with its links at the bottom.
+  const foot = page.getByRole('navigation', { name: /^About / });
+  await foot.scrollIntoViewIfNeeded();
+  const box = (await foot.boundingBox())!;
+  const height = page.viewportSize()!.height;
+  expect(height - (box.y + box.height)).toBeLessThan(40);
 });
 
 test('the palette and the go keys', async ({ page }) => {

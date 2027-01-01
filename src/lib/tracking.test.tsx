@@ -7,7 +7,6 @@ import { cleanAddresses, cleanUrl } from './telemetry-urls';
 import { consentingRuntime, type ConsentSdk } from './telemetry-sdk';
 import {
   chooseTracking,
-  mustAskFirst,
   onTrackingChoice,
   readTrackingChoice,
   trackingChoice,
@@ -34,7 +33,8 @@ function fakeSdk() {
       granted = false;
       calls.push('reset');
     },
-    identify: (id) => void calls.push(`identify ${id}`),
+    identify: (id, person) =>
+      void calls.push(`identify ${id}${person ? ` as ${person.name}` : ''}`),
     register: () => void calls.push('register'),
     capture: (event) => void calls.push(event),
     setPersonPropertiesForFlags: () => {},
@@ -67,6 +67,18 @@ describe('what the SDK is told', () => {
     expect(calls.at(-1)).toBe('identify user-2');
   });
 
+  it('a name waits for the yes too, and does not pass to the next account', () => {
+    const { sdk, calls } = fakeSdk();
+    const runtime = consentingRuntime(sdk, null);
+    runtime.identify('user-1', { name: 'Ada' });
+    expect(calls).toEqual(['register']);
+    runtime.setChoice('on');
+    expect(calls.at(-1)).toBe('identify user-1 as Ada');
+    runtime.reset();
+    runtime.identify('user-2');
+    expect(calls.at(-1)).toBe('identify user-2');
+  });
+
   it('a no after a yes stops it', () => {
     const { sdk, granted } = fakeSdk();
     const runtime = consentingRuntime(sdk, 'on');
@@ -88,20 +100,6 @@ describe('the answer', () => {
     stop();
     chooseTracking('on');
     expect(heard).toEqual(['on', 'off']);
-  });
-
-  it.each([
-    ['DE', true],
-    ['GB', true],
-    ['CH', true],
-    ['IN', false],
-    ['US', false],
-    // Tor, unknown and missing.
-    ['T1', true],
-    ['XX', true],
-    [null, true],
-  ])('%s asks first: %s', (country, first) => {
-    expect(mustAskFirst(country)).toBe(first);
   });
 });
 

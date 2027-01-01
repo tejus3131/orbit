@@ -13,13 +13,22 @@ import { findOrCreateTag } from '../../lib/boards';
 
 vi.mock('../../lib/boards', () => ({ findOrCreateTag: vi.fn() }));
 
+const onChange = vi.fn();
+/** jsdom has no popover: the browser's own event opens it. */
+const openPicker = (container: HTMLElement) => {
+  const popup = container.querySelector('[popover]')!;
+  fireEvent(popup, Object.assign(new Event('beforetoggle'), { newState: 'open' }));
+  flush();
+};
+
 const harness = () => {
   const store = createEntityStore();
   const utils = render(() => (
     <EntityContext value={store}>
-      <TagInput workspaceId="ws1" onAdd={() => {}} />
+      <TagInput workspaceId="ws1" canEdit tags={[]} onChange={onChange} />
     </EntityContext>
   ));
+  openPicker(utils.container);
   return { store, ...utils };
 };
 
@@ -48,9 +57,9 @@ describe('TagInput (#136 surface switch)', () => {
     expect(h.container.textContent).toContain('#design-system');
     // The old name is gone (the suggestion list re-derived from the store
     // row — no second copy anywhere).
-    expect([...h.container.querySelectorAll('button')].map((b) => b.textContent)).not.toContain(
-      '#design',
-    );
+    expect(
+      [...h.container.querySelectorAll('[role=option]')].map((b) => b.textContent),
+    ).not.toContain('#design');
     h.unmount();
   });
 
@@ -61,9 +70,8 @@ describe('TagInput (#136 surface switch)', () => {
     type(h, 'design');
     const input = h.container.querySelector('input')!;
     fireEvent.keyDown(input, { key: 'Enter' });
-    await vi.waitFor(() => {
-      expect(findOrCreateTag).not.toHaveBeenCalled();
-    });
+    expect(findOrCreateTag).not.toHaveBeenCalled();
+    expect(onChange).toHaveBeenLastCalledWith([{ id: 't1', name: 'design' }]);
     h.unmount();
   });
 
@@ -71,14 +79,11 @@ describe('TagInput (#136 surface switch)', () => {
     vi.mocked(findOrCreateTag).mockResolvedValue({ id: 't9', name: 'fresh', description: '' });
     const h = harness();
     type(h, 'fresh');
-    // Enter on an unmatched name opens the inline create form…
+    expect(h.getByRole('option', { name: 'Create #fresh', hidden: true })).toBeInTheDocument();
     fireEvent.keyDown(h.container.querySelector('input')!, { key: 'Enter' });
-    flush();
-    // …whose submit is the create: one server round-trip, then the store
-    // (and the menu) carry the new row.
-    fireEvent.submit(h.container.querySelector('form')!);
     await vi.waitFor(() => {
       expect(findOrCreateTag).toHaveBeenCalledWith('ws1', 'fresh', '');
+      expect(onChange).toHaveBeenLastCalledWith([{ id: 't9', name: 'fresh' }]);
     });
     h.unmount();
   });

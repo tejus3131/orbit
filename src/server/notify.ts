@@ -14,6 +14,7 @@ import 'server-only';
 import { createSupabaseRequestClient, createSupabaseServiceClient } from './supabase';
 import { keysReady, pushToUsers, type PushPayload } from './push';
 import { whoDid } from '../lib/notification-text';
+import { excerptOf } from '../lib/excerpt';
 import { logError } from '../lib/logger';
 
 /** Mention targets an op could not notify (they cannot see the board) —
@@ -53,6 +54,7 @@ export async function filterInaccessible(
 
 export type NotifyKind =
   | 'mention'
+  | 'reply'
   | 'assignment'
   | 'comment'
   | 'access_request'
@@ -66,7 +68,9 @@ export type NotifyKind =
   | 'team_removed'
   | 'workspace_purged'
   | 'invite'
-  | 'waiting';
+  | 'waiting'
+  /** Something new in a direct message, or in a channel at "Every message". */
+  | 'message';
 
 export type NewNotification = {
   userId: string;
@@ -81,6 +85,8 @@ export type NewNotification = {
   /** A direct click target (invites carry their accept URL). */
   href?: string | null;
   body?: string | null;
+  /** The channel it is about, by name; empty for a direct message. */
+  where?: string | null;
   /** Done by the actor's agent, not by their own hand. */
   agent?: boolean;
 };
@@ -93,6 +99,9 @@ type Ctx = {
   cardTitle: string;
   boardName: string;
   actorName: string;
+  /** The person's own name and picture, also when their agent did it. */
+  name: string;
+  photo: string | null;
   subjectName: string;
   teamName: string;
 };
@@ -108,7 +117,7 @@ async function contextFor(supabase: Client, row: NewNotification): Promise<Ctx> 
     : boardId
       ? cardId
         ? `/b/${boardId}?card=${cardId}${
-            ['comment', 'mention', 'chat'].includes(row.kind) ? '&tab=comments' : ''
+            ['comment', 'mention', 'reply', 'chat'].includes(row.kind) ? '&tab=comments' : ''
           }`
         : `/b/${boardId}?chat=1`
       : '/home';
@@ -121,7 +130,7 @@ async function contextFor(supabase: Client, row: NewNotification): Promise<Ctx> 
       ? supabase.from('cards').select('number, title').eq('id', cardId).maybeSingle()
       : Promise.resolve({ data: null }),
     actorId
-      ? supabase.from('accounts').select('display_name').eq('id', actorId).maybeSingle()
+      ? supabase.from('accounts').select('display_name, avatar_url').eq('id', actorId).maybeSingle()
       : Promise.resolve({ data: null }),
     subjectId
       ? supabase.from('accounts').select('display_name').eq('id', subjectId).maybeSingle()
@@ -131,8 +140,8 @@ async function contextFor(supabase: Client, row: NewNotification): Promise<Ctx> 
       : Promise.resolve({ data: null }),
   ]);
   const cardRow = card.data as { number: number | null; title: string | null } | null;
-  const actorName =
-    (actor.data as { display_name: string | null } | null)?.display_name ?? 'Someone';
+  const actorRow = actor.data as { display_name: string | null; avatar_url: string | null } | null;
+  const actorName = actorRow?.display_name || 'Someone';
   const boardName = (board.data as { name: string | null } | null)?.name ?? 'a board';
   const cardLabel =
     cardRow?.number !== null && cardRow?.number !== undefined ? `#${cardRow.number}` : boardName;
@@ -144,35 +153,61 @@ async function contextFor(supabase: Client, row: NewNotification): Promise<Ctx> 
     cardTitle: cardRow?.title ?? '',
     boardName,
     actorName: row.agent ? whoDid(actorName, actorId === row.userId, true) : actorName,
+    name: actorName,
+    photo: actorRow?.avatar_url || null,
     subjectName:
       (subject.data as { display_name: string | null } | null)?.display_name ?? 'someone',
     teamName: (team.data as { name: string | null } | null)?.name ?? 'a team',
   };
 }
 
-/** The OS-level notification text for a row addressed to `recipient`. */
+/** The OS-level notification for a row addressed to `recipient`: who, where,
+ *  and what was said, so that most need no opening. */
 function payloadFor(row: NewNotification, ctx: Ctx, recipient: string): PushPayload {
+  return {
+    ...wordsFor(row, ctx, recipient),
+    name: ctx.name,
+    // A picture drawn into the address itself is too long for a push.
+    ...(ctx.photo?.startsWith('https://') && ctx.photo.length < 600 ? { photo: ctx.photo } : {}),
+  };
+}
+
+function wordsFor(row: NewNotification, ctx: Ctx, recipient: string): PushPayload {
+  const said = excerptOf(row.body ?? '');
+  if (typeof row.where === 'string') {
+    // A direct message needs no place: the name is the place.
+    const place = row.where ? ` in #${row.where}` : '';
+    const did = { mention: ' mentioned you', reply: ' replied to you' }[row.kind as string] ?? '';
+    return {
+      title: `${ctx.actorName}${did}${place}`,
+      body: said,
+      url: ctx.url,
+      // One line for each conversation: a new message takes the last one's place.
+      tag: ctx.url.match(/\/c\/([^/?]+)/)?.[1] ?? row.kind,
+    };
+  }
   const where = ctx.cardLabel;
-  const fallbackBody = row.body ?? ctx.cardTitle;
+  const titled = [where, ctx.cardTitle.slice(0, 80)].filter(Boolean).join(' ');
+  const fallbackBody = said || ctx.cardTitle;
+  const talk = (did: string): PushPayload => ({
+    title: `${ctx.actorName} ${did} ${titled}`,
+    body: said,
+    url: ctx.url,
+    tag: row.cardId ?? row.boardId ?? row.kind,
+  });
   switch (row.kind) {
     case 'mention':
-      return {
-        title: `${ctx.actorName} mentioned you on ${where}`,
-        body: fallbackBody,
-        url: ctx.url,
-        tag: row.cardId ?? row.boardId ?? row.kind,
-      };
+      return talk(`mentioned you ${row.cardId ? 'on' : 'in'}`);
+    case 'reply':
+      return talk(`replied to you ${row.cardId ? 'on' : 'in'}`);
+    case 'comment':
+    case 'chat':
+    case 'message':
+      return talk(row.cardId ? 'commented on' : 'in');
     case 'assignment':
       return {
         title: `${ctx.actorName} assigned you to ${where}`,
-        body: ctx.cardTitle,
-        url: ctx.url,
-        tag: row.cardId ?? row.boardId ?? row.kind,
-      };
-    case 'comment':
-      return {
-        title: `${ctx.actorName} commented on ${where}`,
-        body: fallbackBody,
+        body: [ctx.cardTitle, ctx.boardName].filter(Boolean).join(' · '),
         url: ctx.url,
         tag: row.cardId ?? row.boardId ?? row.kind,
       };
@@ -221,14 +256,6 @@ function payloadFor(row: NewNotification, ctx: Ctx, recipient: string): PushPayl
         url: '/home',
         tag: 'role',
       };
-    case 'chat':
-      // Quiet activity — never pushed, shown in the inbox's chat section.
-      return {
-        title: `${ctx.actorName} on ${ctx.boardName}`,
-        body: fallbackBody,
-        url: ctx.url,
-        tag: row.boardId ?? row.cardId ?? 'chat',
-      };
     case 'team_added':
       return {
         title: `${ctx.actorName} added you to @${ctx.teamName}`,
@@ -254,7 +281,7 @@ function payloadFor(row: NewNotification, ctx: Ctx, recipient: string): PushPayl
       };
     case 'waiting':
       return {
-        title: `${ctx.actorName} needs you on ${where}`,
+        title: `${ctx.actorName} needs you on ${titled}`,
         body: fallbackBody,
         url: ctx.url,
         tag: row.cardId ?? row.kind,
@@ -262,7 +289,7 @@ function payloadFor(row: NewNotification, ctx: Ctx, recipient: string): PushPayl
     case 'invite':
       return {
         title: `${ctx.actorName} invited you to ${row.body ?? 'a workspace'}`,
-        body: 'Tap to accept',
+        body: 'Open to answer',
         url: row.href ?? '/home',
         tag: 'invite',
       };
@@ -271,11 +298,9 @@ function payloadFor(row: NewNotification, ctx: Ctx, recipient: string): PushPayl
 
 /**
  * Web-push notification rows the DATABASE already inserted (the per-op
- * functions, card #129): the SQL op returns the loud rows it created,
- * and this fan-out delivers the OS-level push the app always sent.
- * The rows already exist — nothing is inserted here, and 'chat' rows
- * never push (they are the inbox's quiet section). Best effort by
- * contract: logged, never thrown.
+ * functions, card #129): the SQL op returns the rows it created, and this
+ * fan-out delivers the OS-level push. The rows already exist: nothing is
+ * inserted here. Best effort by contract: logged, never thrown.
  */
 export async function pushNotifications(rows: NewNotification[]): Promise<void> {
   if (rows.length === 0) return;
@@ -300,6 +325,7 @@ export async function pushAgentNotices(): Promise<void> {
       subject_team_id: string | null;
       href: string | null;
       body: string | null;
+      where?: string | null;
     }[];
     await push(
       rows.map((row) => ({
@@ -312,6 +338,8 @@ export async function pushAgentNotices(): Promise<void> {
         subjectTeamId: row.subject_team_id,
         href: row.href,
         body: row.body,
+        // There for a conversation only, and empty for a direct message.
+        where: 'where' in row ? (row.where ?? '') : null,
         agent: true,
       })),
       () => supabase,
@@ -326,7 +354,7 @@ async function push(rows: NewNotification[], client: () => Client): Promise<void
     const supabase = client();
     await Promise.allSettled(
       rows
-        .filter((row) => row.kind !== 'chat' && row.userId)
+        .filter((row) => row.userId)
         .map(async (row) => {
           const ctx = await contextFor(supabase, row);
           await pushToUsers([row.userId], payloadFor(row, ctx, row.userId));
@@ -339,12 +367,12 @@ async function push(rows: NewNotification[], client: () => Client): Promise<void
 
 // ── Slack-style chat notification levels ───────────────────────────────────
 // Per user, per scope (a board's chat or a card's comments):
-//   all            — every message (as a quiet 'chat' row) + mentions
-//   mentions_team  — direct + team mentions (loud)
+//   all            — every message (a 'chat' row) + mentions
+//   mentions_team  — direct + team mentions
 //   direct         — direct mentions only
 //   none           — nothing at all
 // The level resolution itself moved into the per-op SQL functions
 // (card #131, migration 0104): notify_chat_mentions resolves each
 // person's level through the audience-scoped helper
-// (chat_audience_level, migration 0110) and inserts the loud 'mention'
-// and quiet 'chat' rows in the write's own transaction.
+// (chat_audience_level, migration 0110) and inserts the 'mention' and
+// 'chat' rows in the write's own transaction.

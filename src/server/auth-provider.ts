@@ -7,8 +7,20 @@ import { getRequestEvent } from '@solidjs/web';
 import { stringifySetCookie } from 'cookie';
 
 import { safeNext } from '../lib/next-path';
+import { sendEvents, type ServerEvent } from './events';
 import { friendlyError } from './friendly';
 import { createSupabaseRequestClient } from './supabase';
+
+/** Which door someone tried, counted without them: together with `signed_in` it
+ *  shows where people drop out. */
+export const signInRequested = (method: string, formData: FormData): ServerEvent => ({
+  event: 'sign_in_requested',
+  properties: {
+    method,
+    form: formData.get('form') === 'create' ? 'create' : 'sign_in',
+    invited: String(formData.get('next') ?? '').startsWith('/invite/'),
+  },
+});
 
 /**
  * The OAuth initiation core, shared by the form action (and testable
@@ -52,6 +64,7 @@ export async function startProviderSignIn(formData: FormData): Promise<{ url: st
   });
   if (error) throw friendlyError(providerError(error));
   if (!data?.url) throw friendlyError('Could not start the sign-in — try again.');
+  sendEvents([signInRequested(provider, formData)]);
   return { url: data.url };
 }
 

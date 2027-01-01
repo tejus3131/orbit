@@ -47,7 +47,7 @@ export default function PeoplePage(props: RouteProps<'/w/:workspaceId/people'>) 
   const count = (stored: unknown[], slice: unknown[]) => stored.length || slice.length;
 
   return (
-    <Page width="3xl">
+    <Page>
       <Title>People - {brand.name}</Title>
       {/* The page's one panel boundary (card #118): a roster failure stays on the page. */}
       <PanelBoundary name="members" route="members">

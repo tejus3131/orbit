@@ -4,6 +4,8 @@
 import { env } from 'virtual:solid-env/client';
 import posthog from 'posthog-js';
 
+import { routeNameOf } from './route-name';
+import { startRealtimeHealth } from './rt/health';
 import type { TelemetryRuntime } from './telemetry';
 import { cleanAddresses, cleanUrl } from './telemetry-urls';
 import type { TrackingChoice } from './tracking-choice';
@@ -17,6 +19,16 @@ const buildProperties = () => ({
   // slices p50/p95 by it to attribute a shift to a deploy. Absent
   // (local dev, PR builds) → null; local dev sends nothing anyway.
   release: env.VITE_RELEASE ?? null,
+});
+
+/** Where the app was when something happened. The board and card come from the
+ *  address, which every event carries already: as properties they can be
+ *  grouped and filtered. */
+export const placeProperties = (path = window.location.pathname) => ({
+  route: routeNameOf(path),
+  board_id: /\/b\/([0-9a-f-]{36})/i.exec(path)?.[1] ?? null,
+  online: navigator.onLine,
+  installed: window.matchMedia?.('(display-mode: standalone)').matches ?? false,
 });
 
 /** The consent calls of posthog-js, beside the surface the app uses. */
@@ -36,6 +48,7 @@ export function consentingRuntime(
 ): ConsentingRuntime {
   let choice = stored;
   let userId: string | null = null;
+  let person: { name: string } | undefined;
   let flagProperties: Record<string, string> | null = null;
   const registered: Record<string, unknown> = {};
   const apply = () => {
@@ -45,7 +58,7 @@ export function consentingRuntime(
       posthog.opt_out_capturing();
     }
     posthog.register(registered);
-    if (choice === 'on' && userId) posthog.identify(userId);
+    if (choice === 'on' && userId) posthog.identify(userId, person);
     if (flagProperties) posthog.setPersonPropertiesForFlags(flagProperties);
   };
   apply();
@@ -54,13 +67,15 @@ export function consentingRuntime(
       choice = next;
       apply();
     },
-    // Without a yes the account's id stays out of analytics.
-    identify: (id) => {
+    // Without a yes the account's id and name stay out of analytics.
+    identify: (id, about) => {
       userId = id;
-      if (choice === 'on') posthog.identify(id);
+      person = about;
+      if (choice === 'on') posthog.identify(id, about);
     },
     reset: () => {
       userId = null;
+      person = undefined;
       flagProperties = null;
       posthog.reset();
       apply();
@@ -110,7 +125,11 @@ export function startSdk(key: string, stored: TrackingChoice | null): Consenting
       if (event && event.event !== '$snapshot') {
         // Searches and invite links never leave in an address, and the
         // page's title can be the name of a board or a tag.
-        event.properties = { ...buildProperties(), ...cleanAddresses(event.properties) };
+        event.properties = {
+          ...buildProperties(),
+          ...placeProperties(),
+          ...cleanAddresses(event.properties),
+        };
         delete event.properties.title;
         if (event.$set) event.$set = cleanAddresses(event.$set);
         if (event.$set_once) event.$set_once = cleanAddresses(event.$set_once);
@@ -154,5 +173,7 @@ export function startSdk(key: string, stored: TrackingChoice | null): Consenting
       }),
     },
   });
-  return consentingRuntime(posthog as unknown as ConsentSdk, stored);
+  const runtime = consentingRuntime(posthog as unknown as ConsentSdk, stored);
+  startRealtimeHealth((properties) => runtime.capture('realtime_health', properties));
+  return runtime;
 }

@@ -1,6 +1,6 @@
 # Feature: Notifications and push
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-24 · **Describes:** current · **Cards:** #106, #140, #232
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2027-01-01 · **Describes:** current · **Cards:** #106, #140, #232
 **Purpose:** The inbox, in-app toasts, and web push: what notifies whom, how loudly, and how it's silenced.
 
 ## What it does (user's words)
@@ -14,15 +14,19 @@ quiet, and each chat can be set to as loud or quiet as I like."
 ## Rules & limits
 
 - **Kinds** (the event's, `events_notice_kind`, `0143`):
-  `mention`, `assignment`, `comment`, `access_request`,
+  `mention`, `reply`, `assignment`, `comment`, `access_request`,
   `access_provided`, `access_denied`, `access_granted`,
   `access_revoked`, `role_changed`, `chat`, `team_added`,
   `team_removed`, `workspace_purged`, `invite`, `waiting` (`0161`),
-  `finished` (`0167`).
+  `finished` (`0167`), `message` (`0185`).
 - **Private:** each row belongs to one account (`account_id`) and points
   at the event that caused it. Team mentions fan out to one row per
   member, all on one event. Losing a board hides what was said about it;
   "your access was removed" and "your request was denied" stay readable.
+- **A reply** (`0177`) tells the author of the answered message, or the person
+  behind the agent that wrote it. One row: being named as well makes it the
+  `mention`. It is as loud as a mention and stops at the same settings, and it
+  opens the answer itself.
 - **Who gets mention rows:** only people who can see the board (see the
   mentions spec). Assignment rows aren't access-filtered (see the
   assignees spec).
@@ -41,10 +45,16 @@ quiet, and each chat can be set to as loud or quiet as I like."
 - **Finished work** (`0167`): `finish_card` tells the person the agent works for
   and whoever is on the card, once, in place of the notice about its comment.
   Bell only: no toast, sound or push. `blocked` is a card that waits instead.
-- **Loudness** (`src/server/notify.ts`, `0024`):
-  - mentions and direct notifications: toast, chime, and push
-  - `chat` rows (a chat at level `all`): quiet, never pushed, in a
-    separate inbox section
+- **Messages** (`0185`, [ADR-0057](../../decisions/0057-every-notification-goes-one-way.md)):
+  a direct message, and a channel somebody set to "Every message", tell you
+  like a mention does. Each conversation has one such row, the newest message;
+  messages that name you keep their own. Being named in an open channel reaches
+  you before you have joined it. An edited message changes its row, a deleted
+  one removes it.
+- **Loudness** (`isQuietRow`, `src/lib/notification-place.ts`):
+  - everything is in the one list, with a toast, a chime and a push
+  - without a sound: finished work, and what an agent writes on a card you
+    follow
   - level `none`: nothing
 - **Silencing:**
   - **DND** (`teams.status_dnd` on person teams, honouring `status_clear_at`) suppresses toasts
@@ -52,14 +62,27 @@ quiet, and each chat can be set to as loud or quiet as I like."
     on the server (`src/server/push.ts` skips DND users). Rows still
     land in the bell (`0030`).
   - **Work hours** narrow toasts to direct mentions outside the window
-    (`insideWorkHours`, `src/lib/status.ts`).
+    and direct messages (`insideWorkHours`, `src/lib/status.ts`). Pushes ignore
+    them: the server does not know the person's time zone.
   - **Open scope:** a mention in a chat or card you're looking at is
-    marked read instead of toasted (`src/lib/open-scopes.ts`).
+    marked read instead of toasted (`src/lib/open-scopes.ts`), if the tab is
+    in front.
 - **Push:** Web Push with VAPID, signed in the Worker
   (`src/server/push.ts`). One subscription row per browser
   (`push_subscriptions`, `0022`). Endpoints that answer 404/410 are
   deleted. It's only on if `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` are
   set (`env.ts`). Without them, notifications are in-app only.
+- **What a push says** (`payloadFor`, `src/server/notify.ts`): who and where in
+  the title, what was said as plain words below, and the sender's picture. The
+  service worker draws the picture, or the initials, as a round icon; iPhones
+  always show the app's own. One line on the lock screen per conversation, card
+  or board: a new one takes its place and sounds again. What is read here leaves
+  the lock screen (`clearShown`).
+- **Said once:** with Orbit in front the toast says it and the worker stays
+  quiet, except in Safari, which takes the permission away from a silent push.
+  Behind another tab the push says it and the page stays quiet.
+- **An iPhone or iPad** gives push only to an app on the Home Screen.
+  **Settings → Notifications → This device** says so, and sends a test.
 - **Push for what agents do** (`0162`): an agent writes through the MCP
   function, which holds no push key. Its loud notices to people with a
   subscribed device wait in `agent_pushes`; after each agent call the Worker
@@ -89,12 +112,18 @@ subject team, body and link in `detail`, `agent`). `push_subscriptions`, `channe
 
 ## Web surface
 
+- **Unread shows where Orbit is only an icon** (`src/lib/unread-mark.ts`): the
+  browser tab's icon gets a blue dot, and the installed app its count where the
+  system draws one. Both go when everything is read or the person signs out.
+- **The notification and install cards stay away from the consent page**
+  (`quiet` on `PushSetup`): on a phone they covered its Allow button.
 - The bell (`NotificationBell.tsx`) opens the inbox as a panel on the right
-  (`src/components/inbox/`): **Unread · All**, a kind filter, and one item
-  per card or board. An item expands where it is (which reads it), with
-  **Go to it** and **Mark unread**; requests and invites are answered on
-  the item. Back closes the panel, and **Go to it** takes its place in
-  history (`src/lib/nav/glance.ts`). `↑` `↓` move between items.
+  (`src/components/inbox/`): one list by day, **All · Unread**, a kind filter,
+  and one item per conversation, card or board: the sender's picture, who and
+  where, and what was said. One press opens exactly that and reads it; the dot
+  marks it read where it is. Requests and invites are answered on the item.
+  Back closes the panel, and what was opened takes its place in history
+  (`src/lib/nav/glance.ts`). `↑` `↓` move between items.
   The 50 most recent rows are
   live through the personal `user:<uid>` topic (`src/lib/notifications-rt.ts`;
   the v1 producer was removed by #296). Deletes arrive live too — the table runs
@@ -160,9 +189,6 @@ hands the page a URL only.
   `list_notifications` returns nothing tied to a board, and board-less
   rows (invites, team changes) are excluded too, the same as for a
   workspace-scoped connection.
-- **Agent-caused notifications don't push.** Rows inserted by
-  `mcp_exec` (MCP mentions, access flow) never pass through the web
-  wrapper's push fan-out, so there's no web push. They're in-app only.
 - **Stale push rows prune only on 404/410.** VAPID rotation itself is
   handled (#225): `PushSetup.tsx` compares the subscription's
   `applicationServerKey` against the current public key

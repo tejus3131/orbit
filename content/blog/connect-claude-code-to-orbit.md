@@ -27,7 +27,7 @@ claude mcp add --transport http orbit https://orbit.tejusgupta.dev/api/mcp
 ```
 
 Orbit speaks the [Model Context Protocol](https://modelcontextprotocol.io)
-(MCP) over streamable HTTP.
+(MCP).
 
 ## 2. Sign in and allow it
 
@@ -51,7 +51,7 @@ workspaces you picked. This changes nothing.
 
 ## Change or revoke access
 
-Open **Home → Agents** in Orbit. You can edit what a connection may do, or
+Open **your profile picture → Agents** in Orbit. You can edit what a connection may do, or
 revoke it. A revoked agent is signed out at once.
 
 ## If something fails

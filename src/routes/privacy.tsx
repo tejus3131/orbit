@@ -3,10 +3,12 @@
 // identity, purposes with lawful bases, recipients, transfers, retention,
 // rights, complaint right. Linked at signup. NOT legal advice — the
 // maintainer reviews the text before it ships.
+import { WhoCanRead } from '../components/legal/WhoCanRead';
 import { LegalPage, LegalSection } from '../components/legal/LegalPage';
 import { Facts } from '../components/public/ContentPage';
 import { TrackingSwitch } from '../components/TrackingSwitch';
 import { brand } from '../lib/brand';
+import { USAGE_DATA } from '../lib/nav/addresses';
 
 export default function PrivacyPolicy() {
   return (
@@ -14,17 +16,20 @@ export default function PrivacyPolicy() {
       title={`Privacy Policy — ${brand.name}`}
       description={`How ${brand.name} handles your personal data: what we collect, why, what we record about your use, who receives it, how long we keep it, and your rights.`}
       path="/privacy"
-      updated="December 28, 2026"
+      updated="January 2, 2027"
       lead={`What personal data we collect when you use ${brand.name}, why, who receives it, and the rights you have.`}
       inShort={[
-        `${brand.name} is free. In return we record how it is used, linked to your account once you accept.`,
-        'We do not send what you write to analytics, we do not sell data, and we show no ads.',
+        `${brand.name} is a personal project, not a business. It is free, shows no ads, and never sells your data.`,
+        'If you say yes, we record how you use it, linked to your account and your display name, to make it better. If you say no, everything still works.',
+        'What you write is never sent to analytics.',
+        'Direct messages and private channels are only for the people in them. Workspace owners cannot read them. An AI agent can read them only if a person in them allowed their own agent to. When somebody in them puts the link of a message into another conversation, everyone there can read that one message.',
         'You can export your data, delete your account and turn recording off yourself.',
-        'Usage records are kept for up to a year, screen recordings for up to 30 days. They outlast your account, unless you ask us to delete them.',
+        'Usage records are kept for up to a year, screen recordings for up to 30 days. Deleting your account deletes them too.',
       ]}
       contents={[
         'Who we are',
         'What we collect and why',
+        'Who can read what you write',
         'Who receives your data (subprocessors)',
         'International transfers',
         'How long we keep data',
@@ -37,9 +42,10 @@ export default function PrivacyPolicy() {
       <p>
         This policy explains what personal data {brand.name} ({brand.legalName}, the data
         controller) collects when you use {brand.name}, why we process it, and the rights you have.
-        In short: {brand.name} is free, and in return we record how it is used, in detail and linked
-        to your account. We do not send what you write to analytics, we do not sell data, and we
-        show no ads. If you are not okay with being recorded, please do not use {brand.name}.
+        {brand.name} is a personal project, not a business: it is free, it shows no ads, and your
+        data is never sold. With your yes we record how you use it, in detail and linked to your
+        account, and use that only to make {brand.name} better. You can refuse and use everything
+        all the same. <a href={USAGE_DATA}>What we record, in plain words</a>.
       </p>
 
       <LegalSection n="1" title="Who we are">
@@ -79,9 +85,13 @@ export default function PrivacyPolicy() {
                     creating or moving a card), how fast pages load, the errors you meet, your
                     device, browser and approximate location, and recordings of your screen in{' '}
                     {brand.name}. In recordings all text, fields and images are hidden: they show
-                    layout and movement. Once you accept the notice in the app, this is linked to
-                    your account and to the browser you use. Before that, or if you turn it off, we
-                    only count use without cookies, an id or a recording.
+                    layout and movement. We ask when you create your account, and the answer is up
+                    to you. With a yes, all of this is linked to your account and your display name,
+                    on every device you sign in on, and so are the requests our servers answer for
+                    you. We send the name so that we can tell who met a problem. Without a yes, we
+                    only count use, without cookies, an id or a recording. After a no we may ask
+                    again: in India and the United States after a day, then less and less often, and
+                    in the end every second week; elsewhere after six months.
                   </p>
                   <p>
                     Purpose: finding problems and deciding what to improve. Lawful basis:{' '}
@@ -98,12 +108,14 @@ export default function PrivacyPolicy() {
                 <>
                   <p>
                     For each request of an AI agent you connect: the tool it called, when, how long
-                    it took, whether it worked or was refused, and the name of the app it runs in,
-                    linked to your account, connection and workspace.
+                    it took, whether it worked or was refused, the name of the app it runs in, the
+                    connection and the workspace. With your yes to being recorded, it is also linked
+                    to your account and to the board and card it was about, and says which options
+                    the agent used, never their values.
                   </p>
                   <p>
                     Lawful basis: <em>legitimate interest</em> in running the agent service and
-                    keeping it safe.
+                    keeping it safe, and <em>consent</em> for what is linked to you.
                   </p>
                 </>
               ),
@@ -134,9 +146,14 @@ export default function PrivacyPolicy() {
           <li>invite links;</li>
           <li>what your agents send or receive.</li>
         </ul>
+        <p>
+          We never sell any of it, and we share it only with the companies below, who work for us.
+        </p>
       </LegalSection>
 
-      <LegalSection n="3" title="Who receives your data (subprocessors)">
+      <WhoCanRead n="3" />
+
+      <LegalSection n="4" title="Who receives your data (subprocessors)">
         <p>We use a small set of processors, each bound by a data-processing agreement:</p>
         <ul>
           <li>
@@ -148,12 +165,12 @@ export default function PrivacyPolicy() {
           </li>
           <li>
             <strong>PostHog Cloud US</strong> (analytics, recordings, logs and traces) — receives
-            the usage, agent and log records described above.
+            the usage, agent and log records described above and, with your yes, your display name.
           </li>
           <li>
             <strong>Resend</strong> (email) — sends invite and sign-in emails when you request them,
             changes to our terms and this policy, and news about {brand.name} unless you turn it off
-            (Home → Notifications).
+            (your profile picture → Notifications).
           </li>
         </ul>
         <p>
@@ -161,51 +178,67 @@ export default function PrivacyPolicy() {
         </p>
       </LegalSection>
 
-      <LegalSection n="4" title="International transfers">
+      <LegalSection n="5" title="International transfers">
         <p>
-          The service is hosted in the United States. Where personal data leaves the EEA/UK:
-          Cloudflare, PostHog, and Resend are certified under the EU–US Data Privacy Framework;
-          Supabase relies on Standard Contractual Clauses. You can request the current transfer
-          documentation for any vendor at {brand.contactEmail}.
+          The database and the files are stored in South Korea (Supabase, Seoul). Cloudflare serves
+          the app from its network around the world, and PostHog keeps usage records in the United
+          States. Where personal data leaves the EEA/UK: Cloudflare, PostHog, and Resend are
+          certified under the EU–US Data Privacy Framework; Supabase relies on Standard Contractual
+          Clauses. You can request the current transfer documentation for any vendor at{' '}
+          {brand.contactEmail}.
         </p>
       </LegalSection>
 
-      <LegalSection n="5" title="How long we keep data">
+      <LegalSection n="6" title="How long we keep data">
         <p>
           Account data is kept while your account exists. When you ask to delete your account, it is
           deleted 30 days later; signing in during those 30 days cancels the request. Deleting it
           erases your email address, sign-in methods, devices, preferences and agent connections,
           and removes the workspaces where you are the only member. What you added to workspaces
-          shared with others (cards, comments, chat messages and history) stays with the workspace,
-          under your name and photo, so that its record stays whole. The same applies when you leave
-          a workspace. You can ask us to remove your name and photo from it. If you sign up again
-          with the same email after the deletion, you start as a new person. Residual copies in
-          encrypted database backups age out within 30 days of deletion.
+          shared with others (cards, comments, messages, files and history) stays with the
+          workspace, under your name and photo, so that its record stays whole. The same applies
+          when you leave a workspace. You can ask us to remove your name and photo from it. If you
+          sign up again with the same email after the deletion, you start as a new person. Residual
+          copies in encrypted database backups age out within 30 days of deletion.
+        </p>
+        <p>
+          A file you add to a card, comment or message can be opened by the people who can see it
+          there. It is deleted when its message is deleted or when it is taken off the card. A file
+          you added but never sent is deleted after a day.
+        </p>
+        <p>
+          When someone writes a web link, our server opens that page to show its title. The site
+          sees our server, not you, and is not told who asked. We keep the title for a day, and your
+          browser keeps it for a week.
         </p>
         <p>
           Usage and agent records are kept for up to one year, screen recordings for up to 30 days,
-          and logs and traces for up to 30 days. Deleting your account does not delete them early:
-          email us and we will delete the ones linked to your account.
+          and logs and traces for up to 30 days. When your account is deleted, we also have the
+          usage records and recordings linked to it deleted, which can take a few weeks. Logs and
+          traces age out on their own. What you agreed to, and when, is kept with your account and
+          goes with it.
         </p>
       </LegalSection>
 
-      <LegalSection n="6" title="Your rights">
+      <LegalSection n="7" title="Your rights">
         <p>
           You have the rights GDPR grants: access, rectification, erasure, restriction, portability,
           and objection. You can withdraw your consent to being recorded at any time, below or in
-          Home → Your data; what was recorded before stays lawful. Two more are self-service:
+          your profile picture → Your data; it holds on all your devices, and what was recorded
+          before stays lawful. You must be 18 or older to use {brand.name}, and we do not knowingly
+          keep data about anyone younger. Two more are self-service:
         </p>
         <ul>
           <li>
-            <strong>Export</strong> — Home → Your data → "Export my data" downloads a
-            machine-readable copy of your account and the content you can access (JSON/CSV) — your
-            profile, your memberships, and the boards, lists and cards visible to you under your
-            workspaces' permissions.
+            <strong>Export</strong> — your profile picture → Your data → "Export my data" downloads
+            a machine-readable copy (JSON): your account, your memberships, and the boards, lists
+            and cards you can see. Comments, messages and files are not in it yet; email us and we
+            send you yours.
           </li>
           <li>
-            <strong>Erasure</strong> — Home → Your data → "Delete account" schedules the deletion 30
-            days out. What is erased and what stays with shared workspaces is described above; email
-            us to have your name and photo removed from content that stays.
+            <strong>Erasure</strong> — your profile picture → Your data → "Delete account" schedules
+            the deletion 30 days out. What is erased and what stays with shared workspaces is
+            described above; email us to have your name and photo removed from content that stays.
           </li>
         </ul>
         <p>
@@ -215,7 +248,7 @@ export default function PrivacyPolicy() {
         </p>
       </LegalSection>
 
-      <LegalSection n="7" title="Complaints">
+      <LegalSection n="8" title="Complaints">
         <p>
           You have the right to lodge a complaint with your local data-protection authority. In the
           EU, find yours at{' '}
@@ -230,20 +263,20 @@ export default function PrivacyPolicy() {
         </p>
       </LegalSection>
 
-      <LegalSection n="8" title="Cookies">
+      <LegalSection n="9" title="Cookies">
         <p>
           {brand.name} always sets the cookies it needs to work: your sign-in session, your
           workspace choice and your theme. Once you accept being recorded, PostHog also keeps an id
-          and your answer in a cookie and in this browser's storage. There are no advertising
-          cookies.
+          in a cookie, and your answer stays in this browser's storage and on your account. There
+          are no advertising cookies.
         </p>
         <TrackingSwitch />
       </LegalSection>
 
-      <LegalSection n="9" title="Changes">
+      <LegalSection n="10" title="Changes">
         <p>
-          Material changes to this policy are announced in the app before they take effect. The
-          effective date above always reflects the current version.
+          When this policy changes in a way that matters, the app asks you to agree to it before you
+          go on. The effective date above always reflects the current version.
         </p>
       </LegalSection>
     </LegalPage>

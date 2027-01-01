@@ -112,6 +112,19 @@
     opacity: 0.45;
   }
 }
+/* Waiting shows itself late, so a quick answer never flashes: a skeleton
+   after 200 ms, anything that turns after a second. In CSS, so it also holds
+   before the page's scripts run. */
+@keyframes orb-late {
+  from {
+    opacity: 0;
+  }
+}
 .orb-pulse {
-  animation: orb-pulse 1.4s ease-in-out infinite;
+  animation:
+    orb-late var(--orb-dur-2) ease-out 200ms backwards,
+    orb-pulse 1.4s ease-in-out 350ms infinite;
+}
+.orb-late {
+  animation: orb-late var(--orb-dur-3) ease-out 1s backwards;
 }

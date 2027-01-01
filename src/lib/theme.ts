@@ -8,6 +8,7 @@ import { getRequestEvent } from '@solidjs/web';
 import { stringifySetCookie } from 'cookie';
 
 import { createSupabaseRequestClient } from '../server/supabase';
+import { brand } from './brand';
 import { requireUser } from './require-user';
 
 export const THEMES = ['system', 'light', 'dark'] as const;
@@ -47,6 +48,9 @@ export function applyTheme(theme: Theme): void {
   root.setAttribute('data-theme-switching', '');
   root.classList.toggle('dark', dark);
   root.style.colorScheme = dark ? 'dark' : 'light';
+  document
+    .querySelector('meta[name=theme-color]')
+    ?.setAttribute('content', dark ? brand.themeColor : brand.themeColorLight);
   void getComputedStyle(root).color;
   requestAnimationFrame(() => root.removeAttribute('data-theme-switching'));
 }

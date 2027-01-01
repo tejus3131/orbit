@@ -9,6 +9,7 @@ import { fireEvent, render } from '@solidjs/testing-library';
 import { flush } from 'solid-js';
 
 import { BoardColumn } from './BoardColumn';
+import { question } from '../../lib/confirm';
 import { EntityContext, createEntityStore } from '../../lib/entity-store';
 import type { CardView, ListRow } from '../../lib/boards';
 import type { RemoteDrag } from '../../lib/presence';
@@ -106,7 +107,7 @@ describe('BoardColumn delete gate (#267 rule 4)', () => {
     // The blocked control never starts the confirm (and a send is
     // never dispatched from it).
     fireEvent.click(control);
-    expect(utils.queryByText('Sure?')).toBeNull();
+    expect(question()).toBeNull();
     expect(utils.onRemove).not.toHaveBeenCalled();
   });
 
@@ -116,8 +117,9 @@ describe('BoardColumn delete gate (#267 rule 4)', () => {
     expect(control).not.toHaveAttribute('aria-disabled');
     fireEvent.click(control);
     flush();
-    expect(utils.getByText('Sure?')).not.toBeNull();
-    fireEvent.click(utils.getByText('Sure?'));
+    expect(utils.onRemove).not.toHaveBeenCalled();
+    expect(question()?.title).toBe('Delete “To do”?');
+    question()!.run();
     flush();
     expect(utils.onRemove).toHaveBeenCalledOnce();
   });

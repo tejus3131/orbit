@@ -13,8 +13,9 @@ export type ToolDef = {
   inputSchema: Record<string, unknown>;
   op: string;
   /** The op whose grant opens this tool, when it is not its own: reading
-   *  one card is the permission to read cards. */
-  grant?: string;
+   *  one card is the permission to read cards. Any one of several opens a tool
+   *  for more than one place; the database then asks about that place. */
+  grant?: string | string[];
   /** The panel an AI app draws on every call of this tool (panels.ts). Only for
    *  a tool whose purpose is to show something. */
   panel?: string;
@@ -48,6 +49,11 @@ export const CLIENT_OP_PARAM = {
   description:
     'A new random UUID for each thing you write. Send the same one when you retry after a timeout: you get the first result, not a second copy.',
 };
+export const replyToParam = (thing: string) => ({
+  type: 'string',
+  format: 'uuid',
+  description: `The id of the ${thing} you answer. It shows above your text, and its author is told.`,
+});
 export const ORDER_PARAM = {
   type: 'string',
   enum: ['oldest', 'newest'],

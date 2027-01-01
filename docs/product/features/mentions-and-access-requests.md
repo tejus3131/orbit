@@ -19,16 +19,27 @@ migration `0104`, amended `0141` — one SQL parser for both write paths).
 (ADR-0031). Each link
 points at an id, and the label is resolved at render time:
 
-| Link                       | Effect                                                                                                        |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `[Name](team:<person-id>)` | direct mention: notification kind `mention`                                                                   |
-| `[Team](team:<uuid>)`      | a group: fans out to each member as their own row (`0023`)                                                    |
-| `[All](all:everyone)`      | `@all`: every audience member counts as directly mentioned, except people at level `none`                     |
-| `[#12 Title](card:<uuid>)` | card backlink: a `mentioned` event on the cited card's timeline (`0062`, `0065`)                              |
-| `[Board](board:<uuid>)`    | board backlink: a message in the cited board's chat (`0066`). Needs `edit` there; skipped if self-referencing |
-| `[tag](tag:<uuid>)`        | appears on the tag's page (`0064`)                                                                            |
+| Link                                                               | Effect                                                                                                        |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `[Name](team:<person-id>)`                                         | direct mention: notification kind `mention`                                                                   |
+| `[Team](team:<uuid>)`                                              | a group: fans out to each member as their own row (`0023`)                                                    |
+| `[All](all:everyone)`                                              | `@all`: every audience member counts as directly mentioned, except people at level `none`                     |
+| `[#12 Title](card:<uuid>)`                                         | card backlink: a `mentioned` event on the cited card's timeline (`0062`, `0065`)                              |
+| `[Board](board:<uuid>)`                                            | board backlink: a message in the cited board's chat (`0066`). Needs `edit` there; skipped if self-referencing |
+| `[Ada in Roadmap](message:<uuid>)`, `[Ada on #12](comment:<uuid>)` | one message or comment; the chip opens it (`/m/<uuid>`)                                                       |
+| `[tag](tag:<uuid>)`                                                | appears on the tag's page (`0064`)                                                                            |
 
-- **Where mentions work:** board chat, card comments, card descriptions.
+- **Names with special characters:** a bracket would end the link early, so
+  the editor and the backlinks save `[ ] \ < |` and the backtick as HTML
+  entities (`[&#91;Q1&#93; Plan](board:…)`): `src/lib/reference-label.ts`, and
+  `md_label` in SQL (`0176`). Readers also take `[[Q1] Plan](…)` and
+  `[\[Q1\] Plan](…)`, which older messages and agents write.
+- **A pasted Orbit address** becomes one of these: `referenceForUrl`
+  (`src/lib/orbit-links.ts`) asks for its name under the writer's own rights. A
+  bare address in a text shows as the chip when the reader's screen knows the
+  thing (`src/lib/markdown.ts`).
+- **Where mentions work:** board chat, card comments, card descriptions, channels and direct
+  messages.
 - **Who is notified:** only people who can see the board.
   `notify_chat_mentions` (`0113`, the audience resolver both write
   paths run; the rows themselves land through the comment and message

@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-27  
-**Last verified:** 2026-12-28  
+**Last verified:** 2026-12-31  
 **Describes:** current  
 **Review trigger:** PostHog settings, environments, or flag governance change  
 **Purpose:** The operational record of the PostHog integration and flag governance.
@@ -23,7 +23,7 @@ allowances are the design constraint, not an accident:
 | --------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Events          | 1M/mo                         | the lean taxonomy + batched sinks ([`observability.md`](./observability.md) rule 1)                                                                          |
 | Flag requests   | 1M/mo (first bucket included) | request-scoped SSR evaluation, lazy: a route that reads no flag makes no `/flags` call; workspace override changes reload once per switch, not per component |
-| Session replays | 5K/mo                         | 10% sampling + trigger groups (the replay budget in [`data-playbook.md`](../product/data-playbook.md))                                                       |
+| Session replays | 5K/mo                         | every allowed visit, until a month nears the limit ([`observability.md`](./observability.md) rule 2)                                                         |
 
 The **no-card** posture is deliberate: usage stops at the free limits
 instead of billing, so quota exhaustion is a "flags fall back, replays
@@ -35,9 +35,8 @@ fallback served in that state ([`feature-flags-and-ui-playground.md`](../standar
   workspace targeting uses the transient person-property override
   instead. Do not enable it.
 - **Privacy posture (project settings):** IP anonymization ON (PostHog
-  drops the IP from every ingested event); session recording ON with
-  10% baseline sampling, 100% on signup/onboarding/invite URLs, and
-  100% of exception sessions (event trigger) — the SDK config masks
+  drops the IP from every ingested event); session recording ON for
+  every visit whose owner allowed it — the SDK config masks
   every text node, attribute, and input in a recording; autocapture ON
   for the friction signals with `mask_all_text` +
   `mask_all_element_attributes` (dead/rage clicks are read as rates per
@@ -116,18 +115,28 @@ and the PostHog flag's description (for dashboard visibility):
    to their declared fallback (with a bounded diagnostic in Workers Logs).
 4. Permission flags fail closed and never replace server authorization
    or RLS ([ADR-17](../decisions/README.md)).
-5. Never send PII to PostHog — the distinct ID is the Orbit user
-   UUID. Flag conditions target UUIDs (`distinct_id`), never emails;
+5. Never put PII in a flag — the distinct ID is the Orbit user UUID. The
+   only name PostHog gets is the display name of somebody who said yes
+   (ADR-0063). Flag conditions target UUIDs (`distinct_id`), never emails;
    the event property allowlist is the taxonomy.
 
 ## Current flags
 
-**None.** The registry (`src/lib/flags/registry.ts`) is deliberately
-empty: playground access is environment-gated (ADR-17's amendment — the
-preview deployment is already Cloudflare-Access-gated to the maintainer,
-so `VITE_APP_ENV` decides and production always 404s; no PostHog flag is
-involved). A flag registers only with the PR that consumes it — the
-redesign's release flags arrive with the first redesigned surface.
+The registry (`src/lib/flags/registry.ts`) is empty: playground access is
+environment-gated (ADR-17's amendment), and a release flag registers only with
+the PR that consumes it.
+
+**Defaults for settings** are flags of their own kind, listed in
+`src/lib/setting-defaults.ts`. They must be created in PostHog before they do
+anything; until then the built-in value applies.
+
+| Flag                      | Setting                          | Built in |
+| ------------------------- | -------------------------------- | -------- |
+| `default-agent-notices`   | Notifications about agents' work | on       |
+| `default-priority-colors` | Colours on cards by priority     | off      |
+
+How they work and how to run an experiment on one:
+[`add-a-feature-flag.md`](../guides/add-a-feature-flag.md) → A default for a setting.
 
 ## The first-party ingest proxy
 
@@ -172,8 +181,8 @@ forwarding is free. Server-side evaluation does NOT ride the proxy
 ## Runtime wiring (where the values live)
 
 The browser SDK runs with `cookieless_mode: 'on_reject'` and starts opted out
-(`src/lib/telemetry.ts`, [ADR-0038](../decisions/0038-tracking-with-consent.md)):
-until someone accepts the notice, events carry no cookie, no id and no
+(`src/lib/telemetry.ts`, [ADR-0044](../decisions/0044-one-question-on-the-account.md)):
+until someone says yes, events carry no cookie, no id and no
 recording. After a yes, PostHog keeps an id in the browser, the visit is linked
 to the Orbit user UUID, and recordings, heatmaps and web vitals run. The answer
 is kept in `orbit:tracking`. Addresses are cut before they leave
@@ -184,13 +193,14 @@ The browser asks PostHog for no flags (`advanced_disable_feature_flags`): the se
 resolves them, and those requests cannot be cleaned. A flag that must be read in
 the browser needs that solved first.
 
-| Variable                                 | Where                                                                                                                   | Visibility                          |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| `VITE_POSTHOG_KEY`                       | GitHub environment variable (`preview` and `production` — same value, one project)                                      | public by design                    |
-| `VITE_APP_ENV`                           | GitHub environment variable per deployment (`preview` / `production`) — the `app_environment` event property            | public                              |
-| `POSTHOG_HOST`                           | `wrangler.jsonc` vars (both environments)                                                                               | public                              |
-| `POSTHOG_KEY`                            | `wrangler secret put POSTHOG_KEY` (per env) — publishable value, kept out of the repo like the Supabase publishable key | public-by-design, repo-external     |
-| `POSTHOG_HOST`, `POSTHOG_KEY`, `APP_ENV` | Supabase function secrets per project (the MCP edge function's server-side capture)                                     | key public-by-design, repo-external |
+| Variable                                 | Where                                                                                                                                                                        | Visibility                          |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `VITE_POSTHOG_KEY`                       | GitHub environment variable (`preview` and `production` — same value, one project)                                                                                           | public by design                    |
+| `VITE_APP_ENV`                           | GitHub environment variable per deployment (`preview` / `production`) — the `app_environment` event property                                                                 | public                              |
+| `POSTHOG_HOST`                           | `wrangler.jsonc` vars (both environments)                                                                                                                                    | public                              |
+| `POSTHOG_KEY`                            | `wrangler secret put POSTHOG_KEY` (per env) — publishable value, kept out of the repo like the Supabase publishable key                                                      | public-by-design, repo-external     |
+| `POSTHOG_ERASE_KEY`                      | `wrangler secret put POSTHOG_ERASE_KEY` (per env): a personal API key with the one scope `person:write`. Optional: without it, deleted accounts wait in `analytics_erasures` | **secret**                          |
+| `POSTHOG_HOST`, `POSTHOG_KEY`, `APP_ENV` | Supabase function secrets per project (the MCP edge function's server-side capture)                                                                                          | key public-by-design, repo-external |
 
 `VITE_POSTHOG_KEY` and `POSTHOG_KEY` hold the SAME project token and
 MUST match — one is the build-baked copy for the browser SDK, the other
@@ -238,3 +248,23 @@ standard stream. Two deploy-side legs complete the picture:
   (telemetry never breaks a failing request). The MCP edge function's
   logger is NOT mirrored yet — its errors surface only in Supabase
   logs.
+
+## Erasing a deleted account
+
+A deleted account's id waits in `analytics_erasures` until the web server asked PostHog
+to delete the person, their events and their recordings. PostHog does that in the
+background, usually at the weekend. To switch it on, per environment:
+
+1. In PostHog, create a personal API key with the one scope `person:write`, limited to
+   this project.
+2. `wrangler secret put POSTHOG_ERASE_KEY` (add `--env preview` for preview).
+
+Until then the ids wait, and nothing is lost: the first run takes them all, 100 at a
+time. To see how many wait: `select count(*) from analytics_erasures`.
+
+## Opening another country
+
+The flag `open-in-country` (boolean). Add a release condition on the person property
+`country` equal to the two-letter code, such as `CA`, at 100%. It works within five
+minutes. India, the United States and the United Kingdom are open without it and cannot
+be closed from PostHog.

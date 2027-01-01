@@ -8,12 +8,18 @@
 // logs the 5xx paths — the id is the error ID a user report and the
 // log line share (docs/runbooks/observability.md).
 import type { StartMiddleware } from '@solidjs/vite-plugin';
+import { getRequestEvent } from '@solidjs/web';
 
 import { errorCodeOf } from '../lib/errors/catalogue';
 import { safeErrorName, sanitizeStack } from '../lib/errors/sanitize';
+import { setLogSink } from '../lib/logger';
 import { routeNameOf } from '../lib/route-name';
 
-import { forwardServerException } from './exceptions';
+import { sendEvents } from './events';
+import { forwardServerException, runDetached } from './exceptions';
+import { maybeEraseAnalytics } from './analytics-erasure';
+import { maybeClearFiles } from './file-trash';
+import { maybeSnapshot } from './system-snapshot';
 import { recordRequest, startTrace } from './telemetry';
 
 export type ServerLogLevel = 'info' | 'warn' | 'error';
@@ -31,6 +37,8 @@ export type ServerLogLine = {
   /** Allowlisted extra context for THIS call site (kind, owner_path,
    * status…). Free text a caller has not vetted does not belong here. */
   fields?: Record<string, unknown>;
+  /** False when this failure already reached PostHog with its own details. */
+  report?: boolean;
 };
 
 /** Emit one structured line. Workers Logs captures console output
@@ -53,15 +61,35 @@ export function serverLog(level: ServerLogLevel, line: ServerLogLine): void {
   });
   if (level === 'error') {
     console.error(payload);
+    if (line.report === false) return;
     forwardServerException({
       request_id: line.request_id ?? null,
       route: line.route ?? null,
       code: line.code ?? null,
       ...line.fields,
     });
-  } else if (level === 'warn') console.warn(payload);
-  else console.log(payload);
+  } else if (level === 'warn') {
+    console.warn(payload);
+    sendEvents([
+      {
+        event: 'server_log',
+        properties: { level, route: line.route, code: line.code, ...line.fields },
+      },
+    ]);
+  } else console.log(payload);
 }
+
+// Failures that were caught and lived with: a push that did not go out, a slow
+// read. They only reached the Workers console, which nobody searches.
+setLogSink((level, scope, reason, fields) => {
+  const event = getRequestEvent();
+  sendEvents([
+    {
+      event: 'server_log',
+      properties: { level, scope, reason, ...fields, request_id: event?.locals.requestId },
+    },
+  ]);
+});
 
 /** The code a server failure logs under: the catalogue code when the
  * raise is one, else the sanitized error name. */
@@ -74,6 +102,9 @@ declare module '@solidjs/web' {
     /** The per-request id the middleware assigns — the echoed
      * X-Request-Id, and the error ID for server 5xx (card #122). */
     requestId?: string;
+    /** Set once the original error was reported: the 5xx answer it turns
+     *  into is the same failure, not a second one. */
+    errorReported?: boolean;
   }
 }
 
@@ -96,6 +127,7 @@ export const requestLogger: StartMiddleware = async (event, next) => {
       startedAt,
       status,
       code,
+      accountId: event.locals.accountId,
       timing: event.locals.serverTiming,
     });
   // Echo BEFORE next(): the stub write survives both the page render's
@@ -111,9 +143,13 @@ export const requestLogger: StartMiddleware = async (event, next) => {
         route,
         code: `http_${response.status}`,
         fields: { status: response.status },
+        report: !event.locals.errorReported,
       });
     }
     record(response.status, response.status >= 500 ? `http_${response.status}` : null);
+    void runDetached(maybeSnapshot());
+    void runDetached(maybeEraseAnalytics());
+    void runDetached(maybeClearFiles());
     return response;
   } catch (error) {
     record(500, serverErrorCodeOf(error));
@@ -121,6 +157,7 @@ export const requestLogger: StartMiddleware = async (event, next) => {
       request_id: requestId,
       route,
       code: serverErrorCodeOf(error),
+      report: !event.locals.errorReported,
       fields: {
         name: safeErrorName(error),
         stack: sanitizeStack((error as { stack?: unknown } | null | undefined)?.stack),

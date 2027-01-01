@@ -5,6 +5,7 @@
 import { For, Show, createEffect, createSignal } from 'solid-js';
 
 import { getMyStatus, setWorkHours } from '../../lib/status';
+import { track } from '../../lib/telemetry';
 import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
 import { Button } from '../ui/Button';
@@ -70,19 +71,25 @@ export function WorkHoursSection() {
           : { start: null, end: null, workdays: [1, 2, 3, 4, 5] },
       );
       setSaved(true);
+      track('setting_changed', { setting: 'work_hours', value: valid });
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Section title="Work hours">
-      <p class="text-orb-text-2">
-        During work hours you get all notifications; outside them only direct mentions toast
-        (everything still lands in the bell). Leave empty for notifications around the clock.
-      </p>
+    <Section
+      title="Work hours"
+      hint={
+        <>
+          Outside these hours Orbit itself only speaks up when somebody names you, answers you or
+          sends you a direct message. The rest waits in your list. Notifications to your devices
+          still come; a status with do not disturb stops them.
+        </>
+      }
+    >
       <Show when={loaded()}>
-        <div class="mt-orb-3 flex flex-wrap items-center gap-orb-2">
+        <div class="flex flex-wrap items-center gap-orb-2">
           <span class="w-28">
             <TimePicker
               label="Work hours start"
@@ -123,15 +130,20 @@ export function WorkHoursSection() {
               )}
             </For>
           </span>
-          <span class="ml-auto">
-            <Button disabled={busy() || offline()} onClick={() => void save()}>
-              {busy() ? 'Saving…' : 'Save hours'}
-            </Button>
-          </span>
+        </div>
+        <div class="mt-orb-3 flex items-center gap-orb-2">
+          <Button
+            variant="secondary"
+            busy={busy()}
+            disabled={offline()}
+            onClick={() => void save()}
+          >
+            {busy() ? 'Saving…' : 'Save hours'}
+          </Button>
           <OfflineNote />
         </div>
         <Show when={saved()}>
-          <p role="status" class="mt-orb-2 text-orb-success">
+          <p role="status" class="orb-done mt-orb-2 text-orb-success">
             Saved
           </p>
         </Show>

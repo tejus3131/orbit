@@ -10,7 +10,6 @@ import { revalidate, type RouteProps } from '@solidjs/router';
 import { createEffect, createMemo, createSignal } from 'solid-js';
 
 import { retireBoard as retireBoardServer } from '../../../lib/boards';
-import { errorMessage } from '../../../lib/error-message';
 import { ACCESS_ENTITY } from '../../../lib/sync';
 import {
   accessKey,
@@ -297,31 +296,23 @@ export function createBoardActions(
    *  overrides server-side). */
   const isGrantable = (_member: Member) => true;
 
-  const [deleting, setDeleting] = createSignal(false);
   /** Retire this board (#268): off the live surfaces, read-only, nothing
    *  lost — the server refuses while any card is still open, and the
    *  RPC re-checks the right (creator or ws owner/admin). */
   const retireBoard = async () => {
-    setSettingsError(null);
-    setDeleting(true);
-    try {
-      await retireBoardServer(props.params.boardId);
-      // Relay-after-ack (server-minted identity): open dashboards drop
-      // the board in one frame; the durable echo covers everyone else.
-      wsRelay.broadcastOp({
-        opId: crypto.randomUUID(),
-        payload: {
-          kind: 'board-retired',
-          boardId: props.params.boardId,
-          name: view().board.name,
-        },
-      });
-      showToast({ message: `Retired “${view().board.name}”. Settings can bring it back.` });
-      navigate('/home');
-    } catch (error) {
-      setDeleting(false);
-      setSettingsError(errorMessage(error, 'Could not retire the board'));
-    }
+    await retireBoardServer(props.params.boardId);
+    // Relay-after-ack (server-minted identity): open dashboards drop
+    // the board in one frame; the durable echo covers everyone else.
+    wsRelay.broadcastOp({
+      opId: crypto.randomUUID(),
+      payload: {
+        kind: 'board-retired',
+        boardId: props.params.boardId,
+        name: view().board.name,
+      },
+    });
+    showToast({ message: `Retired “${view().board.name}”. Settings can bring it back.` });
+    navigate('/home');
   };
 
   /** The board-side half of a posted comment: the card's stats bump rides
@@ -366,7 +357,6 @@ export function createBoardActions(
     relayMentionGrant,
     effectiveAccess,
     isGrantable,
-    deleting,
     retireBoard,
     postComment,
     commentFailed,

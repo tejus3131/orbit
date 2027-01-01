@@ -1,128 +1,148 @@
-// One thing in the inbox. It expands where it is before you decide anything
-// (journeys: Notifications, K3).
-import { For, Show } from 'solid-js';
+// One thing in the inbox: who, what and where, in their own words. One press
+// opens exactly that and reads it. Only a question is answered here.
+import { Show } from 'solid-js';
 
 import { crowdLine, shortAge, type InboxGroup } from '../../lib/inbox-groups';
 import { isRowSeen } from '../../lib/inbox-seen';
 import { inviteTokenOf } from '../../lib/invite-link';
-import { notificationLine } from '../../lib/notification-text';
+import { hrefToPath, notificationHref } from '../../lib/notification-place';
+import { aboutOf, notificationLine } from '../../lib/notification-text';
 import type { NotificationRow } from '../../lib/notifications';
 import { AccessRequestActions, InviteActions } from '../AccessRequestActions';
 import { Avatar } from '../ui/Avatar';
-import { Button, IconButton } from '../ui/Button';
+import { Icon } from '../ui/Icon';
 import { FOCUS } from '../ui/styles';
 
 export type InboxActions = {
   meId: () => string | null;
   offline: () => boolean;
-  toggle: (group: InboxGroup) => void;
+  open: (group: InboxGroup) => void;
   read: (group: InboxGroup) => void;
   unread: (group: InboxGroup) => void;
-  goTo: (row: NotificationRow) => void;
   inviteAnswer: (row: NotificationRow) => 'accepted' | 'declined' | null;
   answerInvite: (row: NotificationRow, state: 'accepted' | 'declined') => void;
 };
 
-export function InboxItem(props: { group: InboxGroup; open: boolean; actions: InboxActions }) {
+const MARK = `grid size-7 shrink-0 place-items-center rounded-orb-full hover:bg-orb-sel pointer-coarse:size-11 ${FOCUS}`;
+
+export function InboxItem(props: { group: InboxGroup; actions: InboxActions }) {
   const latest = () => props.group.rows[0]!;
-  const line = (row: NotificationRow) => notificationLine(row, props.actions.meId());
-  const title = () => crowdLine(props.group, props.actions.meId()) ?? line(latest()).text;
+  const line = () => notificationLine(latest(), props.actions.meId());
+  const title = () => crowdLine(props.group, props.actions.meId()) ?? line().text;
+  const about = () => {
+    const thing = aboutOf(latest());
+    const more = props.group.rows.length > 1 ? `${props.group.rows.length} updates` : '';
+    return [thing === line().detail ? '' : thing, more].filter(Boolean).join(' · ');
+  };
   const isNew = () => props.group.rows.some((row) => !isRowSeen(row));
+  const open = (event: MouseEvent) => {
+    // A new tab or window is the browser's to open.
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+    event.preventDefault();
+    props.actions.open(props.group);
+  };
   return (
-    <li data-inbox-row class={['px-orb-3 py-orb-2', { 'bg-orb-bg-1': props.open }]}>
-      <div class="flex items-start gap-orb-2">
-        <span class="pt-1">
-          <Avatar name={latest().actor_name ?? 'Someone'} size={24} />
-        </span>
-        <button
-          type="button"
+    <li data-inbox-row class="group/row relative px-orb-2 py-0.5">
+      <div class="flex items-start rounded-orb-md hover:bg-orb-bg-2">
+        <a
+          href={hrefToPath(notificationHref(latest()))}
           data-inbox-item
-          aria-expanded={props.open ? 'true' : 'false'}
-          class={['min-w-0 flex-1 rounded-orb-sm py-0.5 text-left', FOCUS]}
-          onClick={() => props.actions.toggle(props.group)}
+          class={['flex min-w-0 flex-1 gap-orb-3 rounded-orb-md p-orb-2', FOCUS]}
+          onClick={open}
         >
-          <span
-            class={[
-              'block text-orb-md',
-              isNew() ? 'font-semibold text-orb-text' : 'text-orb-text-2',
-            ]}
-          >
-            {title()}
-          </span>
-          <span class="block truncate text-orb-sm text-orb-text-3">
-            {[
-              line(latest()).detail,
-              props.group.rows.length > 1 && `${props.group.rows.length} updates`,
-              shortAge(latest().created_at),
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </span>
-        </button>
-        <Show when={isNew()}>
-          <span aria-hidden="true" class="mt-2.5 size-2 shrink-0 rounded-orb-full bg-orb-accent" />
-          <Show when={!props.actions.offline()}>
-            <IconButton
-              icon="check"
-              size="sm"
-              label="Mark as read"
-              title="Mark as read"
-              onClick={() => props.actions.read(props.group)}
+          <span class="pt-0.5" data-user-id={latest().actor_id ?? undefined}>
+            <Avatar
+              name={latest().actor_name ?? 'Someone'}
+              src={latest().actor_photo ?? undefined}
+              size={32}
             />
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="flex items-baseline gap-orb-2">
+              <span
+                class={[
+                  'min-w-0 flex-1 text-orb-md break-words',
+                  isNew() ? 'font-semibold text-orb-text' : 'text-orb-text-2',
+                ]}
+              >
+                {title()}
+              </span>
+              <span class="shrink-0 text-orb-sm text-orb-text-3">
+                {shortAge(latest().created_at)}
+              </span>
+            </span>
+            <Show when={line().detail}>
+              <span
+                class={[
+                  'line-clamp-2 text-orb-md break-words',
+                  isNew() ? 'text-orb-text' : 'text-orb-text-2',
+                ]}
+              >
+                {line().detail}
+              </span>
+            </Show>
+            <Show when={about()}>
+              <span class="block truncate text-orb-sm text-orb-text-3">{about()}</span>
+            </Show>
+          </span>
+        </a>
+        <span class="w-9 shrink-0 pt-orb-1 pointer-coarse:w-11">
+          <Show
+            when={isNew()}
+            fallback={
+              <Show when={!props.actions.offline()}>
+                <button
+                  type="button"
+                  aria-label="Mark as unread"
+                  title="Mark as unread"
+                  class={[
+                    MARK,
+                    'opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100 pointer-coarse:hidden',
+                  ]}
+                  onClick={() => props.actions.unread(props.group)}
+                >
+                  <span class="size-2 rounded-orb-full border border-orb-text-3" />
+                </button>
+              </Show>
+            }
+          >
+            <Show
+              when={!props.actions.offline()}
+              fallback={
+                <span class="grid size-7 place-items-center">
+                  <span class="size-2 rounded-orb-full bg-orb-accent" />
+                </span>
+              }
+            >
+              <button
+                type="button"
+                aria-label="Mark as read"
+                title="Mark as read"
+                class={['group/mark', MARK]}
+                onClick={() => props.actions.read(props.group)}
+              >
+                <span class="size-2 rounded-orb-full bg-orb-accent group-hover/mark:hidden" />
+                <span class="hidden group-hover/mark:block">
+                  <Icon name="check" />
+                </span>
+              </button>
+            </Show>
           </Show>
-        </Show>
+        </span>
       </div>
 
-      {/* Answers stay one press away, expanded or not. */}
       <Show when={latest().kind === 'access_request'}>
-        <div class="pt-orb-2 pl-8">
+        <div class="pt-orb-1 pb-orb-2 pl-[52px]">
           <AccessRequestActions row={latest()} />
         </div>
       </Show>
       <Show when={latest().kind === 'invite' && inviteTokenOf(latest())}>
-        <div class="pt-orb-2 pl-8">
+        <div class="pt-orb-1 pb-orb-2 pl-[52px]">
           <InviteActions
             row={latest()}
             done={props.actions.inviteAnswer(latest())}
             onDone={(state) => props.actions.answerInvite(latest(), state)}
           />
-        </div>
-      </Show>
-
-      <Show when={props.open}>
-        <div class="flex flex-col gap-orb-2 pt-orb-2 pl-8">
-          {/* One event with nothing to quote is already said by the title. */}
-          <Show when={props.group.rows.length > 1 || latest().body}>
-            <ul class="flex flex-col gap-orb-2">
-              <For each={props.group.rows} keyed={(row) => row.id}>
-                {(entry) => {
-                  const row = () => entry();
-                  return (
-                    <li class="border-l-2 border-orb-line pl-orb-2 text-orb-sm">
-                      <span class="text-orb-text-2">
-                        {line(row()).text} · {shortAge(row().created_at)}
-                      </span>
-                      <Show when={row().body && row().kind !== 'invite'}>
-                        <span class="block break-words whitespace-pre-wrap text-orb-text">
-                          {row().body}
-                        </span>
-                      </Show>
-                    </li>
-                  );
-                }}
-              </For>
-            </ul>
-          </Show>
-          <div class="flex gap-orb-2">
-            <Button variant="secondary" size="sm" onClick={() => props.actions.goTo(latest())}>
-              Go to it
-            </Button>
-            <Show when={!isNew() && !props.actions.offline()}>
-              <Button variant="ghost" size="sm" onClick={() => props.actions.unread(props.group)}>
-                Mark unread
-              </Button>
-            </Show>
-          </div>
         </div>
       </Show>
     </li>

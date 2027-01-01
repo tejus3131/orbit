@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { notificationHref } from './notification-place';
 import { notificationLine, whoDid } from './notification-text';
 import type { NotificationRow } from './notifications';
 
@@ -22,6 +23,19 @@ const row = (kind: NotificationRow['kind'], body: string | null = null): Notific
     seen_at: null,
     agent: false,
   }) as NotificationRow;
+
+describe('a conversation', () => {
+  it('is named as a channel, or as a direct message', () => {
+    const said = { ...row('mention', 'look **here**'), channel_id: 'c1', channel_name: 'design' };
+    expect(notificationLine(said, 'me')).toEqual({
+      text: 'Tejus mentioned you in #design',
+      detail: 'look here',
+    });
+    expect(notificationLine({ ...said, kind: 'reply', channel_name: '' }, 'me').text).toBe(
+      'Tejus replied to you in a direct message',
+    );
+  });
+});
 
 describe('whoDid', () => {
   it('says through which AI app a person clicked, and keeps agents apart', () => {
@@ -77,5 +91,20 @@ describe('an agent', () => {
       text: 'Your agent needs you on #12',
       detail: 'Ship it?',
     });
+  });
+});
+
+describe('a reply', () => {
+  const reply = { ...row('reply', 'yes, **go**'), board_name: 'Roadmap', card_number: null };
+
+  it('says where, shows the answer, and opens exactly it', () => {
+    expect(notificationLine(reply, 'me')).toEqual({
+      text: 'Tejus replied to you in Roadmap',
+      detail: 'yes, go',
+    });
+    expect(notificationLine({ ...reply, card_number: 12 }, 'me').text).toBe(
+      'Tejus replied to you on #12',
+    );
+    expect(notificationHref({ ...reply, href: '/b/b1?chat=m1' })).toBe('/b/b1?chat=m1');
   });
 });

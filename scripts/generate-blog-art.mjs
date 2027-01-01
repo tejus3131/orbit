@@ -1,5 +1,6 @@
 // Draws the blog's pictures in Orbit's own colours: public/blog/<slug>.webp is
-// a post's cover, other names are pictures inside a post. Committed like the
+// a post's cover, other names are pictures inside a post. Each has a twin for
+// the light theme, <name>-light.webp. Committed like the
 // other generated art; run `node scripts/generate-blog-art.mjs` after a change.
 //
 // They are drawings, not screenshots, so they stay true when the app's layout
@@ -15,18 +16,46 @@ import sharp from 'sharp';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const W = 1600;
 const H = 840;
-// The dark theme's tokens, as hex (resvg has no OKLCH).
-const C = {
-  bg: '#0a0a09',
-  bg2: '#161614',
-  surface: '#1b1b19',
-  line: '#32322f',
-  text: '#eeeeec',
-  text2: '#a5a5a1',
-  text3: '#858581',
-  accent: '#f0cb45',
-  success: '#6fc98a',
+// The tokens of both themes (src/styles/tokens.css), as hex: resvg has no OKLCH.
+// Butter is too light for text or thin lines on white, so light has a darker
+// `accentText` and `accentLine`; `accent` stays the fill.
+const THEMES = {
+  dark: {
+    sky: '#0a0a09',
+    glow: '0.34',
+    bg: '#0a0a09',
+    bg2: '#161614',
+    surface: '#1b1b19',
+    line: '#32322f',
+    text: '#eeeeec',
+    text2: '#a5a5a1',
+    text3: '#858581',
+    accent: '#f0cb45',
+    accentText: '#f0cb45',
+    accentLine: '#f0cb45',
+    onAccent: '#0a0a09',
+    shadow: 'rgba(0,0,0,0.55)',
+  },
+  light: {
+    sky: '#f8f7f4',
+    glow: '0.5',
+    bg: '#fefefd',
+    bg2: '#f8f7f4',
+    surface: '#fffffe',
+    line: '#e4e3df',
+    text: '#1c1b16',
+    text2: '#575550',
+    text3: '#696762',
+    accent: '#f4d249',
+    accentText: '#6f5c00',
+    accentLine: '#947b00',
+    onAccent: '#201a03',
+    shadow: 'rgba(28,27,22,0.12)',
+  },
 };
+// A picture is described once, with names for its colours; `paint` fills them in.
+const C = Object.fromEntries(Object.keys(THEMES.dark).map((name) => [name, `{${name}}`]));
+const paint = (text, theme) => text.replace(/\{(\w+)\}/g, (_, name) => THEMES[theme][name]);
 const font = (weight) => ({
   name: 'Inter',
   weight,
@@ -51,39 +80,33 @@ const panel = (style, ...children) =>
       backgroundColor: C.surface,
       border: `2px solid ${C.line}`,
       borderRadius: 24,
-      boxShadow: '0 40px 80px rgba(0,0,0,0.55)',
+      boxShadow: `0 40px 80px ${C.shadow}`,
       ...style,
     },
     ...children,
   );
 
 /** Space, a warm glow and the rings everything here turns on. */
-const sky = (cx, cy) =>
-  Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+const sky = (cx, cy) => `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
   <defs>
     <radialGradient id="g" cx="${cx}" cy="${cy}" r="760" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="${C.accent}" stop-opacity="0.34"/>
+      <stop offset="0" stop-color="${C.accent}" stop-opacity="${C.glow}"/>
       <stop offset="0.5" stop-color="${C.accent}" stop-opacity="0.09"/>
       <stop offset="1" stop-color="${C.accent}" stop-opacity="0"/>
     </radialGradient>
   </defs>
-  <rect width="${W}" height="${H}" fill="${C.bg}"/>
+  <rect width="${W}" height="${H}" fill="${C.sky}"/>
   <rect width="${W}" height="${H}" fill="url(#g)"/>
-  <g fill="none" stroke="${C.accent}" transform="rotate(-18 ${cx} ${cy})">
+  <g fill="none" stroke="${C.accentLine}" transform="rotate(-18 ${cx} ${cy})">
     <ellipse cx="${cx}" cy="${cy}" rx="430" ry="190" stroke-opacity="0.5" stroke-width="3"/>
     <ellipse cx="${cx}" cy="${cy}" rx="640" ry="300" stroke-opacity="0.22" stroke-width="2"/>
     <ellipse cx="${cx}" cy="${cy}" rx="870" ry="420" stroke-opacity="0.12" stroke-width="2"/>
     <circle cx="${cx + 430}" cy="${cy}" r="11" fill="${C.accent}" stroke="none"/>
     <circle cx="${cx - 640}" cy="${cy}" r="8" fill="${C.accent}" fill-opacity="0.7" stroke="none"/>
   </g>
-</svg>`);
+</svg>`;
 
 async function draw(name, tree, { cx = W / 2, cy = H / 2, mark } = {}) {
-  const svg = await satori(box({ width: W, height: H, position: 'relative' }, ...tree), {
-    width: W,
-    height: H,
-    fonts: FONTS,
-  });
   const layers = [];
   if (mark) {
     const input = await sharp(path.join(ROOT, 'brand/orbit-logo.svg'), { density: 300 })
@@ -98,17 +121,28 @@ async function draw(name, tree, { cx = W / 2, cy = H / 2, mark } = {}) {
       top: Math.round(cy - size.height / 2),
     });
   }
-  layers.push({ input: new Resvg(svg).render().asPng(), left: 0, top: 0 });
-  const out = path.join(ROOT, 'public/blog', `${name}.webp`);
-  mkdirSync(path.dirname(out), { recursive: true });
-  const { size } = await sharp(sky(cx, cy)).composite(layers).webp({ quality: 86 }).toFile(out);
-  console.log(`${name}.webp ${Math.round(size / 1024)} KB`);
+  const scene = JSON.stringify(box({ width: W, height: H, position: 'relative' }, ...tree));
+  const folder = path.join(ROOT, 'public/blog');
+  mkdirSync(folder, { recursive: true });
+  for (const theme of Object.keys(THEMES)) {
+    const svg = await satori(JSON.parse(paint(scene, theme)), {
+      width: W,
+      height: H,
+      fonts: FONTS,
+    });
+    const file = theme === 'dark' ? `${name}.webp` : `${name}-${theme}.webp`;
+    const { size } = await sharp(Buffer.from(paint(sky(cx, cy), theme)))
+      .composite([...layers, { input: new Resvg(svg).render().asPng(), left: 0, top: 0 }])
+      .webp({ quality: 86 })
+      .toFile(path.join(folder, file));
+    console.log(`${file} ${Math.round(size / 1024)} KB`);
+  }
 }
 
 const line = (mark, text, color = C.text) =>
   box(
     { gap: 14, fontSize: 25, lineHeight: 1.5 },
-    label(mark, 25, C.accent, 600),
+    label(mark, 25, C.accentText, 600),
     label(text, 25, color),
   );
 
@@ -120,7 +154,7 @@ const card = (number, title, who, on = false) =>
       padding: '20px 22px',
       borderRadius: 14,
       backgroundColor: C.bg2,
-      border: `2px solid ${on ? C.accent : C.line}`,
+      border: `2px solid ${on ? C.accentLine : C.line}`,
     },
     label(title, 25),
     box(
@@ -181,7 +215,7 @@ await draw(
           backgroundColor: C.bg,
           border: `2px solid ${C.line}`,
         },
-        label('Priya’s agent', 23, C.accent, 600),
+        label('Priya’s agent', 23, C.accentText, 600),
         label('Fixed on small screens.', 23, C.text2),
         label('Ready for you to check.', 23, C.text2),
       ),
@@ -201,7 +235,7 @@ const tick = (on) =>
       alignItems: 'center',
       justifyContent: 'center',
       backgroundColor: on ? C.accent : C.bg2,
-      border: `2px solid ${on ? C.accent : C.line}`,
+      border: `2px solid ${on ? C.accentLine : C.line}`,
     },
     on
       ? {
@@ -212,7 +246,12 @@ const tick = (on) =>
             viewBox: '0 0 24 24',
             children: {
               type: 'path',
-              props: { d: 'M4 12.5 10 18 20 6.5', fill: 'none', stroke: C.bg, 'stroke-width': 3.4 },
+              props: {
+                d: 'M4 12.5 10 18 20 6.5',
+                fill: 'none',
+                stroke: C.onAccent,
+                'stroke-width': 3.4,
+              },
             },
           },
         }
@@ -253,8 +292,8 @@ const pill = (text, on = false) =>
       fontSize: 25,
       fontWeight: 600,
       backgroundColor: on ? C.accent : C.bg2,
-      color: on ? C.bg : C.text,
-      border: `2px solid ${on ? C.accent : C.line}`,
+      color: on ? C.onAccent : C.text,
+      border: `2px solid ${on ? C.accentLine : C.line}`,
     },
     text,
   );
@@ -303,7 +342,7 @@ const step = (left, name, note, who, on) =>
     label(name, 34, C.text, 600),
     label(note, 25, C.text2),
     box({ flex: 1 }),
-    label(who, 24, on ? C.accent : C.text3, 600),
+    label(who, 24, on ? C.accentText : C.text3, 600),
   );
 await draw('agent-factory-on-one-board-flow', [
   step(70, 'To do', 'Ready to start', 'You write it', false),
@@ -315,7 +354,7 @@ await draw('agent-factory-on-one-board-flow', [
 const question = (left, top, width) =>
   panel(
     { left, top, width, padding: 40, gap: 26 },
-    row(16, label('Priya’s agent', 27, C.accent, 600), label('asks', 27, C.text3)),
+    row(16, label('Priya’s agent', 27, C.accentText, 600), label('asks', 27, C.text3)),
     label('Keep the old price for current customers?', 36, C.text, 600),
     stack(16, pill('Yes, for a year  ·  Recommended', true), pill('Yes, for good'), pill('No')),
   );
@@ -339,7 +378,7 @@ await draw(
   [
     panel(
       { left: 105, top: 300, width: 292, padding: 32, gap: 12 },
-      label('Agent 1', 32, C.accent, 600),
+      label('Agent 1', 32, C.accentText, 600),
       label('Holds #38', 26, C.text2),
       label('until 14:20', 26, C.text3),
     ),
@@ -352,7 +391,7 @@ await draw(
     ),
     panel(
       { left: 1135, top: 300, width: 292, padding: 32, gap: 12 },
-      label('Agent 2', 32, C.accent, 600),
+      label('Agent 2', 32, C.accentText, 600),
       label('Holds #39', 26, C.text2),
       label('until 14:35', 26, C.text3),
     ),
@@ -418,7 +457,7 @@ await draw(
           padding: 24,
           borderRadius: 18,
           backgroundColor: C.bg,
-          border: `2px solid ${C.accent}`,
+          border: `2px solid ${C.accentLine}`,
         },
         ...[
           ['To do', card('#44', 'Pick a demo date', 'MK'), card('#45', 'Shorten the intro', 'PN')],
@@ -469,7 +508,7 @@ await draw(
               justifyContent: 'center',
               fontSize: 25,
               fontWeight: 600,
-              color: i < 5 ? C.bg : C.text3,
+              color: i < 5 ? C.onAccent : C.text3,
               backgroundColor: i < 5 ? C.accent : C.bg2,
             },
             day,

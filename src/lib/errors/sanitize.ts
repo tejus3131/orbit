@@ -13,6 +13,8 @@ const SAFE_NAME = /^[A-Za-z0-9_$]{1,64}$/;
 // A frame ends in its position. A line of a multi-line message that only
 // starts with "at" does not.
 const FRAME_LINE = /^\s*at\s.*:\d+:\d+\)?\s*$/;
+// Safari and Firefox write `name@address:line:column`.
+const AT_SIGN_FRAME = /^\s*([\w$.<>/]*|(?:global|module|eval) code)@(https?:\/\/\S+:\d+:\d+)\s*$/;
 // A frame from an inline script names the page URL, and so its ids.
 const ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 const MAX_STACK_LINES = 10;
@@ -35,7 +37,9 @@ export function safeErrorName(error: unknown): string {
 export function sanitizeStack(stack: unknown): string | null {
   if (typeof stack !== 'string') return null;
   const safe: string[] = [];
-  for (const line of stack.split('\n')) {
+  for (const raw of stack.split('\n')) {
+    const other = AT_SIGN_FRAME.exec(raw);
+    const line = other ? `at ${other[1] || '<anonymous>'} (${other[2]})` : raw;
     if (!FRAME_LINE.test(line)) continue;
     if (line.includes('?') || EMAIL.test(line) || ID.test(line)) continue;
     safe.push(line.trim());
@@ -44,31 +48,60 @@ export function sanitizeStack(stack: unknown): string | null {
   return safe.length > 0 ? safe.join('\n') : null;
 }
 
+export type StackPlatform = 'web:javascript' | 'node:javascript';
+
+export type StackFrame = {
+  platform: StackPlatform;
+  function: string;
+  filename: string;
+  lineno: number;
+  colno: number;
+  in_app: boolean;
+  /** Which uploaded source map turns this frame back into our code. */
+  chunk_id?: string;
+};
+
+const FRAME = /^at\s+(?:(.+?)\s+\()?(\S+?):(\d+):(\d+)\)?$/;
+
+/** The file each uploaded source map belongs to. The upload step
+ *  (`hog error-tracking process`) adds a line to every built file that
+ *  notes its id here, under the stack of that line. */
+function chunkIds(): Map<string, string> {
+  const noted = (globalThis as { _posthogChunkIds?: Record<string, string> })._posthogChunkIds;
+  const ids = new Map<string, string>();
+  for (const [stack, id] of Object.entries(noted ?? {})) {
+    const first = FRAME.exec(sanitizeStack(stack)?.split('\n')[0] ?? '');
+    if (first) ids.set(first[2]!, id);
+  }
+  return ids;
+}
+
 /** A sanitized stack in the frame shape PostHog's `$exception_list`
- * carries (card #122): each `at fn (file:line:col)` line parses to a
- * {function, filename, lineno, colno} frame; a line that doesn't parse
- * is dropped. The input is `sanitizeStack`'s output — frame lines only,
- * no message, no ids — so the parse adds nothing the sanitiser didn't
- * already clear. Null when no frame survives. */
+ * carries (card #122). The input is `sanitizeStack`'s output (frame lines
+ * only, no message, no ids), so the parse adds nothing the sanitiser
+ * didn't already clear. PostHog refuses the whole event when a frame has
+ * no `platform`, and reads the frames oldest call first. Null when no
+ * frame survives. */
 export function stackFrames(
   stack: string | null,
-): Array<{ function: string | null; filename: string; lineno: number; colno: number }> | null {
+  platform: StackPlatform = 'web:javascript',
+): StackFrame[] | null {
   if (!stack) return null;
-  const frames: Array<{
-    function: string | null;
-    filename: string;
-    lineno: number;
-    colno: number;
-  }> = [];
+  const ids = chunkIds();
+  const frames: StackFrame[] = [];
   for (const line of stack.split('\n')) {
-    const match = /^at\s+(?:(.+?)\s+\()?(\S+?):(\d+):(\d+)\)?$/.exec(line.trim());
+    const match = FRAME.exec(line.trim());
     if (!match) continue;
+    const id = ids.get(match[2]!);
     frames.push({
-      function: match[1] ?? null,
+      platform,
+      function: !match[1] || match[1] === '<anonymous>' ? '?' : match[1],
       filename: match[2]!,
       lineno: Number(match[3]),
       colno: Number(match[4]),
+      in_app: true,
+      ...(id ? { chunk_id: id } : {}),
     });
   }
-  return frames.length > 0 ? frames : null;
+  return frames.length > 0 ? frames.reverse() : null;
 }

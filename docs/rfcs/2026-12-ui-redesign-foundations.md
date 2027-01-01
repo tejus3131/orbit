@@ -122,7 +122,7 @@ The columns are part of the accepted [data model](./2026-12-data-model.md):
 | `workspaces.colour`   | The workspace default hue (95). Only the owner changes it. |
 | `person_prefs.colour` | My own hue in this workspace. Empty means follow default.  |
 
-- Built on 2026-12-28 (migration 0171). Before that: Stage 2 builds the engine and the picker, and stores nothing. The columns, their per-op functions (ADR-0005) and the live feed arrive with the work that applies the theme (stage 3).
+- Built on 2026-12-28 (migration 0171), and taken out again on 2026-12-29 ([ADR-0043](../decisions/0043-one-colour-butter.md)). Before that: Stage 2 builds the engine and the picker, and stores nothing. The columns, their per-op functions (ADR-0005) and the live feed arrive with the work that applies the theme (stage 3).
 - No new realtime channel; a change reaches open tabs on the existing feeds. The canonical test proves it.
 - Rejoining returns the same profile, so your own colour comes back; account deletion erases it.
 - Offline, the picker is disabled with a reason (ADR-0026).

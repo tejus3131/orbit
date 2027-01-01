@@ -1,10 +1,9 @@
 // Extracted from the MCP authorize route (card #137): the anti-phishing
 // host confirmation for non-loopback callbacks, and the Allow/Deny
-// actions with their error and denied notices. Render-only: props in,
-// events out; the busy/error/denied/host-confirm state lives in the route.
+// actions with their error. Render-only: props in, events out; what follows
+// an answer is ConsentOutcome's.
 import { Show } from 'solid-js';
 
-import { brand } from '../../lib/brand';
 import { Button } from '../ui/Button';
 import { CONTROL } from '../ui/styles';
 
@@ -15,8 +14,6 @@ export function AuthorizeActions(props: {
   onConfirmInput: (value: string) => void;
   error: string | null;
   signInUrl: string;
-  denied: boolean;
-  busy: boolean;
   hostConfirmed: boolean;
   onAllow: () => void;
   onDeny: () => void;
@@ -31,12 +28,6 @@ export function AuthorizeActions(props: {
               Sign in
             </a>
           </Show>
-        </p>
-      </Show>
-
-      <Show when={props.denied}>
-        <p role="status" class="mt-orb-3 rounded-orb-md bg-orb-bg-1 p-orb-3 text-orb-md">
-          Request denied — nothing was shared. Taking you back to {brand.name}…
         </p>
       </Show>
 
@@ -60,18 +51,12 @@ export function AuthorizeActions(props: {
       </Show>
 
       <div class="mt-orb-4 flex flex-col gap-orb-2 sm:flex-row sm:justify-end">
-        <Show when={!props.denied}>
-          <Button variant="secondary" size="lg" onClick={() => props.onDeny()}>
-            Deny
-          </Button>
-          <Button
-            size="lg"
-            onClick={() => props.onAllow()}
-            disabled={props.busy || !props.hostConfirmed}
-          >
-            {props.busy ? 'Connecting…' : 'Allow access'}
-          </Button>
-        </Show>
+        <Button variant="secondary" size="lg" onClick={() => props.onDeny()}>
+          Deny
+        </Button>
+        <Button size="lg" onClick={() => props.onAllow()} disabled={!props.hostConfirmed}>
+          Allow access
+        </Button>
       </div>
     </>
   );

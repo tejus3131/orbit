@@ -12,6 +12,8 @@ type ModalProps = {
   onClose: () => void;
   children: JSX.Element;
   actions?: JSX.Element;
+  /** It must be answered: no Close, and Esc or a click beside it does nothing. */
+  required?: boolean;
 };
 
 function Modal(props: ModalProps & { class: string }) {
@@ -49,13 +51,19 @@ function Modal(props: ModalProps & { class: string }) {
         'flex-col gap-orb-4 border border-orb-line bg-orb-surface-3 p-orb-5 text-orb-text shadow-orb-3 open:flex',
         props.class,
       ]}
+      onCancel={(event) => {
+        if (props.required && event.target === dialog) event.preventDefault();
+      }}
       onClose={() => {
-        if (props.open) props.onClose();
+        if (!props.open) return;
+        // A browser lets a second Esc through whatever the page says.
+        if (props.required) dialog.showModal?.();
+        else props.onClose();
       }}
       // The backdrop and the dialog's own padding both target the dialog;
       // only a click outside its box is the backdrop.
       onClick={(event) => {
-        if (event.target !== dialog) return;
+        if (props.required || event.target !== dialog) return;
         const box = dialog.getBoundingClientRect();
         const { clientX: x, clientY: y } = event;
         if (x < box.left || x > box.right || y < box.top || y > box.bottom) props.onClose();
@@ -70,19 +78,25 @@ function Modal(props: ModalProps & { class: string }) {
         <div class="flex justify-end gap-orb-2">{props.actions}</div>
       </Show>
       {/* Last in the page, so opening focuses the first field, not Close. */}
-      <span class="absolute top-orb-4 right-orb-4">
-        <IconButton icon="x" label="Close" onClick={() => props.onClose()} />
-      </span>
+      <Show when={!props.required}>
+        <span class="absolute top-orb-4 right-orb-4">
+          <IconButton icon="x" label="Close" onClick={() => props.onClose()} />
+        </span>
+      </Show>
     </dialog>
   );
 }
 
-export function Dialog(props: ModalProps & { size?: 'sm' | 'md' }) {
+export function Dialog(props: ModalProps & { size?: 'sm' | 'md' | 'lg' }) {
   return (
     <Modal
       {...props}
-      class={`orb-dialog m-auto rounded-orb-lg ${
-        props.size === 'md' ? 'w-[min(560px,calc(100vw-32px))]' : 'w-[min(400px,calc(100vw-32px))]'
+      class={`orb-dialog m-auto text-left rounded-orb-lg ${
+        {
+          sm: 'w-[min(400px,calc(100vw-32px))]',
+          md: 'w-[min(560px,calc(100vw-32px))]',
+          lg: 'w-[min(960px,calc(100vw-32px))]',
+        }[props.size ?? 'sm']
       }`}
     />
   );

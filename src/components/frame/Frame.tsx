@@ -19,19 +19,21 @@ import type { MeProfile } from '../../lib/auth';
 import { isAuthRequired } from '../../lib/auth-required';
 import { boardIn, panelOf } from '../../lib/nav/panel';
 import { loadPlaces } from '../../lib/nav/places';
-import { rememberPlace } from '../../lib/nav/resume';
 import { installViewMemory } from '../../lib/nav/view-memory';
 import { dismissToast, toast } from '../../lib/toasts';
 import { getMyWorkspaces, switchWorkspaceOrdered, type MyWorkspace } from '../../lib/workspaces';
 import type { DashboardSync } from '../dashboard/dashboard-sync';
+import { ConfirmHost } from '../ConfirmHost';
+import { LazyPanel } from '../LazyPanel';
 import { ToastRegion } from '../ui/Toast';
-import { IconButton } from '../ui/Button';
 import { BoardsContext } from './boards-context';
 import { createFrameCommands } from './create-frame-commands';
 import { LeftPane } from './LeftPane';
 import { TopBar } from './TopBar';
-import { WorkspaceColour } from './WorkspaceColour';
 
+const ConversationsHost = lazy(() => import('../conversations/ConversationsHost'));
+const HoverHost = lazy(() => import('../hover/HoverHost'));
+const AppMenu = lazy(() => import('./AppMenu'));
 const BoardsHost = lazy(() => import('./BoardsHost'));
 const CommandPalette = lazy(() => import('./CommandPalette'));
 const ShortcutsSheet = lazy(() => import('./ShortcutsSheet'));
@@ -47,8 +49,9 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
     if (!props.me()) return [];
     return getMyWorkspaces();
   });
-  const account = () => location.pathname === '/home' || location.pathname.startsWith('/home/');
   const pathWorkspace = () => location.pathname.match(/^\/w\/([^/]+)/)?.[1] ?? null;
+  /** Only a workspace has one (ADR-0060). */
+  const hasPane = () => pathWorkspace() !== null;
   const workspaceId = () =>
     pathWorkspace() ?? (workspaces().find((w) => w.current) ?? workspaces()[0])?.id ?? null;
   // For the back arrow: the workspaces may still be on their way.
@@ -106,6 +109,7 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
   // Whether the pane is hidden lives on <html>: the pre-paint script puts it
   // back on every load, so the page never opens with the pane and drops it.
   const toggleLeft = () => {
+    if (!hasPane()) return;
     const root = document.documentElement;
     const button = document.activeElement?.closest('[data-left-button]');
     if (over() || covers()) setOver((open) => !open);
@@ -134,13 +138,7 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
     openPalette: () => setPalette((open) => !open),
     openShortcuts: () => setShortcuts(true),
     toggleLeft,
-    openYou: () => {
-      const pane = document.querySelector<HTMLElement>('.orb-left');
-      if (!pane?.offsetParent && !over()) toggleLeft();
-      requestAnimationFrame(() =>
-        document.querySelector<HTMLButtonElement>('[data-you-menu]')?.click(),
-      );
-    },
+    openYou: () => document.querySelector<HTMLButtonElement>('[data-you-menu]')?.click(),
   });
 
   onSettled(() => {
@@ -163,15 +161,6 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
       setOver(false);
     },
   );
-  // Where Orbit opens next time. Only once we know who is here: the page can
-  // be ready first, and the place would be kept under nobody's name.
-  createEffect(
-    () => (props.me() ? ([location.pathname, location.search] as const) : null),
-    (place) => {
-      if (place) rememberPlace(...place);
-    },
-  );
-
   /** The board of a panel that is not the page in the middle. */
   const foreign = () => {
     const panel = panelOf(location.pathname, location.search);
@@ -181,74 +170,73 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
 
   return (
     <BoardsContext value={boards}>
-      <Errored fallback={null}>
-        <Loading fallback={null}>
-          <WorkspaceColour workspace={workspaces().find((w) => w.id === pathWorkspace()) ?? null} />
-        </Loading>
-      </Errored>
       <div class="orb-frame bg-orb-bg text-orb-text" data-left-over={over() ? 'true' : 'false'}>
-        <Show when={over()}>
-          <div class="fixed inset-0 z-40 bg-black/20" onClick={() => setOver(false)} />
-        </Show>
-        <div class="orb-rail w-14 shrink-0 flex-col items-center gap-orb-2 border-r border-orb-line bg-orb-bg-1 pt-orb-2">
-          <IconButton
-            data-left-button
-            icon="sidebar-simple"
-            label="Open the left pane"
-            title="Open the left pane  ["
-            onClick={toggleLeft}
-          />
-        </div>
-        <Loading fallback={<nav class="orb-left border-r border-orb-line bg-orb-bg-1" />}>
-          <Errored
-            fallback={(error) => {
-              if (!isAuthRequired(error())) throw error();
-              return <nav class="orb-left border-r border-orb-line bg-orb-bg-1" />;
-            }}
-          >
-            <LeftPane
-              me={props.me}
-              account={account}
-              workspaceId={workspaceId}
-              workspaces={workspaces}
-              onCollapse={toggleLeft}
-            />
-          </Errored>
-        </Loading>
-        <div class="flex min-w-0 flex-1 flex-col">
-          <TopBar
-            me={props.me}
-            workspaceId={shownWorkspace}
-            workspaceName={shownWorkspaceName}
-            onSearch={() => setPalette(true)}
-          />
+        <TopBar
+          me={props.me}
+          pane={hasPane}
+          workspaceId={shownWorkspace}
+          workspaceName={shownWorkspaceName}
+          onSearch={() => setPalette(true)}
+          onToggleLeft={toggleLeft}
+        />
+        <div class="orb-body">
+          <Show when={over()}>
+            <div class="fixed inset-0 top-12 z-40 bg-black/20" onClick={() => setOver(false)} />
+          </Show>
+          <Show when={hasPane()}>
+            <Loading fallback={<nav class="orb-left border-r border-orb-line bg-orb-bg-1" />}>
+              <Errored
+                fallback={(error) => {
+                  if (!isAuthRequired(error())) throw error();
+                  return <nav class="orb-left border-r border-orb-line bg-orb-bg-1" />;
+                }}
+              >
+                <LeftPane me={props.me} workspaceId={workspaceId} workspaces={workspaces} />
+              </Errored>
+            </Loading>
+          </Show>
           <div class="orb-content">
             {props.children}
             <Show when={mounted() && foreign()} keyed>
               {(boardId) => (
-                <Loading fallback={null}>
+                <LazyPanel name="foreign-panel" route="app" what="this card">
                   <ForeignPanel boardId={boardId} />
-                </Loading>
+                </LazyPanel>
               )}
             </Show>
           </div>
         </div>
       </div>
       <Show when={mounted() && props.me()}>
-        <Loading fallback={null}>
+        <LazyPanel name="boards" route="app">
           <BoardsHost onReady={setBoards} />
-        </Loading>
+        </LazyPanel>
+        <LazyPanel name="conversations" route="app">
+          <ConversationsHost me={props.me} workspaces={workspaces} />
+        </LazyPanel>
+        <LazyPanel name="hover-card" route="app">
+          <HoverHost me={props.me} workspaceId={shownWorkspace} />
+        </LazyPanel>
+        <LazyPanel name="pointer-menu" route="app">
+          <AppMenu />
+        </LazyPanel>
       </Show>
       <Show when={palette()}>
-        <Loading fallback={null}>
+        <LazyPanel name="palette" route="app" what="search" onFail={() => setPalette(false)}>
           <CommandPalette workspaceId={workspaceId} onClose={() => setPalette(false)} />
-        </Loading>
+        </LazyPanel>
       </Show>
       <Show when={shortcuts()}>
-        <Loading fallback={null}>
+        <LazyPanel
+          name="shortcuts"
+          route="app"
+          what="the shortcuts"
+          onFail={() => setShortcuts(false)}
+        >
           <ShortcutsSheet onClose={() => setShortcuts(false)} />
-        </Loading>
+        </LazyPanel>
       </Show>
+      <ConfirmHost ready />
       <ToastRegion toast={toast()} onDismiss={dismissToast} />
     </BoardsContext>
   );

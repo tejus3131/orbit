@@ -14,7 +14,7 @@ type Email = {
   preview: string;
   title: string;
   /** Paragraphs, and lists. */
-  body: (string | readonly string[])[];
+  body: (string | readonly string[] | Post)[];
   action?: { label: string; href: string };
   /** The link is the point of the email: show it to copy, too. */
   copyLink?: true;
@@ -25,6 +25,9 @@ type Email = {
   /** Has a link to stop these. */
   news?: true;
 };
+
+/** A blog post in an email: the title links to it. */
+type Post = { title: string; description: string; href: string };
 
 type RenderedEmail = { subject: string; html: string; text: string };
 
@@ -57,6 +60,8 @@ export function renderEmail(email: Email, sender: Sender): RenderedEmail {
     `<ul class="text" style="margin:0 0 16px;padding:0 0 0 20px;font-size:16px;line-height:24px;color:#1b1a18">${items
       .map((item) => `<li style="margin:0 0 8px">${h(item)}</li>`)
       .join('')}</ul>`;
+  const post = ({ title, description, href }: Post) =>
+    `<p class="text" style="margin:0 0 20px;font-size:16px;line-height:24px;color:#1b1a18"><a class="text" href="${h(href)}" style="font-weight:600;color:#1b1a18">${h(title)}</a><br><span class="soft" style="font-size:14px;line-height:21px;color:#5c5a56">${h(description)}</span></p>`;
   const small = 'margin:0;font-size:13px;line-height:20px;color:#5c5a56';
 
   const html = `<!doctype html>
@@ -83,7 +88,7 @@ export function renderEmail(email: Email, sender: Sender): RenderedEmail {
 </td></tr>
 <tr><td class="card" style="padding:32px;background:#ffffff;border:1px solid #e6e4e0;border-radius:12px">
 <h1 class="text" style="margin:0 0 16px;font-size:22px;line-height:30px;font-weight:600;color:#1b1a18">${h(email.title)}</h1>
-${email.body.map((part) => (typeof part === 'string' ? paragraph(part) : list(part))).join('\n')}
+${email.body.map((part) => (typeof part === 'string' ? paragraph(part) : 'href' in part ? post(part) : list(part))).join('\n')}
 ${
   action
     ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 24px"><tr>
@@ -111,7 +116,11 @@ ${
   const text = [
     email.title,
     ...email.body.map((part) =>
-      typeof part === 'string' ? part : part.map((item) => `- ${item}`).join('\n'),
+      typeof part === 'string'
+        ? part
+        : 'href' in part
+          ? `${part.title}\n${part.description}\n${part.href}`
+          : part.map((item) => `- ${item}`).join('\n'),
     ),
     action && `${action.label}: ${action.href}`,
     note,
@@ -190,16 +199,39 @@ const policyEmail = (sender: Sender, changes: readonly string[]): Email => ({
   body: [
     'What changed, in short:',
     changes,
-    'If you do not agree, you can delete your account in Orbit under Home, Your data.',
+    'If you do not agree, you can delete your account in Orbit under your profile picture, Your data.',
   ],
   action: { label: 'Read the privacy policy', href: `${sender.url}/privacy` },
   note: `The terms are at ${sender.url}/terms.`,
   reason: `You got this because you have an account on ${sender.name}. We send it to everyone.`,
 });
 
+const blogEmail = (sender: Sender, posts: readonly Post[]): Email => {
+  const [first, ...others] = posts as [Post, ...Post[]];
+  return {
+    subject: others.length
+      ? `${first.title}, and ${others.length} more from the ${sender.name} blog`
+      : first.title,
+    preview: first.description,
+    title: others.length ? `New on the ${sender.name} blog` : first.title,
+    body: others.length ? [...posts] : [first.description],
+    action: others.length
+      ? { label: 'Open the blog', href: `${sender.url}/blog` }
+      : { label: 'Read the post', href: first.href },
+    news: true,
+    reason: `You got this because you have an account on ${sender.name}.`,
+  };
+};
+
 /** An email of content/emails: its name says the kind, its `- ` lines are the
- *  points. A line that continues a point is indented. */
-export function newsEmail(sender: Sender, key: string, source: string): Email {
+ *  points. A line that continues a point is indented. In a blog email each
+ *  point is the address of a post, and `findPost` knows its title. */
+export function newsEmail(
+  sender: Sender,
+  key: string,
+  source: string,
+  findPost: (slug: string) => { title: string; description: string } | undefined = () => undefined,
+): Email {
   const points = source
     .split(/^- /m)
     .slice(1)
@@ -208,5 +240,19 @@ export function newsEmail(sender: Sender, key: string, source: string): Email {
   const release = key.match(/^release-(\d+\.\d+\.\d+)$/);
   if (release) return releaseEmail(sender, release[1]!, points);
   if (/^policy-\d{4}-\d\d-\d\d$/.test(key)) return policyEmail(sender, points);
-  throw new Error(`${key}: name it release-1.2.3 or policy-2027-01-31`);
+  if (/^blog-\d{4}-\d\d-\d\d$/.test(key)) {
+    return blogEmail(
+      sender,
+      points.map((slug) => {
+        const post = findPost(slug);
+        if (!post) throw new Error(`${key}: no post content/blog/${slug}.md`);
+        return {
+          title: post.title,
+          description: post.description,
+          href: `${sender.url}/blog/${slug}`,
+        };
+      }),
+    );
+  }
+  throw new Error(`${key}: name it release-1.2.3, policy-2027-01-31 or blog-2027-01-31`);
 }

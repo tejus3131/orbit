@@ -3,6 +3,7 @@
 import { Show, createEffect, createSignal } from 'solid-js';
 
 import { getMyStatus, setAgentNotices } from '../../lib/status';
+import { track } from '../../lib/telemetry';
 import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
 import { Switch } from '../ui/Choice';
@@ -29,6 +30,7 @@ export function AgentNoticesSection() {
     setFailed(false);
     try {
       setOn((await setAgentNotices(next)).agentNotices);
+      track('setting_changed', { setting: 'agent_notices', value: next });
     } catch {
       setOn(!next);
       setFailed(true);
@@ -38,11 +40,16 @@ export function AgentNoticesSection() {
   };
 
   return (
-    <Section title="Your agents">
-      <p class="mb-orb-3 text-orb-text-2">
-        When an agent you connected comments, mentions you or assigns you a card, you hear about it
-        as if a teammate had done it. Turned off, you still hear when one waits for your answer.
-      </p>
+    <Section
+      title="Your agents"
+      hint={
+        <>
+          When an agent you connected comments, mentions you or assigns you a card, you hear about
+          it as if a teammate had done it. Turned off, you still hear when one waits for your
+          answer.
+        </>
+      }
+    >
       <Show when={on() !== null}>
         <div class="flex flex-wrap items-center gap-orb-3">
           <Switch

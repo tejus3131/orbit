@@ -60,10 +60,9 @@ const SCOPE = path.join('src', 'components');
 const ALLOW = {
   'src/components/AccessRequestActions.tsx': ['acceptInvite', 'resolveAccessRequest'],
   'src/components/authorize/createAuthorizeSession.ts': ['mcpAuthSignedIn'],
-  'src/components/board/BoardSettings.tsx': ['setBoardTeamAccess'],
+  'src/components/board/settings/BoardAccess.tsx': ['setBoardTeamAccess'],
   'src/components/board/CardDrawer.tsx': ['markCardNotificationsSeen'],
   'src/components/board/ChatPrefMenu.tsx': ['getChatPref', 'setChatPref'],
-  'src/components/board/DetailHoverCard.tsx': ['statusOf'],
   'src/components/board/TagInput.tsx': ['findOrCreateTag'],
   'src/components/board/card-drawer/comments.ts': [
     'deleteComment',
@@ -87,13 +86,37 @@ const ALLOW = {
     'requestMentionAccess',
     'requestTeamMentionAccess',
   ],
-  'src/components/board/chat/messages.ts': [
+  // One chat, two places to read and write: each source names its calls.
+  'src/components/board/chat/source.ts': [
     'deleteBoardMessage',
     'editBoardMessage',
     'getBoardChatPage',
     'getBoardChatSnapshot',
     'postBoardMessage',
   ],
+  'src/components/conversations/source.ts': [
+    'deleteBoardMessage',
+    'editMessage',
+    'readMessages',
+    'readTheseMessages',
+    'sendMessage',
+  ],
+  // What needs an answer (a new id, a refusal) before the dialog closes.
+  'src/components/conversations/Dialogs.tsx': [
+    'changeChannel',
+    'createChannel',
+    'openDirect',
+    'readChannelPeople',
+    'setChannelPerson',
+  ],
+  'src/components/conversations/actions.ts': [
+    'changeChannel',
+    'joinChannel',
+    'leaveChannel',
+    'setConversationLevel',
+  ],
+  'src/components/conversations/workspace-words.ts': ['getCrossBoardCards'],
+  'src/components/conversations/write-to.ts': ['openDirect'],
   'src/components/board/route/create-board-actions.ts': ['retireBoard', 'setBoardAccess'],
   'src/components/board/route/create-board-ops.ts': [
     'createCard',
@@ -155,14 +178,13 @@ const ALLOW = {
   ],
   'src/components/NotificationFeed.tsx': ['markNotificationSeen', 'resolveAccessRequest'],
   'src/components/profile/DangerZone.tsx': ['deleteAccount'],
-  'src/components/profile/PictureNameSection.tsx': ['setAvatarUrl', 'updateProfile'],
+  'src/components/profile/PictureField.tsx': ['setAvatarUrl'],
+  'src/components/profile/PictureNameSection.tsx': ['updateProfile'],
   'src/components/profile/SecuritySection.tsx': ['signOutAllDevices'],
-  'src/components/PushSetup.tsx': ['getVapidPublicKey', 'savePushSubscription'],
   'src/components/tags/tag-edit.ts': ['getTagCardCounts', 'mergeTags', 'updateTag'],
   'src/components/tags/tag-feed.ts': ['getTagEvents'],
   'src/components/team/TeamMembers.tsx': ['addTeamMember', 'removeTeamMember', 'setTeamMemberRole'],
   'src/components/UserMenu.tsx': ['endServerSession', 'removePushSubscription', 'signOut'],
-  'src/components/WorkspaceSwitcher.tsx': ['createWorkspace'],
 };
 
 // ── module resolution ────────────────────────────────────────────────────

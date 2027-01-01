@@ -127,7 +127,7 @@ function PanelError(props: {
       class="m-orb-3 flex flex-col gap-orb-2 rounded-orb-md border border-orb-danger bg-orb-bg-2 px-orb-3 py-orb-2"
     >
       <p class="text-orb-md">
-        <span class="font-medium text-orb-danger">Couldn’t load {label()}.</span>{' '}
+        <span class="orb-broken font-medium text-orb-danger">Couldn’t load {label()}.</span>{' '}
         <span class="text-orb-text-2">{reason()}</span>
       </p>
       <div class="flex items-center gap-orb-4 text-orb-xs">

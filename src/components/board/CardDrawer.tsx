@@ -3,7 +3,6 @@
 // slices live in ./card-drawer/ (card #137); this entry keeps every
 // signal/effect/engine so ownership, creation order, and reactivity
 // stay exactly what they were when it was one file.
-import { hoverTarget } from '../../lib/hover-card';
 import { useNavigate, useSearchParams } from '@solidjs/router';
 import { Show, createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js';
 
@@ -11,9 +10,14 @@ import { ChatPrefMenu } from './ChatPrefMenu';
 import { markSeen, unseenCount } from '../../lib/seen';
 import { openCardScope } from '../../lib/open-scopes';
 import { useEntities } from '../../lib/entity-store';
+import { createMarkdownContext } from '../../lib/markdown-context';
 import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
 import { Tabs } from '../ui/Tabs';
+import { chatRowKey } from '../../lib/chat-rows';
+import { copyMessageLink } from '../../lib/nav/share-link';
+import { createChatScroll } from './chat/scroll';
+import { openMessageChip } from './message-chip';
 import { createEditDrafts } from './card-drawer/edit-drafts';
 import { markCardNotificationsSeen } from '../../lib/notifications';
 import { CARD_TABS, type CardDrawerProps, type CardTab } from './card-drawer/types';
@@ -74,51 +78,7 @@ export function CardDrawer(props: CardDrawerProps) {
   // durable swap. The memo's === holds the id stable through that churn.
   const cardIdNow = createMemo(() => card()?.id ?? props.cardId);
 
-  /** What counts as REAL in this card's markdown: board members (mentions)
-   *  and the card numbers that exist (#citations).
-   *  The name-bearing vocabularies — members, teams, tags — resolve from
-   *  the entity store by id at render time (#136, ui-data rules 1–2):
-   *  reading the name inside the context is what tracks the store write,
-   *  so a rename re-renders every rendered body with zero refetches. The
-   *  id lists (cards, crossCards) still ride the props — they are board
-   *  slices, not name copies. (One `entities` binding serves the whole
-   *  component — the drawer's card read above shares it.) */
-  const markdownContext = () => ({
-    members: entities.membersOfWorkspace(props.workspaceId),
-    // Boards the viewer can reach — board chips resolve current names and
-    // render locked for the rest (same privacy the card gate has).
-    boards: props.workspaceBoards ?? [],
-    // Org-wide numbers (#N is unique across the workspace now): the union
-    // of this board's cards and every card reachable cross-board.
-    cardNumbers: [
-      ...props.cards.map((c) => c.number).filter((number): number is number => number !== null),
-      ...props.crossCards
-        .map((c) => c.number)
-        .filter((number): number is number => number !== null),
-    ],
-    // Citations always name the board ("Board #12") so they can't be
-    // confused with #tags of the same name.
-    cardRefs: new Map<number, { title: string | null; board: string }>(
-      [
-        ...props.cards.map((c) => [c.number, { title: c.title, board: props.boardName }]),
-        ...props.crossCards.map((c) => [c.number, { title: c.title, board: c.board_name }]),
-      ].filter(([num]) => num !== null) as [number, { title: string | null; board: string }][],
-    ),
-    // Everything this viewer can reach: this board's cards + cross-board
-    // cards. References beyond the set render as private.
-    accessibleCardIds: new Set<string>([
-      ...props.cards.map((c) => c.id),
-      ...props.crossCards.map((c) => c.id),
-    ]),
-    // Cross-board chips read "Board › Card title".
-    crossCards: new Map(
-      props.crossCards.map((c) => [c.id, { title: c.title, board: c.board_name }]),
-    ),
-    // Team chips resolve to the team's current name.
-    teams: entities.teamsOfWorkspace(props.workspaceId),
-    // Tag chips too — renames update every rendered body live.
-    tags: entities.tagsOfWorkspace(props.workspaceId),
-  });
+  const markdownContext = createMarkdownContext(props);
 
   // Escape leaves a field first (which saves it), then closes the panel.
   const onDrawerKey = (event: KeyboardEvent) => {
@@ -130,18 +90,8 @@ export function CardDrawer(props: CardDrawerProps) {
   document.addEventListener('keydown', onDrawerKey);
   onCleanup(() => document.removeEventListener('keydown', onDrawerKey));
 
-  // The assignee picker closes on click-away (document-level listener;
-  // the picker's own subtree stops propagation).
-  const onPickerAway = (event: MouseEvent) => {
-    const target = event.target as HTMLElement | null;
-    if (pickerOpen() && !target?.closest?.('[data-assign-picker]')) setPickerOpen(false);
-  };
-  document.addEventListener('mousedown', onPickerAway);
-  onCleanup(() => document.removeEventListener('mousedown', onPickerAway));
-
   // Description: rendered markdown by default, textarea when editing.
   const [editingBody, setEditingBody] = createSignal(false);
-  const [pickerOpen, setPickerOpen] = createSignal(false);
 
   // The tab is in the address, so back, refresh and a link keep it; changing
   // it replaces the history step.
@@ -155,15 +105,10 @@ export function CardDrawer(props: CardDrawerProps) {
   onCleanup(() => clearTimeout(savedTimer));
   // An open drawer is an open scope (its fresh rows don't toast); it
   // re-keys when the provisional id swaps for the durable echo.
-  let releaseScope: (() => void) | undefined;
   createEffect(
     () => cardIdNow(),
-    (id) => {
-      releaseScope?.();
-      releaseScope = openCardScope(id);
-    },
+    (id) => openCardScope(id),
   );
-  onCleanup(() => releaseScope?.());
 
   // ── blocked mentions: people who can't see this board ─────────────────
   const access = createMentionAccess(props, { card, cardIdNow });
@@ -199,18 +144,26 @@ export function CardDrawer(props: CardDrawerProps) {
   const activityNeedsConnection = () => offline() && !timelineEngine.resolved();
 
   // ── backlink anchors ─────────────────────────────────────────────────
-  applyBacklinkAnchors({ tab, setTab, comments: chat.comments, events, card });
+  const anchors = applyBacklinkAnchors({ tab, setTab, events, card });
 
-  // The scroller: latest at the bottom; auto-follow new comments.
+  // The comments follow the latest, and land on a cited one. Coming to the tab
+  // draws them anew, so that counts as something new at the end.
   let commentsScroll: HTMLDivElement | undefined;
-  createEffect(
-    () => [chat.comments().length, tab()] as const,
-    () => {
-      queueMicrotask(() => {
-        if (commentsScroll) commentsScroll.scrollTop = commentsScroll.scrollHeight;
-      });
+  const { land } = createChatScroll({
+    scroller: () => commentsScroll,
+    rows: () => (tab() === 'comments' ? chat.comments() : []),
+    newestKey: () => {
+      const newest = chat.comments().at(-1);
+      return newest && tab() === 'comments' ? chatRowKey(newest) : null;
     },
-  );
+    anchorId: anchors.commentId,
+    rowSelector: (id) => `[data-comment-id="${id}"]`,
+    loadEarlier: chat.loadEarlier,
+    noMoreEarlier: chat.noMoreEarlier,
+    onLanded: () => {
+      if (anchors.commentId()) anchors.clearComment();
+    },
+  });
 
   // Mark seen: on open, as new activity lands, AND when the resolved id
   // swaps (a card opened mid-provisional changes id when its durable echo
@@ -252,28 +205,25 @@ export function CardDrawer(props: CardDrawerProps) {
   /** Team chips route to the team page — this drawer knows the workspace. */
   const navigate = useNavigate();
 
-  /** Citations open cards, tag chips jump to search — and any click
-   *  clears the hover card (it must never stick around after acting). */
+  /** Citations open cards, tag chips jump to search. */
   const onBodyClick = (event: MouseEvent) => {
     const target = event.target as HTMLElement | null;
+    if (openMessageChip(event, { cardId: cardIdNow(), land, navigate })) return;
     const user = target?.closest?.('[data-user-id]');
     if (user) {
       event.preventDefault();
-      props.onHover(null);
       navigate(`/u/${user.getAttribute('data-user-id') ?? ''}`);
       return;
     }
     const ref = target?.closest?.('[data-card-ref]');
     if (ref) {
       event.preventDefault();
-      props.onHover(null);
       props.onOpenCardRef(Number(ref.getAttribute('data-card-ref')));
       return;
     }
     const cross = target?.closest?.('[data-card-id]');
     if (cross) {
       event.preventDefault();
-      props.onHover(null);
       // Backlink anchors ride on the chip: open the citing comment /
       // description event, not just the card.
       props.onOpenCrossCard(cross.getAttribute('data-card-id') ?? '', {
@@ -285,14 +235,12 @@ export function CardDrawer(props: CardDrawerProps) {
     const tag = target?.closest?.('[data-tag-id]');
     if (tag) {
       event.preventDefault();
-      props.onHover(null);
       props.onOpenTag(tag.getAttribute('data-tag-id') ?? '');
       return;
     }
     const teamChip = target?.closest?.('[data-team-id]');
     if (teamChip) {
       event.preventDefault();
-      props.onHover(null);
       if (props.workspaceId) {
         navigate(`/t/${teamChip.getAttribute('data-team-id') ?? ''}`);
       }
@@ -301,7 +249,6 @@ export function CardDrawer(props: CardDrawerProps) {
     const boardChip = target?.closest?.('[data-board-id]');
     if (boardChip) {
       event.preventDefault();
-      props.onHover(null);
       // A backlink chip carries the citing message: land ON it, not just
       // on the board.
       const anchor = boardChip.getAttribute('data-message-id');
@@ -313,14 +260,8 @@ export function CardDrawer(props: CardDrawerProps) {
     const prio = target?.closest?.('[data-priority]');
     if (prio) {
       event.preventDefault();
-      props.onHover(null);
       navigate(`/search?priority=${encodeURIComponent(prio.getAttribute('data-priority') ?? '')}`);
     }
-  };
-
-  const onBodyHover = (event: MouseEvent) => {
-    const target = hoverTarget(event);
-    if (target) props.onHover(target);
   };
 
   return (
@@ -364,11 +305,20 @@ export function CardDrawer(props: CardDrawerProps) {
         ]}
         value={tab()}
         onChange={(id) => setTab(id as CardTab)}
+        actions={
+          <Show
+            when={tab() === 'comments'}
+            fallback={
+              <Show when={tab() === 'details'}>
+                <OfflineNote label="Offline · read only" />
+              </Show>
+            }
+          >
+            <ChatPrefMenu scopeType="card" scopeId={cardIdNow()} />
+          </Show>
+        }
       >
         <Show when={tab() === 'details'}>
-          <div class="flex shrink-0 justify-end px-5 pt-1 empty:hidden">
-            <OfflineNote label="Offline · read only" />
-          </div>
           <DetailsPanel
             card={card()}
             canEdit={props.canEdit}
@@ -382,8 +332,6 @@ export function CardDrawer(props: CardDrawerProps) {
             workspaceTags={props.workspaceTags}
             lists={props.lists}
             onMove={(listId) => props.onMove(cardIdNow(), listId)}
-            pickerOpen={pickerOpen()}
-            setPickerOpen={setPickerOpen}
             editingBody={editingBody()}
             startEditing={drafts.startEditing}
             saveBody={drafts.saveBody}
@@ -395,7 +343,6 @@ export function CardDrawer(props: CardDrawerProps) {
             onMark={(change) => props.onMark(cardIdNow(), change)}
             markdownContext={markdownContext}
             onBodyClick={onBodyClick}
-            onBodyHover={onBodyHover}
           />
         </Show>
 
@@ -409,14 +356,10 @@ export function CardDrawer(props: CardDrawerProps) {
             activityNeedsConnection={activityNeedsConnection()}
             meId={props.myId}
             onBodyClick={onBodyClick}
-            onBodyHover={onBodyHover}
           />
         </Show>
 
         <Show when={tab() === 'comments'}>
-          <div class="flex shrink-0 justify-end px-5 pt-1">
-            <ChatPrefMenu scopeType="card" scopeId={cardIdNow()} />
-          </div>
           <ChatPanel
             card={card()}
             canEdit={props.canEdit}
@@ -440,12 +383,18 @@ export function CardDrawer(props: CardDrawerProps) {
             commentDraft={chat.commentDraft()}
             setCommentDraft={chat.setCommentDraft}
             post={chat.post}
+            answering={chat.answering()}
+            dropReply={() => chat.setAnswering(null)}
+            startReply={chat.setAnswering}
+            copyLink={(id) =>
+              void copyMessageLink(id, { boardId: props.boardId, cardId: cardIdNow() })
+            }
+            onOpenQuote={land}
             canEditComment={chat.canEditComment}
             canDeleteComment={chat.canDeleteComment}
             startCommentEdit={chat.startCommentEdit}
             saveCommentEdit={chat.saveCommentEdit}
             askDeleteComment={chat.askDeleteComment}
-            confirmCommentId={chat.confirmCommentId()}
             commentEditKey={chat.commentEditKey()}
             setEditingCommentId={chat.setEditingCommentId}
             setCommentEditKey={chat.setCommentEditKey}
@@ -464,7 +413,6 @@ export function CardDrawer(props: CardDrawerProps) {
             isWsAdmin={props.isWsAdmin}
             markdownContext={markdownContext}
             onBodyClick={onBodyClick}
-            onBodyHover={onBodyHover}
           />
         </Show>
       </Tabs>

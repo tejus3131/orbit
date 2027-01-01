@@ -35,6 +35,7 @@ import { gotoHydrated } from './support/board';
 import { createTempMember } from './support/fixtures';
 import { holdFor, muteBackgroundPolls, waitForQuiet } from './support/quiet';
 import { authFile, WORKSPACE_ALPHA } from './support/seed';
+import { sayYes } from './support/confirm';
 
 test.use({ storageState: authFile('admin') });
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -172,6 +173,7 @@ test('members: an invite created and revoked rides the topic with zero workspace
       .filter({ hasText: email })
       .getByRole('button', { name: 'Revoke' })
       .click();
+    await sayYes(olivia, 'Revoke invite');
     await expect(page.getByText(email)).toHaveCount(0, { timeout: 10_000 });
   });
 
@@ -278,13 +280,12 @@ test('teams: a create and a membership ride the topic with zero workspace-detail
 
   await test.step('add Mia to the team', async () => {
     await gotoHydrated(olivia, teamHref!);
-    await olivia
-      .getByLabel('Add a member')
-      .selectOption({ label: 'Mia Member' }, { timeout: 10_000 });
-    await olivia.getByRole('button', { name: 'Add', exact: true }).click({ timeout: 10_000 });
+    await olivia.getByRole('button', { name: 'Add people' }).click({ timeout: 10_000 });
+    await olivia.getByRole('combobox', { name: 'Find someone to add' }).fill('Mia');
+    await olivia.getByRole('option', { name: /Mia Member/ }).click({ timeout: 10_000 });
     // The observer's team members list gains Mia from the folded
     // team_member row — no full detail read on her side.
-    await expect(page.locator('li').filter({ hasText: 'Mia Member' }).first()).toBeVisible({
+    await expect(page.locator('main li').filter({ hasText: 'Mia Member' }).first()).toBeVisible({
       timeout: 10_000,
     });
   });

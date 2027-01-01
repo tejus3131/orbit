@@ -1,28 +1,8 @@
-// The web-push crypto roundtrip: encrypt as the SENDER (src/server/push.ts)
-// and decrypt as the RECEIVER — an independent implementation of the
-// aes128gcm half of RFC 8291 (exactly what a browser's push service +
-// service worker do). If these two agree byte-for-byte, payloads sent to
-// real browsers decode.
-//
-// Also verifies the VAPID JWT (RFC 8292): decode, check claims, verify
-// the ES256 signature against the configured public key.
-import { describe, expect, it, beforeAll } from 'vitest';
+// The encryption of a push against the example in RFC 8291, and the VAPID token
+// (RFC 8292): its claims, and its signature against the public key.
+import { describe, expect, it } from 'vitest';
 import { b64urlToBytes } from './push-test-helpers';
 import { encryptPayload, vapidJwt } from './push';
-
-// A receiver's keypair (what pushManager.subscribe would generate).
-let receiver: { publicRaw: Uint8Array; privateJwk: JsonWebKey };
-
-beforeAll(async () => {
-  const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, [
-    'deriveKey',
-    'deriveBits',
-  ]);
-  receiver = {
-    publicRaw: new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey)),
-    privateJwk: await crypto.subtle.exportKey('jwk', pair.privateKey),
-  };
-});
 
 const b64url = (buffer: ArrayBuffer | Uint8Array): string => {
   const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
@@ -81,87 +61,45 @@ describe('VAPID JWT (RFC 8292)', () => {
   });
 });
 
-describe('web push encryption (RFC 8291 roundtrip)', () => {
-  it('roundtrips a payload through the sender and an independent receiver', async () => {
-    const authSecret = crypto.getRandomValues(new Uint8Array(16));
-    const sub = {
-      endpoint: 'https://push.example/sub',
-      p256dh: b64url(receiver.publicRaw),
-      auth: b64url(authSecret),
-    };
-    const message = new TextEncoder().encode(
-      JSON.stringify({ title: 'Priya mentioned you', body: 'on #12', url: '/b/x?card=y' }),
-    );
-    const { body, dh } = await encryptPayload(sub, message);
+describe('web push encryption (RFC 8291)', () => {
+  // Section 5 of the RFC, letter for letter. A sender and a receiver written by
+  // the same hand can share a mistake: no push was ever readable that way.
+  const PUBLIC =
+    'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8';
+  const jwk = {
+    kty: 'EC',
+    crv: 'P-256',
+    x: b64url(b64urlToBytes(PUBLIC).slice(1, 33)),
+    y: b64url(b64urlToBytes(PUBLIC).slice(33)),
+  };
+  const curve = { name: 'ECDH', namedCurve: 'P-256' };
 
-    // ── the receiver (browser) side, implemented from the RFC ──────────
-    const bytes = new Uint8Array(body);
-    const salt = bytes.slice(0, 16);
-    const rs = new DataView(bytes.buffer).getUint32(16);
-    expect(rs).toBe(4096);
-    expect(bytes[20]).toBe(0); // no keyid
-    const ciphertext = bytes.slice(21);
-    const asPublic = await crypto.subtle.importKey(
-      'raw',
-      b64urlToBytes(dh),
-      { name: 'ECDH', namedCurve: 'P-256' },
-      false,
-      [],
+  it('gives the bytes the RFC prints', async () => {
+    const body = await encryptPayload(
+      {
+        p256dh:
+          'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
+        auth: 'BTBZMqHH6r4Tts7J_aSIgg',
+      },
+      new TextEncoder().encode('When I grow up, I want to be a watermelon'),
+      {
+        salt: new Uint8Array(b64urlToBytes('DGv6ra1nlYgDCS1FRnbzlw')),
+        keys: {
+          publicKey: await crypto.subtle.importKey('jwk', jwk, curve, true, []),
+          privateKey: await crypto.subtle.importKey(
+            'jwk',
+            { ...jwk, d: 'yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw' },
+            curve,
+            false,
+            ['deriveBits'],
+          ),
+        },
+      },
     );
-    const uaPrivate = await crypto.subtle.importKey(
-      'jwk',
-      receiver.privateJwk,
-      { name: 'ECDH', namedCurve: 'P-256' },
-      false,
-      ['deriveBits'],
+    expect(b64url(body)).toBe(
+      'DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27ml' +
+        'mlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPT' +
+        'pK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN',
     );
-    const ecdhSecret = await crypto.subtle.deriveBits(
-      { name: 'ECDH', public: asPublic },
-      uaPrivate,
-      256,
-    );
-    // PRK = HMAC-SHA-256(auth_secret, ecdh_secret)
-    const hmacKey = await crypto.subtle.importKey(
-      'raw',
-      authSecret,
-      { name: 'HMAC', hash: 'SHA-256' },
-      false,
-      ['sign'],
-    );
-    const prk = await crypto.subtle.sign('HMAC', hmacKey, ecdhSecret);
-    // HKDF-Expand one block (independent reimplementation).
-    const expand = async (info: string, length: number) => {
-      const key = await crypto.subtle.importKey(
-        'raw',
-        prk,
-        { name: 'HMAC', hash: 'SHA-256' },
-        false,
-        ['sign'],
-      );
-      const block = await crypto.subtle.sign(
-        'HMAC',
-        key,
-        new Uint8Array([...new TextEncoder().encode(info), 1]),
-      );
-      return block.slice(0, length);
-    };
-    const cek = await expand('Content-Encoding: aes128gcm\0', 16);
-    const nonce = await expand('Content-Encoding: nonce\0', 12);
-    const aesKey = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['decrypt']);
-    const plaintext = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: nonce },
-      aesKey,
-      ciphertext,
-    );
-    const decoded = new TextDecoder().decode(plaintext);
-    // The trailing 0x02 last-record delimiter rides inside the plaintext.
-    expect(decoded.endsWith('\u0002')).toBe(true);
-    expect(JSON.parse(decoded.slice(0, -1))).toEqual({
-      title: 'Priya mentioned you',
-      body: 'on #12',
-      url: '/b/x?card=y',
-    });
-    // Salt must actually have been used (not all zeroes/fresh randomness).
-    expect(salt.some((byte) => byte !== 0)).toBe(true);
   });
 });

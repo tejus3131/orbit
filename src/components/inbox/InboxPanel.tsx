@@ -2,25 +2,29 @@
 // never dims it (journeys: Where things live; Notifications, K2).
 import { For, Show, onSettled } from 'solid-js';
 
-import { INBOX_FILTERS, groupRows, matchesFilter, type InboxFilter } from '../../lib/inbox-groups';
+import {
+  INBOX_FILTERS,
+  dayOf,
+  groupRows,
+  matchesFilter,
+  type InboxFilter,
+} from '../../lib/inbox-groups';
 import { isRowSeen } from '../../lib/inbox-seen';
-import { isChatRow } from '../../lib/notification-text';
 import type { NotificationRow } from '../../lib/notifications';
 import { Button, IconButton } from '../ui/Button';
 import { Skeleton, Spinner } from '../ui/Feedback';
 import { Icon } from '../ui/Icon';
+import { Select } from '../ui/Select';
 import { EmptyState, ErrorState } from '../ui/States';
 import { FOCUS } from '../ui/styles';
+import { INBOX_FRAME } from './frame';
 import { InboxItem, type InboxActions } from './InboxItem';
 
 /** What the panel keeps between openings, so it comes back as you left it. */
 export type InboxView = {
-  all: boolean;
+  /** Only what is new. */
+  unread: boolean;
   filter: InboxFilter;
-  open: string | null;
-  /** Opened this visit: read now, but listed under Unread so nothing jumps. */
-  kept: string[];
-  chat: boolean;
 };
 
 export default function InboxPanel(props: {
@@ -36,26 +40,26 @@ export default function InboxPanel(props: {
   more: { can: boolean; loading: boolean; load: () => void };
 }) {
   let panel!: HTMLElement;
-  const loud = () => props.rows.filter((row) => !isChatRow(row));
-  const anyNew = () => loud().some((row) => !isRowSeen(row));
-  // An item you expanded or declined is read, but stays where it is.
-  const inTab = (rows: NotificationRow[]) =>
-    groupRows(rows.filter((row) => matchesFilter(row, props.view.filter))).filter(
-      (group) =>
-        props.view.all ||
-        props.view.kept.includes(group.key) ||
-        group.rows.some((row) => !isRowSeen(row)),
+  const anyNew = () => props.rows.some((row) => !isRowSeen(row));
+  const items = () =>
+    groupRows(props.rows.filter((row) => matchesFilter(row, props.view.filter))).filter(
+      (group) => !props.view.unread || group.rows.some((row) => !isRowSeen(row)),
     );
-  const items = () => inTab(loud());
-  const chat = () => inTab(props.rows.filter(isChatRow));
+  const days = () =>
+    (['Today', 'Yesterday', 'Earlier'] as const)
+      .map((day) => ({
+        day,
+        groups: items().filter((group) => dayOf(group.rows[0]!.created_at) === day),
+      }))
+      .filter((one) => one.groups.length > 0);
 
   const step = (event: KeyboardEvent) => {
     const by = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
     const target = event.target as HTMLElement;
     // The kind picker keeps its own arrows.
     if (!by || !(target === panel || target.matches('[data-inbox-item]'))) return;
-    const all = [...panel.querySelectorAll<HTMLButtonElement>('[data-inbox-item]')];
-    const at = all.indexOf(document.activeElement as HTMLButtonElement);
+    const all = [...panel.querySelectorAll<HTMLElement>('[data-inbox-item]')];
+    const at = all.indexOf(document.activeElement as HTMLElement);
     const next = all[at < 0 ? 0 : at + by];
     if (!next) return;
     event.preventDefault();
@@ -90,16 +94,18 @@ export default function InboxPanel(props: {
     };
   });
 
-  const tab = (all: boolean, label: string) => (
+  const tab = (unread: boolean, label: string) => (
     <button
       type="button"
-      aria-pressed={props.view.all === all ? 'true' : 'false'}
+      aria-pressed={props.view.unread === unread ? 'true' : 'false'}
       class={[
         'h-(--orb-control-sm) rounded-orb-sm px-orb-3 text-orb-sm font-medium pointer-coarse:min-h-11',
-        props.view.all === all ? 'bg-orb-sel text-orb-text' : 'text-orb-text-2 hover:bg-orb-bg-2',
+        props.view.unread === unread
+          ? 'bg-orb-sel text-orb-text'
+          : 'text-orb-text-2 hover:bg-orb-bg-2',
         FOCUS,
       ]}
-      onClick={() => props.onView({ all, open: null, kept: [] })}
+      onClick={() => props.onView({ unread })}
     >
       {label}
     </button>
@@ -110,7 +116,7 @@ export default function InboxPanel(props: {
       ref={panel}
       tabindex={-1}
       aria-label="Notifications"
-      class="fixed top-12 right-0 bottom-0 z-[60] flex w-full flex-col border-l border-orb-line bg-orb-surface text-left shadow-orb-2 outline-none min-[440px]:w-[440px]"
+      class={INBOX_FRAME}
       onKeyDown={step}
     >
       <header class="flex flex-col gap-orb-2 border-b border-orb-line px-orb-3 py-orb-2">
@@ -124,25 +130,17 @@ export default function InboxPanel(props: {
           <IconButton icon="x" label="Close" size="sm" onClick={() => props.onClose()} />
         </div>
         <div class="flex items-center gap-orb-1">
-          {tab(false, 'Unread')}
-          {tab(true, 'All')}
-          <label class="ml-auto">
-            <span class="sr-only">Kind</span>
-            <select
-              class={[
-                'h-(--orb-control-sm) rounded-orb-sm border border-orb-line bg-orb-surface px-orb-2 text-orb-sm text-orb-text-2 pointer-coarse:min-h-11 pointer-coarse:text-base',
-                FOCUS,
-              ]}
+          {tab(false, 'All')}
+          {tab(true, 'Unread')}
+          <div class="ml-auto">
+            <Select
+              quiet
+              aria-label="Kind"
               value={props.view.filter}
-              onChange={(event) =>
-                props.onView({ filter: event.currentTarget.value as InboxFilter, open: null })
-              }
-            >
-              <For each={INBOX_FILTERS}>
-                {(entry) => <option value={entry.id}>{entry.label}</option>}
-              </For>
-            </select>
-          </label>
+              options={INBOX_FILTERS.map((entry) => ({ value: entry.id, label: entry.label }))}
+              onChange={(value) => props.onView({ filter: value as InboxFilter })}
+            />
+          </div>
         </div>
       </header>
 
@@ -195,13 +193,13 @@ export default function InboxPanel(props: {
                 }
               >
                 <Show
-                  when={props.view.all}
+                  when={!props.view.unread}
                   fallback={
                     <EmptyState
                       icon="check-circle"
                       title="You’re all caught up"
                       action={
-                        <Button variant="secondary" onClick={() => props.onView({ all: true })}>
+                        <Button variant="secondary" onClick={() => props.onView({ unread: false })}>
                           Show all
                         </Button>
                       }
@@ -211,55 +209,26 @@ export default function InboxPanel(props: {
                   <EmptyState
                     icon="bell"
                     title="Nothing yet"
-                    body="Mentions, assignments, requests and invites land here."
+                    body="Messages, mentions, assignments and requests land here."
                   />
                 </Show>
               </Show>
             }
           >
-            <ul class="divide-y divide-orb-line">
-              <For each={items()} keyed={(group) => group.key}>
-                {(group) => (
-                  <InboxItem
-                    group={group()}
-                    open={props.view.open === group().key}
-                    actions={props.actions}
-                  />
-                )}
-              </For>
-            </ul>
-          </Show>
-
-          {/* Chat is quiet: no sound, not in the badge, one press away. */}
-          <Show when={chat().length > 0}>
-            <div class="border-t border-orb-line">
-              <button
-                type="button"
-                aria-expanded={props.view.chat ? 'true' : 'false'}
-                class={[
-                  'flex w-full items-center gap-orb-2 px-orb-3 py-orb-2 text-orb-sm font-medium text-orb-text-2 hover:bg-orb-bg-2 pointer-coarse:min-h-11',
-                  FOCUS,
-                ]}
-                onClick={() => props.onView({ chat: !props.view.chat })}
-              >
-                <Icon name="chat-circle" />
-                <span class="flex-1 text-left">Chat activity · {chat().length}</span>
-                <Icon name="caret-down" />
-              </button>
-              <Show when={props.view.chat}>
-                <ul class="divide-y divide-orb-line border-t border-orb-line">
-                  <For each={chat()} keyed={(group) => group.key}>
-                    {(group) => (
-                      <InboxItem
-                        group={group()}
-                        open={props.view.open === group().key}
-                        actions={props.actions}
-                      />
-                    )}
-                  </For>
-                </ul>
-              </Show>
-            </div>
+            <For each={days()} keyed={(one) => one.day}>
+              {(one) => (
+                <section aria-label={one().day} class="py-orb-1">
+                  <h3 class="px-orb-4 pt-orb-2 pb-orb-1 text-orb-sm font-medium text-orb-text-3">
+                    {one().day}
+                  </h3>
+                  <ul>
+                    <For each={one().groups} keyed={(group) => group.key}>
+                      {(group) => <InboxItem group={group()} actions={props.actions} />}
+                    </For>
+                  </ul>
+                </section>
+              )}
+            </For>
           </Show>
 
           <Show when={!props.actions.offline() && props.more.can}>

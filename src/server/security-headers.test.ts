@@ -133,7 +133,12 @@ describe('report-only policy', () => {
     expect(csp.get('img-src')).toEqual(["'self'", 'data:', 'blob:', 'https:']);
     expect(csp.get('font-src')).toEqual(["'self'"]);
     expect(csp.get('connect-src')).toEqual(["'self'", SUPABASE_URL, 'wss://abcdefgh.supabase.co']);
-    expect(csp.get('frame-src')).toEqual(['https://www.youtube.com', 'https://player.vimeo.com']);
+    expect(csp.get('frame-src')).toEqual([
+      'blob:',
+      SUPABASE_URL,
+      'https://www.youtube.com',
+      'https://player.vimeo.com',
+    ]);
     expect(csp.get('worker-src')).toEqual(["'self'"]);
     expect(csp.get('manifest-src')).toEqual(["'self'"]);
     expect(csp.get('form-action')).toEqual([

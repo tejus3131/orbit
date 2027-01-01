@@ -5,12 +5,14 @@ import { For, Show, createSignal } from 'solid-js';
 import { Button } from '../ui/Button';
 import { EmptyState } from '../ui/States';
 import { Surface } from '../ui/Surface';
+import { askFirst } from '../../lib/confirm';
 import { inviteMember, revokeInvite, type Invite } from '../../lib/workspaces';
+import { copyLink } from '../../lib/copy-link';
 import { errorMessage } from '../../lib/error-message';
 import { useOffline } from '../../lib/use-offline';
 import { showToast } from '../../lib/toasts';
 import type { WorkspaceOpPayload } from '../../lib/workspace-ops';
-import { copyLink, type RelayInvite } from './InviteDialog';
+import type { RelayInvite } from './InviteDialog';
 
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -28,11 +30,11 @@ export function PendingInvites(props: {
   onRelayInvite: RelayInvite;
 }) {
   const offline = useOffline();
-  const [busy, setBusy] = createSignal(false);
+  const [busy, setBusy] = createSignal<string | null>(null);
   const linkFor = (token: string) => `${location.origin}/invite/${token}`;
 
   const resend = async (invite: Invite) => {
-    setBusy(true);
+    setBusy(invite.id);
     try {
       const result = await inviteMember({
         workspaceId: props.workspaceId,
@@ -45,13 +47,14 @@ export function PendingInvites(props: {
           ? { message: `Invite emailed again to ${invite.email}` }
           : {
               message: "Invite renewed. Email isn't set up.",
+              tone: 'plain',
               action: { label: 'Copy link', run: () => void copyLink(result.acceptUrl) },
             },
       );
     } catch (cause) {
       showToast({ message: errorMessage(cause, 'Could not resend'), tone: 'danger' });
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
@@ -96,7 +99,8 @@ export function PendingInvites(props: {
                 <Button
                   variant="ghost"
                   size="sm"
-                  disabled={offline() || busy()}
+                  busy={busy() === invite.id}
+                  disabled={offline() || busy() !== null}
                   onClick={() => void resend(invite)}
                 >
                   Resend
@@ -105,9 +109,17 @@ export function PendingInvites(props: {
                   variant="ghost"
                   size="sm"
                   disabled={offline()}
-                  onClick={() => revoke(invite)}
+                  onClick={() =>
+                    askFirst({
+                      title: `Revoke the invite to ${invite.email}?`,
+                      body: 'The link they got stops working.',
+                      note: 'You can invite them again.',
+                      action: 'Revoke invite',
+                      run: () => revoke(invite),
+                    })
+                  }
                 >
-                  Revoke
+                  Revoke…
                 </Button>
               </li>
             )}

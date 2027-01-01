@@ -33,7 +33,11 @@ export async function magicLinkFrom(id: string): Promise<string> {
  * sign-in page (so a `?next=` the app put there is kept), otherwise
  * from /auth.
  */
-export async function signInWithMagicLink(page: Page, email: string): Promise<void> {
+export async function signInWithMagicLink(
+  page: Page,
+  email: string,
+  options: { form?: 'sign_in' | 'create'; stopAtWelcome?: boolean } = {},
+): Promise<void> {
   if (!new URL(page.url(), 'http://x').pathname.startsWith('/auth')) {
     await page.goto('/auth');
   }
@@ -41,7 +45,11 @@ export async function signInWithMagicLink(page: Page, email: string): Promise<vo
   // timestamp — the Mailpit container's clock is not ours.
   const before = await messageIds(email);
   await page.getByLabel('Email').fill(email);
-  await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
+  await page
+    .getByRole('button', {
+      name: options.form === 'create' ? 'Create account with email' : 'Email me a sign-in link',
+    })
+    .click();
   await expect(page.getByText('Check your inbox')).toBeVisible();
 
   let fresh: string | undefined;
@@ -59,4 +67,17 @@ export async function signInWithMagicLink(page: Page, email: string): Promise<vo
   // GoTrue verifies, 302s to /auth/confirm, which sets the session and
   // 302s on to the return path.
   await page.waitForURL((url) => !url.pathname.startsWith('/auth/') && url.port !== '54321');
+  if (!options.stopAtWelcome) await passWelcome(page);
+}
+
+/** A new account meets the welcome page first (ADR-0044): agree and go on. An
+ *  account that agreed before never sees it. */
+export async function passWelcome(page: Page): Promise<void> {
+  if (new URL(page.url()).pathname !== '/welcome') return;
+  await page.waitForFunction(
+    () => (globalThis as { _$HY?: { done?: boolean } })._$HY?.done === true,
+  );
+  await page.getByRole('checkbox', { name: /I am 18 or older/ }).check();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.waitForURL((url) => url.pathname !== '/welcome');
 }

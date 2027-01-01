@@ -6,6 +6,7 @@ import 'server-only';
 
 import { env } from 'virtual:solid-env/server';
 
+import { sendEvents } from './events';
 import { createSupabaseServiceClient } from './supabase';
 import { brand } from '../lib/brand';
 import { logError } from '../lib/logger';
@@ -16,7 +17,15 @@ export type PushPayload = {
   title: string;
   body: string;
   url: string;
+  /** One line on the lock screen for each thing: a talk, a card, a board. */
   tag: string;
+  /** Who it is from, for the picture beside it. */
+  name?: string;
+  photo?: string;
+  /** How much waits in the person's list, for the mark on the app's icon. */
+  unread?: number;
+  /** Shown even with Orbit in front: the test from the settings. */
+  always?: boolean;
 };
 
 type SubRow = { endpoint: string; p256dh: string; auth: string };
@@ -88,75 +97,78 @@ export async function vapidJwt(endpoint: string): Promise<string> {
   return `${header}.${claims}.${b64url(signature)}`;
 }
 
-/** RFC 8291 §2: one-block HKDF-Expand (our CEK/nonce are ≤ 32 bytes). */
-async function hkdfExpand(prk: ArrayBuffer, info: string, length: number): Promise<ArrayBuffer> {
-  const key = await crypto.subtle.importKey('raw', prk, { name: 'HMAC', hash: 'SHA-256' }, false, [
-    'sign',
-  ]);
-  const out = await crypto.subtle.sign('HMAC', key, new Uint8Array([...encoder.encode(info), 1]));
-  return out.slice(0, length);
-}
-
-/** Encrypt the payload for one subscription (aes128gcm). Returns the
- *  sealed body plus the sender public key for the Crypto-Key header.
- *  Exported for the roundtrip test — push.test.ts decrypts with an
- *  independent receiver-side implementation of RFC 8291. */
-export async function encryptPayload(
-  sub: SubRow,
-  plaintext: Uint8Array,
-): Promise<{ body: ArrayBuffer; dh: string }> {
-  const uaPublic = await crypto.subtle.importKey(
+const hmac = async (
+  key: BufferSource,
+  data: Uint8Array<ArrayBuffer>,
+): Promise<Uint8Array<ArrayBuffer>> => {
+  const imported = await crypto.subtle.importKey(
     'raw',
-    fromBase64Url(sub.p256dh),
-    { name: 'ECDH', namedCurve: 'P-256' },
-    false,
-    [],
-  );
-  const as = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, [
-    'deriveBits',
-  ]);
-  const ecdhSecret = await crypto.subtle.deriveBits(
-    { name: 'ECDH', public: uaPublic },
-    as.privateKey,
-    256,
-  );
-  const authSecret = await crypto.subtle.importKey(
-    'raw',
-    fromBase64Url(sub.auth),
+    key,
     { name: 'HMAC', hash: 'SHA-256' },
     false,
     ['sign'],
   );
-  const prk = await crypto.subtle.sign('HMAC', authSecret, ecdhSecret);
-  const cek = await hkdfExpand(prk, 'Content-Encoding: aes128gcm\0', 16);
-  const nonce = await hkdfExpand(prk, 'Content-Encoding: nonce\0', 12);
-  // aes128gcm header: salt (16) | record size (4, big-endian) | keyid len (0)
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const rs = new Uint8Array(4);
-  new DataView(rs.buffer).setUint32(0, 4096);
-  // One record: plaintext + the last-record delimiter 0x02, GCM-sealed.
-  const cekKey = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['encrypt']);
-  const ciphertext = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv: nonce },
-    cekKey,
-    new Uint8Array([...plaintext, 2]),
+  return new Uint8Array(await crypto.subtle.sign('HMAC', imported, data));
+};
+
+/** The bytes after one another, and a last 0x01 where HKDF-Expand wants one. */
+const join = (...parts: (Uint8Array | number[])[]): Uint8Array<ArrayBuffer> => {
+  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
+};
+
+/** What is new for every push. Only the test gives its own, from the RFC. */
+type Once = { salt: Uint8Array<ArrayBuffer>; keys: CryptoKeyPair };
+
+/** Encrypt the payload for one subscription: RFC 8291 section 3.4, in the
+ *  aes128gcm coding of RFC 8188. The push service cannot tell a wrong body from
+ *  a right one and answers 201 to both; the browser drops a wrong one without a
+ *  word. So push.test.ts compares with the example printed in the RFC. */
+export async function encryptPayload(
+  sub: Pick<SubRow, 'p256dh' | 'auth'>,
+  plaintext: Uint8Array,
+  once?: Once,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const curve = { name: 'ECDH', namedCurve: 'P-256' };
+  const keys = once?.keys ?? (await crypto.subtle.generateKey(curve, true, ['deriveBits']));
+  const salt = once?.salt ?? crypto.getRandomValues(new Uint8Array(16));
+  const theirs = fromBase64Url(sub.p256dh);
+  const ours = new Uint8Array(await crypto.subtle.exportKey('raw', keys.publicKey));
+  const secret = await crypto.subtle.deriveBits(
+    { name: 'ECDH', public: await crypto.subtle.importKey('raw', theirs, curve, false, []) },
+    keys.privateKey,
+    256,
   );
-  const asPublic = new Uint8Array(await crypto.subtle.exportKey('raw', as.publicKey));
-  const total = 21 + ciphertext.byteLength;
-  const out = new Uint8Array(total);
-  out.set(salt, 0);
-  out.set(rs, 16);
-  out[20] = 0; // no inline keyid — the sender key rides the Crypto-Key header
-  out.set(new Uint8Array(ciphertext), 21);
-  return { body: out.buffer, dh: b64url(asPublic) };
+  // Both secrets and both public keys go into the key.
+  const both = await hmac(fromBase64Url(sub.auth), new Uint8Array(secret));
+  const input = await hmac(both, join(encoder.encode('WebPush: info\0'), theirs, ours, [1]));
+  const prk = await hmac(salt, input);
+  const cek = await hmac(prk, join(encoder.encode('Content-Encoding: aes128gcm\0'), [1]));
+  const nonce = await hmac(prk, join(encoder.encode('Content-Encoding: nonce\0'), [1]));
+  const sealed = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: nonce.slice(0, 12) },
+    await crypto.subtle.importKey('raw', cek.slice(0, 16), 'AES-GCM', false, ['encrypt']),
+    // One record: the text and the mark of the last record.
+    join(plaintext, [2]),
+  );
+  // salt (16) | record size (4) | length of the key (1) | our public key (65)
+  const size = new Uint8Array(4);
+  new DataView(size.buffer).setUint32(0, 4096);
+  return join(salt, size, [ours.length], ours, new Uint8Array(sealed));
 }
 
-/** Send one push. Returns false when the endpoint is gone (410/404). */
-async function sendOne(sub: SubRow, payload: PushPayload): Promise<boolean> {
+/** Send one push. Returns the push service's answer: 410 and 404 mean the
+ *  browser no longer takes them. */
+async function sendOne(sub: SubRow, payload: PushPayload): Promise<number> {
   // The SW is a static file with no build step — the brand name rides in
   // the payload's title (the SW's literal is only a fallback).
   const withTitle = { ...payload, title: payload.title || brand.name };
-  const { body, dh } = await encryptPayload(sub, encoder.encode(JSON.stringify(withTitle)));
+  const body = await encryptPayload(sub, encoder.encode(JSON.stringify(withTitle)));
   const { publicKey } = await vapidKeys();
   const jwt = await vapidJwt(sub.endpoint);
   const response = await fetch(sub.endpoint, {
@@ -167,11 +179,11 @@ async function sendOne(sub: SubRow, payload: PushPayload): Promise<boolean> {
       'Content-Type': 'application/octet-stream',
       'Content-Encoding': 'aes128gcm',
       Authorization: `vapid t=${jwt}, k=${publicKey}`,
-      'Crypto-Key': `dh=${dh}`,
     },
     body,
   });
-  return response.status !== 404 && response.status !== 410;
+  void response.body?.cancel();
+  return response.status;
 }
 
 /**
@@ -180,9 +192,12 @@ async function sendOne(sub: SubRow, payload: PushPayload): Promise<boolean> {
  * the source of truth and pushes are the delivery nicety. Dead endpoints
  * are pruned so they don't linger.
  */
-export async function pushToUsers(userIds: string[], payload: PushPayload): Promise<void> {
+export async function pushToUsers(
+  userIds: string[],
+  payload: PushPayload,
+): Promise<'sent' | 'quiet' | 'nowhere'> {
   const unique = [...new Set(userIds)].filter(Boolean);
-  if (unique.length === 0 || !keysReady()) return;
+  if (unique.length === 0 || !keysReady()) return 'nowhere';
   try {
     const supabase = createSupabaseServiceClient();
     // Respect do-not-disturb: no pushes while a status with DND is in
@@ -203,18 +218,43 @@ export async function pushToUsers(userIds: string[], payload: PushPayload): Prom
         .map((row) => row.account_id),
     );
     const recipients = silenced.size > 0 ? unique.filter((id) => !silenced.has(id)) : unique;
-    if (recipients.length === 0) return;
+    if (recipients.length === 0) return 'quiet';
     const { data: subs } = await supabase
       .from('push_subscriptions')
       .select('endpoint, p256dh, auth')
       .in('user_id', recipients);
     const rows = (subs ?? []) as SubRow[];
-    if (rows.length === 0) return;
-    const results = await Promise.allSettled(rows.map((sub) => sendOne(sub, payload)));
-    const dead = rows.filter((_, index) => {
-      const result = results[index];
-      return result.status === 'fulfilled' && result.value === false;
-    });
+    if (rows.length === 0) return 'nowhere';
+    // Every caller names one person: the count is theirs.
+    const { count } = unique[1]
+      ? { count: null }
+      : await supabase
+          .from('notifications')
+          .select('id', { count: 'exact', head: true })
+          .eq('account_id', recipients[0]!)
+          .is('seen_at', null);
+    const full = count === null ? payload : { ...payload, unread: count };
+    const results = await Promise.allSettled(rows.map((sub) => sendOne(sub, full)));
+    const answers = results.map((result) =>
+      result.status === 'fulfilled' ? result.value : 'unreachable',
+    );
+    const gone = (status: number | string) => status === 404 || status === 410;
+    const dead = rows.filter((_, index) => gone(answers[index]!));
+    const taken = answers.filter((status) => typeof status === 'number' && status < 300).length;
+    sendEvents([
+      {
+        event: 'push_sent',
+        properties: {
+          people: recipients.length,
+          silenced: silenced.size,
+          devices: rows.length,
+          taken,
+          gone: dead.length,
+          refused: rows.length - taken - dead.length,
+          statuses: [...new Set(answers.map(String))],
+        },
+      },
+    ]);
     if (dead.length > 0) {
       await supabase
         .from('push_subscriptions')
@@ -224,7 +264,9 @@ export async function pushToUsers(userIds: string[], payload: PushPayload): Prom
           dead.map((sub) => sub.endpoint),
         );
     }
+    return taken > 0 ? 'sent' : 'nowhere';
   } catch (error) {
     logError('pushToUsers', 'push_failed', error);
+    return 'nowhere';
   }
 }

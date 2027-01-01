@@ -1,9 +1,11 @@
-// The signed-in nav menu: avatar (or initial) → profile link, theme control,
-// sign out. Click-away and Escape close it.
-import { revalidate, useNavigate } from '@solidjs/router';
+// You, at the right end of the top bar on every page: status, theme, the account pages and
+// signing out. Click-away and Escape close it.
+import { revalidate, useAction, useNavigate } from '@solidjs/router';
 import { For, Show, createEffect, createSignal, onSettled } from 'solid-js';
 
 import { Avatar } from './Avatar';
+import { askFirst } from '../lib/confirm';
+import { signOutQuestion } from '../lib/questions';
 import type { MeProfile } from '../lib/auth';
 import { endServerSession, signOut } from '../lib/auth';
 import { cachePurge } from '../lib/cache';
@@ -14,12 +16,17 @@ import { currentPushEndpoint, releaseLocalPushSubscription } from '../lib/push-r
 import { removePushSubscription } from '../lib/push';
 import { armSignOut } from '../lib/session-events';
 import { addPasskey } from '../lib/passkey';
+import { showToast } from '../lib/toasts';
 import type { Theme } from '../lib/theme';
 import { chooseTheme, themeChoice } from '../lib/theme-choice';
 import { dndActive, myStatus, refreshMyStatus } from '../lib/status';
+import { ACCOUNT_SECTIONS, HOME, accountPath } from '../lib/nav/addresses';
+import { ACCOUNT_SECTION_LABELS } from './frame/account-sections';
 import { StatusDialog } from './status/StatusDialog';
+import { IconButton } from './ui/Button';
 import { Icon } from './ui/Icon';
 import type { IconName } from './ui/icon-paths';
+import { FOCUS } from './ui/styles';
 
 const QUICK_THEMES: { value: Theme; icon: IconName; label: string }[] = [
   { value: 'system', icon: 'monitor', label: 'System' },
@@ -27,15 +34,13 @@ const QUICK_THEMES: { value: Theme; icon: IconName; label: string }[] = [
   { value: 'dark', icon: 'moon', label: 'Dark' },
 ];
 
-export function UserMenu(props: {
-  profile: () => MeProfile;
-  /** At the bottom of the left pane the menu opens upward. */
-  up?: boolean;
-}) {
+const ITEM = `flex min-h-(--orb-control-md) w-full items-center gap-orb-2 rounded-orb-sm px-orb-2 text-left hover:bg-orb-bg-2 disabled:opacity-50 pointer-coarse:min-h-11 ${FOCUS}`;
+
+export function UserMenu(props: { profile: () => MeProfile }) {
   const [open, setOpen] = createSignal(false);
   const [passkeyBusy, setPasskeyBusy] = createSignal(false);
   // #273 — the browser's push endpoint, captured when the menu opens so
-  // the sign-out form can carry it to the server action. Empty when push
+  // the sign-out can carry it to the server action. Empty when push
   // isn't set up (the removal then no-ops).
   const [pushEndpoint, setPushEndpoint] = createSignal('');
   let root: HTMLDivElement | undefined;
@@ -77,37 +82,54 @@ export function UserMenu(props: {
     setPasskeyBusy(true);
     const result = await addPasskey();
     setPasskeyBusy(false);
-    if (result.ok) revalidate('me');
+    if (result.ok) {
+      revalidate('me');
+      showToast({ message: 'Passkey added' });
+    } else if (!result.cancelled) {
+      showToast({ message: result.error ?? 'Could not add the passkey', tone: 'danger' });
+    }
   };
 
-  // #254 — the offline sign-out: the POST can never reach the server, so
-  // the device signs out locally and a persisted pending flag ends the
-  // server session the moment the network returns (before any wrapped
-  // read uses it again). Queued edits die with the sign-out
-  // (ADR-0022) — offline they never reached the server, so the loss is
-  // said out loud first.
+  const navigate = useNavigate();
+  const endSession = useAction(signOut);
+  // Offline the POST can never arrive (#254): the device signs out locally,
+  // and a saved flag ends the server session once the network returns, before
+  // any wrapped read uses it again.
   const signOutOffline = async () => {
-    const queued = await outboxDepth(props.profile().id);
-    if (
-      queued > 0 &&
-      !confirm(`${queued} change${queued === 1 ? '' : 's'} will be lost: sign out anyway?`)
-    ) {
-      return;
-    }
     // #273 — the server row goes now, while the session can still name
     // it. Truly offline the call dies silently (the row then lingers
     // until the push service reports the endpoint dead); the browser's
     // own unsubscribe happens in signOutLocally. Never blocks.
     void removePushSubscription(pushEndpoint()).catch(() => {});
     await signOutLocally(props.profile().id, 'local', endServerSession);
-    setOpen(false);
     // Mirrors the online sign-out's redirect: home, now signed-out (the
     // pending flag keeps every wrapped read local, so no request goes
     // out; the reads answer with their signed-out stand-ins).
     navigate('/');
     revalidate();
   };
-  const navigate = useNavigate();
+  const leave = async () => {
+    if (connectivity() === 'offline') return signOutOffline();
+    const form = new FormData();
+    form.set('push_endpoint', pushEndpoint());
+    // Cached data must not outlive the session on a shared device, and the
+    // queued edits go too (ADR-0022: purged on an explicit sign-out, kept on a
+    // mere expiry). #114: the broadcast is armed now and fires when the session
+    // read confirms the end, so the other tabs flip without racing the cookies.
+    cachePurge();
+    outboxPurgeUser(props.profile().id);
+    armSignOut(props.profile().id);
+    // #273 — the server row goes inside the action, before the session ends.
+    void releaseLocalPushSubscription();
+    await endSession(form);
+  };
+  const askSignOut = async () => {
+    // The menu closes under the question: focus comes back to its button.
+    root?.querySelector<HTMLElement>('[data-you-menu]')?.focus();
+    setOpen(false);
+    const queued = await outboxDepth(props.profile().id);
+    askFirst(signOutQuestion(leave, queued));
+  };
 
   return (
     <div ref={root} class="relative">
@@ -117,12 +139,12 @@ export function UserMenu(props: {
         data-you-menu
         aria-expanded={open() ? 'true' : 'false'}
         title={props.profile().display_name ?? props.profile().email}
-        class="rounded-full transition hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orb-accent"
+        class={[ITEM, 'text-orb-md', 'justify-center']}
         onClick={() => {
           const next = !open();
           setOpen(next);
           // #273 — name the subscription while the menu opens: by the
-          // time the user reaches Sign out, the form field carries it.
+          // time the user reaches Sign out, its call carries it.
           if (next) void currentPushEndpoint().then(setPushEndpoint);
         }}
       >
@@ -132,17 +154,18 @@ export function UserMenu(props: {
           email={props.profile().email}
           size="sm"
         />
+        <span class="sr-only">{props.profile().display_name || props.profile().email}</span>
       </button>
 
       <Show when={open()}>
         <div
           role="menu"
-          class={`absolute z-50 w-56 ${props.up ? 'bottom-full left-0 mb-2' : 'right-0 top-full mt-2'} rounded-2xl border border-neutral-200 bg-white p-2 shadow-xl dark:border-neutral-800 dark:bg-neutral-900`}
+          class="absolute top-full right-0 z-50 mt-2 w-56 rounded-orb-md border border-orb-line bg-orb-surface-2 p-orb-1 text-orb-md text-orb-text shadow-orb-2"
         >
           <a
             role="menuitem"
             href="/home/profile"
-            class="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            class={[ITEM, 'gap-orb-3 py-orb-2']}
             onClick={() => setOpen(false)}
           >
             <Avatar
@@ -152,19 +175,21 @@ export function UserMenu(props: {
               size="md"
             />
             <span class="min-w-0">
-              <span class="block truncate text-sm font-semibold">
+              <span class="block truncate font-medium">
                 {props.profile().display_name || props.profile().email}
               </span>
-              <span class="block truncate text-xs text-neutral-400">{props.profile().email}</span>
+              <span class="block truncate text-orb-sm text-orb-text-2">
+                {props.profile().email}
+              </span>
             </span>
           </a>
 
-          <div class="my-1 h-px bg-neutral-200 dark:bg-neutral-800" />
+          <div class="my-orb-1 h-px bg-orb-line" />
 
           <button
             type="button"
             role="menuitem"
-            class="flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            class={ITEM}
             onClick={() => {
               // This item goes away with the menu; the dialog gives focus
               // back to whatever holds it now.
@@ -173,65 +198,61 @@ export function UserMenu(props: {
               setStatusOpen(true);
             }}
           >
-            <span class="text-sm">{myStatus()?.emoji ?? <Icon name="chat-circle" />}</span>
+            <span>{myStatus()?.emoji ?? <Icon name="chat-circle" />}</span>
             <span class="min-w-0 flex-1">
-              <span class="block truncate text-xs font-medium">
-                {myStatus()?.label ?? 'Set a status'}
-              </span>
+              <span class="block truncate">{myStatus()?.label ?? 'Set a status'}</span>
               <Show when={dndActive()}>
-                <span class="block truncate text-xs text-neutral-500 dark:text-neutral-400">
-                  Do not disturb
-                </span>
+                <span class="block truncate text-orb-sm text-orb-text-2">Do not disturb</span>
               </Show>
             </span>
           </button>
 
-          <div class="my-1 h-px bg-neutral-200 dark:bg-neutral-800" />
+          <div class="my-orb-1 h-px bg-orb-line" />
 
-          <div class="flex items-center justify-between gap-1 px-2 py-1.5">
-            <span class="text-xs font-medium text-neutral-400">Theme</span>
+          <div class="flex items-center justify-between gap-orb-1 pl-orb-2">
+            <span class="text-orb-text-2">Theme</span>
             <span class="flex gap-1">
               <For each={QUICK_THEMES}>
                 {(theme) => (
-                  <button
-                    type="button"
+                  <IconButton
+                    icon={theme.icon}
                     title={theme.label}
-                    aria-label={`${theme.label} theme`}
-                    class={[
-                      'rounded-lg px-1.5 py-1 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800',
-                      {
-                        'bg-neutral-100 opacity-100 dark:bg-neutral-800':
-                          themeChoice(props.profile().theme) === theme.value,
-                        'opacity-50': themeChoice(props.profile().theme) !== theme.value,
-                      },
-                    ]}
+                    label={`${theme.label} theme`}
                     aria-pressed={
                       themeChoice(props.profile().theme) === theme.value ? 'true' : 'false'
                     }
                     onClick={() => void chooseTheme(theme.value).catch(() => undefined)}
-                  >
-                    <Icon name={theme.icon} />
-                  </button>
+                  />
                 )}
               </For>
             </span>
           </div>
 
-          <a
-            role="menuitem"
-            href="/home/profile"
-            class="block rounded-xl px-2 py-2 text-sm font-medium hover:bg-neutral-100 dark:hover:bg-neutral-800"
-            onClick={() => setOpen(false)}
-          >
-            Profile &amp; settings
+          <a role="menuitem" href={HOME} class={ITEM} onClick={() => setOpen(false)}>
+            <Icon name="house" />
+            Home
           </a>
+          <For each={ACCOUNT_SECTIONS}>
+            {(section) => (
+              <a
+                role="menuitem"
+                href={accountPath(section)}
+                class={ITEM}
+                onClick={() => setOpen(false)}
+              >
+                <Icon name={ACCOUNT_SECTION_LABELS[section].icon} />
+                {ACCOUNT_SECTION_LABELS[section].label}
+              </a>
+            )}
+          </For>
 
           <Show when={!props.profile().has_passkey}>
             <button
               type="button"
               role="menuitem"
               disabled={passkeyBusy()}
-              class="flex w-full items-center gap-2 rounded-xl px-2 py-2 text-left text-sm font-medium text-orb-accent-text hover:bg-orb-bg-2 disabled:opacity-60"
+              aria-busy={passkeyBusy() ? 'true' : undefined}
+              class={ITEM}
               onClick={() => void addPass()}
             >
               <Icon name="key" />
@@ -239,44 +260,9 @@ export function UserMenu(props: {
             </button>
           </Show>
 
-          <form
-            action={signOut}
-            method="post"
-            onSubmit={(event) => {
-              // Offline (#254): the form action cannot complete — sign the
-              // device out locally instead (the pending flag ends the
-              // server session once the network returns).
-              if (connectivity() === 'offline') {
-                event.preventDefault();
-                event.stopPropagation();
-                void signOutOffline();
-                return;
-              }
-              // Cached data must not outlive the session on a shared
-              // device — clear it as the sign-out posts. The queued edits
-              // go too (ADR-0022: purged on explicit sign-out, kept on a
-              // mere session expiry). #114: arm the sign-out's broadcast
-              // now — it fires when the session read confirms the end,
-              // so sibling tabs purge and flip at once without racing
-              // the still-live cookies.
-              cachePurge();
-              outboxPurgeUser(props.profile().id);
-              armSignOut(props.profile().id);
-              // #273 — the browser stops holding the subscription as the
-              // POST goes; the server row goes inside the action itself,
-              // ordered before the session ends. Best-effort both ways.
-              void releaseLocalPushSubscription();
-            }}
-          >
-            <input type="hidden" name="push_endpoint" value={pushEndpoint()} />
-            <button
-              type="submit"
-              role="menuitem"
-              class="w-full rounded-xl px-2 py-2 text-left text-sm font-medium text-neutral-500 hover:bg-neutral-100 hover:text-red-500 dark:text-neutral-400 dark:hover:bg-neutral-800"
-            >
-              Sign out
-            </button>
-          </form>
+          <button type="button" role="menuitem" class={ITEM} onClick={() => void askSignOut()}>
+            Sign out…
+          </button>
         </div>
       </Show>
       <Show when={statusOpen()}>

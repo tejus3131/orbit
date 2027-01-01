@@ -64,6 +64,7 @@ import { card, gotoHydrated, openWorkspace, openFromHome, BOARDS_PATH } from './
 import { signInWithMagicLink } from './support/auth';
 import { holdFor, muteBackgroundPolls, waitForQuiet } from './support/quiet';
 import { BEA, BOARDS, TEAMS, WORKSPACE_ALPHA, WORKSPACE_BETA, authFile } from './support/seed';
+import { sayYes } from './support/confirm';
 
 // Journey 2's viewer rides the default page: Adam, workspace A's admin
 // (admins see every A board — a colleague's fresh board must appear).
@@ -155,7 +156,7 @@ async function createBoard(page: Page, boardName: string): Promise<void> {
   await expect(page.locator('[data-boards]').getByRole('link', { name: boardName })).toBeVisible();
 }
 
-/** Retire a board card from the dashboard (owner × → Retire?). The ×
+/** Retire a board card from the dashboard (owner ×, then the question). The ×
  *  is `hidden` until the card's `group-hover` — and click() waits for
  *  visibility BEFORE moving the mouse, so it can never reveal the
  *  button itself: hover the card first. #268 — retire replaced delete;
@@ -164,7 +165,7 @@ async function retireBoardCard(page: Page, boardName: string): Promise<void> {
   const boardCard = page.locator('[data-boards] li').filter({ hasText: boardName });
   await boardCard.hover();
   await boardCard.getByTitle('Retire board').click();
-  await boardCard.getByRole('button', { name: 'Retire?' }).click();
+  await sayYes(page, 'Retire board');
   await expect(page.locator('[data-boards]').getByRole('link', { name: boardName })).toHaveCount(0);
 }
 
@@ -214,7 +215,7 @@ async function restoreSeed(
         const retireBoard = boardCard.getByTitle('Retire board');
         if (await retireBoard.isVisible()) {
           await retireBoard.click();
-          await boardCard.getByRole('button', { name: 'Retire?' }).click();
+          await sayYes(page, 'Retire board');
         }
       }
       await expect(
@@ -538,8 +539,8 @@ test('a teammate’s untag and unassign land live on the open board', async ({ p
     await test.step('the assign lands live (card_assignees, board_id filter)', async () => {
       const fetched = collectRefetches(page);
       const before = envelopes('card_assignee');
-      await actorDrawer.getByRole('button', { name: '+ Assign' }).click();
-      await actorDrawer.getByRole('button', { name: /Mia Member/ }).click();
+      await actorDrawer.getByRole('button', { name: 'Add people' }).click();
+      await actorDrawer.getByRole('option', { name: 'Mia Member' }).click();
       await expect(actorDrawer.getByTitle('Unassign Mia Member')).toBeVisible();
       // The avatar's title carries the member's name — the fold applied
       // on the viewer's side, in place, no navigation.
@@ -556,12 +557,13 @@ test('a teammate’s untag and unassign land live on the open board', async ({ p
     await test.step('the tag lands live (card_tags, board_id filter)', async () => {
       const fetched = collectRefetches(page);
       const before = envelopes('card_tag');
-      // Close the assign picker first — its dropdown overlays the rows
-      // below it while open.
-      await actorDrawer.getByRole('button', { name: '+ Assign' }).click();
-      const tagInput = actorDrawer.getByPlaceholder('+ tag…');
+      // Close the people first: the list lies over the rows below it.
+      await olivia.keyboard.press('Escape');
+      await actorDrawer.getByRole('button', { name: 'Add a tag' }).click();
+      const tagInput = actorDrawer.getByPlaceholder('Find or create a tag…');
       await tagInput.fill('bug');
       await tagInput.press('Enter');
+      await tagInput.press('Escape');
       await expect(actorDrawer.getByTitle('Remove #bug')).toBeVisible();
       await expect(card(page, 'Seed card 5').getByText('#bug', { exact: true })).toBeVisible();
       await holdFor(page, 1_500);

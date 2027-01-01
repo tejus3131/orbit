@@ -1,6 +1,6 @@
 # Feature: MCP connections and permissions
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-04 · **Describes:** current · **Cards:** #106, #76, #75→#111, #228, #112
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2027-01-01 · **Describes:** current · **Cards:** #106, #76, #75→#111, #228, #112
 **Purpose:** How an AI agent connects to Orbit through MCP, what a person grants it (per workspace, per action), how the grant is enforced, and how agent actions are labelled.
 
 ## What it does (user's words)
@@ -146,7 +146,10 @@ workspace snapshot in `detail`).
 - `/mcp/authorize`: the consent page, with a connection name and the
   org → entity → action picker (`PermissionPicker.tsx`). A signed-out
   visitor gets a sign-in link that returns with the OAuth request intact
-  (`signInHref`, #104 / #111).
+  (`signInHref`, #104 / #111). Pressing **Allow** or **Deny** replaces the form
+  for good (`createConsent.ts`, `ConsentOutcome.tsx`, ADR-0045): a desktop app
+  opens over the browser, so the tab that is left says it can be closed. A
+  refresh does not ask again, and the code is never stored.
 - `/home/agents/[tokenId]`: rename, change permissions (same picker),
   revoke. Every successful mutation revalidates the router queries that
   cache it — `my-tokens` on rename and revoke, `connection` on all
@@ -160,7 +163,7 @@ workspace snapshot in `detail`).
 
 ## MCP surface
 
-There are 75 tools in `TOOLS` (`supabase/functions/mcp/tools.ts`,
+There are 98 tools people can look up in `TOOLS` (`supabase/functions/mcp/tools.ts`,
 assembled from the per-domain slices in `supabase/functions/mcp/tools/`). The
 per-feature specs list them. Every mutating tool returns the result of
 the change, never a silent null. Errors come back as
@@ -196,19 +199,11 @@ skipped when `POSTHOG_*` isn't set.
 
 ## Known gaps
 
-- **#76: resolved by #112 (ADR-21)** — a workspace created through a
-  scoped connection now joins that connection's scope with full
-  workspace permissions; the result carries the connection-page link.
 - **Cross-tab staleness:** `api_tokens` has no realtime channel, so a
   connection minted or revoked in one tab doesn't appear or disappear
   in another tab's open `/home/agents` until that tab revalidates. In-tab
   mutations revalidate (#228); a token minted by the OAuth exchange
   lands outside the browser entirely, so the list only catches it on
   the next read.
-- **No `resolve_card` / `unresolve_card` tools**, even though they're in
-  the permission taxonomy.
-- **`mcp_exec` regressed to the inline body** in `0085_rebrand_orbit.sql`.
-  The per-op functions (ADR-5) are no longer called.
-- Tokens never expire. Rate limits are per isolate, not global. The edge
-  function has no tests beyond `deno check` (audit A-31).
+- Tokens never expire. Rate limits are per isolate, not global.
 - Legacy `allowed_ops = null` tokens still see every tool.

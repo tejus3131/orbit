@@ -39,13 +39,16 @@ vi.mock('../../lib/outbox-store', () => ({ outboxPurgeUser: dbl.outboxPurgeUser 
 vi.mock('../../lib/session-events', () => ({ armSignOut: dbl.armSignOut }));
 vi.mock('../../lib/use-offline', () => ({ useOffline: dbl.useOffline }));
 
+import { ConfirmHost } from '../ConfirmHost';
 import { DangerZone } from './DangerZone';
 
 /** Open the confirm step and submit the typed form. */
-const submitDelete = (h: ReturnType<typeof render>) => {
+const submitDelete = async (h: ReturnType<typeof render>) => {
   fireEvent.click(h.getByRole('button', { name: 'Delete account…' }));
   flush();
-  const input = h.getByRole('textbox', { name: 'Type delete to confirm' }) as HTMLInputElement;
+  const input = (await h.findByRole('textbox', {
+    name: 'Type “delete” to confirm',
+  })) as HTMLInputElement;
   fireEvent.input(input, { target: { value: 'delete' } });
   flush();
   const form = input.closest('form') as HTMLFormElement;
@@ -70,8 +73,13 @@ afterEach(cleanup);
 
 describe('DangerZone (#114 arming)', () => {
   it('arms the broadcast on success, before the session read is revalidated', async () => {
-    const h = render(() => <DangerZone />);
-    submitDelete(h);
+    const h = render(() => (
+      <>
+        <DangerZone />
+        <ConfirmHost />
+      </>
+    ));
+    await submitDelete(h);
     await settle();
     flush();
     expect(dbl.deleteAccount).toHaveBeenCalled();
@@ -82,8 +90,13 @@ describe('DangerZone (#114 arming)', () => {
 
   it('a refused delete leaves no arm behind', async () => {
     dbl.deleteAccount.mockRejectedValueOnce(new Error('transfer first'));
-    const h = render(() => <DangerZone />);
-    submitDelete(h);
+    const h = render(() => (
+      <>
+        <DangerZone />
+        <ConfirmHost />
+      </>
+    ));
+    await submitDelete(h);
     await settle();
     flush();
     expect(dbl.armSignOut).not.toHaveBeenCalled();

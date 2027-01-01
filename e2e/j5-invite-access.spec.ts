@@ -9,6 +9,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from './su
 import { gotoHydrated, liveBoard } from './support/board';
 import { authFile, BOARDS, ROLES, WORKSPACE_ALPHA } from './support/seed';
 import { stackSql } from './support/stack';
+import { takeAccess } from './support/confirm';
 
 async function pageAs(browser: Browser, role: keyof typeof ROLES): Promise<Page> {
   const context = await browser.newContext({
@@ -55,7 +56,7 @@ test('invite → the accept page joins the workspace → the roster updates live
       await otto.getByRole('button', { name: 'Join workspace' }).click();
       await expect(otto).toHaveURL(`/w/${WORKSPACE_ALPHA}`);
       // His current workspace is the one he just joined.
-      await expect(otto.getByTitle('Switch workspace')).toHaveText(/Seed Alpha/);
+      await expect(otto.getByRole('button', { name: /^Seed Alpha.*workspace menu/ })).toBeVisible();
     });
 
     await test.step('the roster updates without a reload on the owner’s page', async () => {
@@ -86,7 +87,7 @@ test('invite → the accept page joins the workspace → the roster updates live
       await gotoHydrated(restore, `/w/${WORKSPACE_ALPHA}/people`);
       // The roster has rendered — a seed member's row proves the list
       // is live — before Otto's row is judged.
-      await expect(restore.locator('li').filter({ hasText: 'Mia Member' })).toBeVisible();
+      await expect(restore.locator('main li').filter({ hasText: 'Mia Member' })).toBeVisible();
       const ottoRow = restore.locator('li').filter({ hasText: 'Otto Outsider' });
       // On a green journey Otto MUST be here — the roster step proved
       // the join — so wait, never skip: a silently skipped restore
@@ -103,7 +104,7 @@ test('invite → the accept page joins the workspace → the roster updates live
         // the #154 bug reports). A fresh load re-reads the roster; the
         // restore counts only if the removal survives it.
         await gotoHydrated(restore, `/w/${WORKSPACE_ALPHA}/people`);
-        await expect(restore.locator('li').filter({ hasText: 'Mia Member' })).toBeVisible();
+        await expect(restore.locator('main li').filter({ hasText: 'Mia Member' })).toBeVisible();
         await expect(ottoRow).toHaveCount(0);
       }
     } catch (restoreError) {
@@ -136,9 +137,7 @@ test('a blocked mention becomes an access request the admin grants from the bell
     await test.step('Mia mentions Vic — who cannot see the board', async () => {
       await gotoHydrated(mia, `/b/${BOARDS.private}`);
       await liveBoard(mia).getByTitle('Board chat').click();
-      const composer = mia.locator(
-        '[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]',
-      );
+      const composer = mia.locator('[data-placeholder^="Message "]');
       await composer.click();
       await composer.type(`${body} @`);
       await mia.getByRole('button', { name: /Vic Viewer/ }).click();
@@ -223,11 +222,8 @@ test('a blocked mention becomes an access request the admin grants from the bell
       // run (a raced panel render must fail the test, not pass it).
       const row = page.locator('li').filter({ hasText: 'Vic Viewer' });
       await expect(row).toBeVisible();
-      await row.getByRole('button', { name: 'None', exact: true }).click();
-      await expect(row.getByRole('button', { name: 'None', exact: true })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      );
+      await takeAccess(page, row);
+      await expect(row.getByRole('combobox')).toHaveValue('');
       // Durability: the highlighted class above can be the optimistic
       // write (the UI reverts silently when the server rejects — see
       // the #154 bug reports). A fresh load re-reads the access from
@@ -235,10 +231,7 @@ test('a blocked mention becomes an access request the admin grants from the bell
       await gotoHydrated(page, `/b/${BOARDS.private}`);
       await liveBoard(page).getByTitle('Board settings — name, description, member access').click();
       await expect(row).toBeVisible();
-      await expect(row.getByRole('button', { name: 'None', exact: true })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      );
+      await expect(row.getByRole('combobox')).toHaveValue('');
     } catch (restoreError) {
       if (!failed) throw restoreError;
       console.error(

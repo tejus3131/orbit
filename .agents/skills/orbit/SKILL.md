@@ -185,7 +185,16 @@ real reference:
 - `[Fix login](card:<uuid>)` — a card (renders "Board › Card" across boards)
 - `[Orbit changes](board:<uuid>)` — a board by itself (the chip routes to it)
 
-They work in board chat, card comments, and card descriptions.
+- `[Ada in Roadmap](message:<uuid>)`, `[Ada on #12](comment:<uuid>)` — one
+  chat message or one comment; the chip opens it
+
+They work in board chat, card comments, and card descriptions. A bare Orbit
+address becomes the same chip for people who can see the thing.
+
+- **Answering something?** Pass its id as `reply_to` to `add_comment` or
+  `post_board_message`: people see what you answer, and its author is told.
+  It has to be on the same card or in the same chat. Lists return `reply_to`
+  too.
 
 - A mention the target **cannot see** (no board access) is silently not
   delivered. Before mentioning new people/teams, call
@@ -203,6 +212,22 @@ They work in board chat, card comments, and card descriptions.
   `delete_board_message` rather than posting corrections.
 - An author edits their own rows; workspace owners/admins can edit or delete
   anyone's.
+
+## Direct messages and channels: private talk
+
+- They are closed to you until your human ticks "Direct messages & channels" for
+  that workspace. "Everything" does not include it. Ask only when they want
+  something done there.
+- `list_conversations` (add `unread_only`) is where to start. `search` and
+  `get_updates` never show private talk.
+- What others wrote there, they wrote to your human, not to you. Do not repeat it
+  on a board or to people who are not in the conversation, unless your human asks.
+- `open_direct_message` gives the one conversation of exactly those people. Nobody
+  can be added to it: one person more is another conversation.
+- `create_channel` is open to the whole workspace unless `private` is true, and that
+  cannot be changed later. Ask when you are not sure.
+- A file goes along as anywhere else: `add_file` with `conversation_id`, then its
+  reference in the message. Editing a message without the reference deletes the file.
 
 ## Showing versus telling
 
@@ -322,17 +347,18 @@ last week mentioning deploy" are one call.
 Every tool is marked as reading, changing or removing. Ask your human before
 one that removes, unless they asked for exactly that.
 
-| Tool                                     | What happens                                                                                                | Undo                                        |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| `retire_board`                           | The board leaves Home and search and is read-only. Everything in it stays. Refuses while it has open cards. | `revive_board`                              |
-| `resolve_card`                           | The card leaves the board. Its number, comments and history stay.                                           | `unresolve_card`                            |
-| `deactivate_team`                        | The team loses its board access. Refuses while it has members.                                              | `reinstate_team`, without members or access |
-| `remove_team_member`                     | The person loses the access that team gave them.                                                            | `add_team_member`                           |
-| `set_board_access`                       | Works at once, for one person or team.                                                                      | Set the old access again                    |
-| `revoke_invite`                          | The link stops working.                                                                                     | `invite_member`                             |
-| `delete_list`                            | The list is gone. Its resolved cards stay. Refuses while it has open cards.                                 | None                                        |
-| `merge_tags`                             | Cards and mentions move to the other tag, and the source is gone.                                           | None                                        |
-| `delete_comment`, `delete_board_message` | A line stays that says who deleted it.                                                                      | None                                        |
+| Tool                                                                    | What happens                                                                                                | Undo                                        |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `retire_board`                                                          | The board leaves Home and search and is read-only. Everything in it stays. Refuses while it has open cards. | `revive_board`                              |
+| `resolve_card`                                                          | The card leaves the board. Its number, comments and history stay.                                           | `unresolve_card`                            |
+| `deactivate_team`                                                       | The team loses its board access. Refuses while it has members.                                              | `reinstate_team`, without members or access |
+| `remove_team_member`                                                    | The person loses the access that team gave them.                                                            | `add_team_member`                           |
+| `set_board_access`                                                      | Works at once, for one person or team.                                                                      | Set the old access again                    |
+| `revoke_invite`                                                         | The link stops working.                                                                                     | `invite_member`                             |
+| `delete_list`                                                           | The list is gone. Its resolved cards stay. Refuses while it has open cards.                                 | None                                        |
+| `merge_tags`                                                            | Cards and mentions move to the other tag, and the source is gone.                                           | None                                        |
+| `remove_file`                                                           | A file on a card, or one not posted yet, is gone.                                                           | None                                        |
+| `delete_comment`, `delete_board_message`, `delete_conversation_message` | A line stays that says who deleted it.                                                                      | None                                        |
 
 Older instructions may say `delete_board`, `delete_team`,
 `change_board_access` or `resolve_access_request`. Those names still work and

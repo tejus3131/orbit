@@ -18,6 +18,7 @@ import { expect, test, type Browser, type Page } from './support/test';
 
 import { gotoHydrated, liveBoard } from './support/board';
 import { authFile, BOARDS, ROLES } from './support/seed';
+import { takeAccess } from './support/confirm';
 
 async function pageAs(browser: Browser, role: keyof typeof ROLES): Promise<Page> {
   const context = await browser.newContext({
@@ -38,8 +39,7 @@ async function openBoardSettings(page: Page, boardId: string): Promise<void> {
   await liveBoard(page).getByTitle('Board settings — name, description, member access').click();
 }
 
-const CHAT_PLACEHOLDER =
-  '[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]';
+const CHAT_PLACEHOLDER = '[data-placeholder^="Message "]';
 
 test.use({ storageState: authFile('owner') });
 
@@ -90,7 +90,7 @@ test('grant → a private board chip becomes a live chip in <1s, no refresh', as
       await expect(row).toBeVisible();
       // The clock: the criterion measures from the GRANT itself.
       grantStart = Date.now();
-      await row.getByRole('button', { name: 'View', exact: true }).click();
+      await row.getByRole('combobox').selectOption('view');
     });
 
     await test.step('Vic’s chip unlocks in <1s, no refresh', async () => {
@@ -115,13 +115,10 @@ test('grant → a private board chip becomes a live chip in <1s, no refresh', as
       await openBoardSettings(page, BOARDS.private);
       const row = accessRow(page, ROLES.viewer.name);
       await expect(row).toBeVisible();
-      await row.getByRole('button', { name: 'None', exact: true }).click();
+      await takeAccess(page, row);
       await openBoardSettings(page, BOARDS.private);
       await expect(row).toBeVisible();
-      await expect(row.getByRole('button', { name: 'None', exact: true })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      );
+      await expect(row.getByRole('combobox')).toHaveValue('');
     } catch (restoreError) {
       if (!failed) throw restoreError;
       // oxlint-disable-next-line no-console -- e2e runs in Node, not the app (j5's pattern).
@@ -161,7 +158,7 @@ test('revoke while viewing → the 403 face in-frame, the unsent draft saved loc
       await openBoardSettings(page, BOARDS.private);
       const row = accessRow(page, ROLES.member.name);
       await expect(row).toBeVisible();
-      await row.getByRole('button', { name: 'None', exact: true }).click();
+      await takeAccess(page, row);
     });
 
     await test.step('Mia’s open page shows the 403 face — no navigation', async () => {
@@ -186,13 +183,10 @@ test('revoke while viewing → the 403 face in-frame, the unsent draft saved loc
       await openBoardSettings(page, BOARDS.private);
       const row = accessRow(page, ROLES.member.name);
       await expect(row).toBeVisible();
-      await row.getByRole('button', { name: 'Write', exact: true }).click();
+      await row.getByRole('combobox').selectOption('edit');
       await openBoardSettings(page, BOARDS.private);
       await expect(row).toBeVisible();
-      await expect(row.getByRole('button', { name: 'Write', exact: true })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      );
+      await expect(row.getByRole('combobox')).toHaveValue('edit');
     } catch (restoreError) {
       if (!failed) throw restoreError;
       // oxlint-disable-next-line no-console -- e2e runs in Node, not the app (j5's pattern).

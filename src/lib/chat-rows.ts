@@ -9,6 +9,7 @@
 //
 // This module is PURE: it merges and sorts, nothing else.
 import { chatSeq } from './boards';
+import { sameQuote, type Quote } from './quote';
 
 /** A chat-shaped row: a board message or a card comment (both carry
  *  `client_op`, the create op's identity key across the wire). */
@@ -27,9 +28,43 @@ export type ChatRow = {
   connection_name?: string | null;
   deleted_at?: string | null;
   deleted_by?: string | null;
-  deleted_as?: 'author' | 'owner' | 'admin' | 'team_admin' | null;
+  deleted_as?: 'author' | 'owner' | 'admin' | 'team_admin' | 'channel_manager' | null;
   deleted_as_team_id?: string | null;
+  quote?: Quote | null;
 };
+
+/** A message on its way: what the send, its replay from the queue and a
+ *  colleague's relay all draw before the database answers. */
+export function addPendingRow<T extends ChatRow>(
+  draft: { list: T[] },
+  payload: {
+    tempId: string;
+    body: string;
+    author: string;
+    authorId: string | null;
+    avatarUrl: string | null;
+    createdAt: string;
+    clientOp: string;
+    quote?: Quote | null;
+  },
+): void {
+  if (draft.list.some((row) => row.id === payload.tempId)) return;
+  const row: ChatRow = {
+    id: payload.tempId,
+    body: payload.body,
+    author: payload.author,
+    author_id: payload.authorId,
+    avatar_url: payload.avatarUrl,
+    created_at: payload.createdAt,
+    edited_at: null,
+    client_op: payload.clientOp,
+    ...(payload.quote ? { quote: payload.quote } : {}),
+  };
+  draft.list = [...draft.list, row as T].sort(bySeq);
+}
+
+const bySeq = (a: ChatRow, b: ChatRow): number =>
+  chatSeq(a) - chatSeq(b) || +new Date(a.created_at) - +new Date(b.created_at);
 
 /**
  * The stable identity of a chat row across the provisional→durable id
@@ -51,13 +86,12 @@ export const chatRowKey = (row: Pick<ChatRow, 'id' | 'client_op'>): string =>
  *  in-place swap went to the trouble of preserving (#230 reopened).
  *  Per-key compare also tolerates an `undefined`-valued key against a
  *  missing one (JSON drops both). */
-const sameRow = (a: ChatRow, b: ChatRow): boolean => {
-  for (const key of Object.keys(a))
-    if (a[key as keyof ChatRow] !== b[key as keyof ChatRow]) return false;
-  for (const key of Object.keys(b))
-    if (a[key as keyof ChatRow] !== b[key as keyof ChatRow]) return false;
-  return true;
-};
+const sameRow = (a: ChatRow, b: ChatRow): boolean =>
+  [...Object.keys(a), ...Object.keys(b)].every((key) =>
+    key === 'quote'
+      ? sameQuote(a.quote, b.quote)
+      : a[key as keyof ChatRow] === b[key as keyof ChatRow],
+  );
 
 /**
  * Fold a durable chat page into the live view's list (#230).
@@ -77,7 +111,7 @@ const sameRow = (a: ChatRow, b: ChatRow): boolean => {
  * falls out of the list and its durable twin takes its place (the
  * pre-#230 swap, one frame instead of in place) — UNLESS a surface is
  * interacting with it (`hold`, #230 reopened): an editor with a typed
- * draft or an armed two-step delete. The held row swaps identity in
+ * draft. The held row swaps identity in
  * place like a guarded one, so its DOM — focus and draft included — is
  * not torn down mid-interaction. The hold applies only while the swap is
  * actually happening this pass (a durable twin under a different id);
@@ -124,6 +158,7 @@ export function mergeChatRows<T extends ChatRow>(
     row.avatar_url = durable.avatar_url;
     if (durable.seq !== undefined) row.seq = durable.seq;
     if (durable.agent !== undefined) row.agent = durable.agent;
+    if (durable.quote) row.quote = durable.quote;
     if (row.connection_name === undefined) row.connection_name = durable.connection_name;
     // #230 reopened — the tombstone fields an optimistic create never
     // carried: adopt the durable values so the swapped row compares
@@ -160,7 +195,7 @@ export function mergeChatRows<T extends ChatRow>(
         return { ...row };
       }),
     ...adopted,
-  ].sort((a, b) => chatSeq(a) - chatSeq(b) || +new Date(a.created_at) - +new Date(b.created_at));
+  ].sort(bySeq);
   if (draft.list.length !== merged.length || draft.list.some((row, i) => row !== merged[i])) {
     draft.list = merged;
   }

@@ -95,11 +95,14 @@ export function reportOnlyCsp(nonce: string, scriptHashes: readonly string[]): s
     // Markdown images are arbitrary https URLs; avatars come from Supabase
     // storage and the OAuth providers' image hosts.
     'img-src': ["'self'", 'data:', 'blob:', 'https:'],
+    // Files people add play from Supabase storage.
+    'media-src': ["'self'", 'blob:', ...(supabase ? [supabase.https] : [])],
     'font-src': ["'self'"],
     // PostHog goes through the same-origin /ingest proxy; Supabase REST,
     // auth, storage uploads and realtime are the only cross-origin calls.
     'connect-src': ["'self'", ...(supabase ? [supabase.https, supabase.wss] : [])],
-    'frame-src': [...FRAME_HOSTS],
+    // A PDF people add opens in a frame of its own.
+    'frame-src': ['blob:', ...(supabase ? [supabase.https] : []), ...FRAME_HOSTS],
     'worker-src': ["'self'"],
     'manifest-src': ["'self'"],
     'form-action': ["'self'", ...(supabase ? [supabase.https] : []), ...OAUTH_PROVIDER_HOSTS],

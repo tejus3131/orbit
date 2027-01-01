@@ -18,7 +18,7 @@ export async function addCard(list: Locator, title: string): Promise<void> {
   const listId = await list.getAttribute('data-column');
   await page.getByRole('button', { name: 'Add card', exact: true }).click();
   const form = page.getByRole('dialog', { name: 'New card' });
-  await form.getByLabel('List').selectOption(listId!);
+  await form.getByLabel('List', { exact: true }).selectOption(listId!);
   await form.getByLabel('Title').fill(title);
   await form.getByRole('button', { name: 'Add card' }).click();
   await expect(form).toBeHidden();
@@ -110,13 +110,29 @@ export async function openWorkspace(page: Page): Promise<void> {
   await expect(page.getByPlaceholder('Search boards…')).toBeVisible();
 }
 
-/** From `/home`, into a workspace by its name in the left pane — a client
- *  navigation, so no reload can hide a stale list. */
+/** To the workspace's people, tags or settings, by the menu beside its name. */
+export async function openInWorkspace(
+  page: Page,
+  what: 'People' | 'Tags' | 'Settings',
+): Promise<void> {
+  const pane = page.getByRole('navigation', { name: 'Main' });
+  await pane.getByRole('button', { name: /workspace menu/ }).click();
+  await pane.getByRole('menuitem', { name: what }).click();
+}
+
+/** Into a workspace by its name: its card on Home, or the trail of a page in
+ *  it; from anywhere else by way of Home. All client navigations, so no reload
+ *  can hide a stale list. */
 export async function openFromHome(page: Page, workspace: string): Promise<void> {
-  await page
-    .getByRole('navigation', { name: 'Main' })
-    .getByRole('link', { name: new RegExp(`^${workspace}`) })
-    .click();
+  const name = new RegExp(`^${workspace}`);
+  const way = page
+    .getByRole('list', { name: 'Workspaces' })
+    .or(page.getByRole('navigation', { name: 'You are here' }))
+    .getByRole('link', { name });
+  if (!(await way.first().isVisible())) {
+    await page.getByRole('link', { name: 'Home', exact: true }).first().click();
+  }
+  await way.first().click();
 }
 
 /** Wait until the dashboard's board list is saved on the device. It is

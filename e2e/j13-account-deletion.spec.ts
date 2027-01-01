@@ -8,6 +8,7 @@ import { holdFor } from './support/quiet';
 import { signInWithMagicLink } from './support/auth';
 import { gotoHydrated } from './support/board';
 import { stackQuery, stackSql } from './support/stack';
+import { sayYes } from './support/confirm';
 
 test('asking to delete signs you out; signing in again keeps the account', async ({ page }) => {
   const email = `delete-me-${Date.now().toString(36)}@example.test`;
@@ -23,8 +24,8 @@ test('asking to delete signs you out; signing in again keeps the account', async
 
     await gotoHydrated(page, '/home/data');
     await page.getByRole('button', { name: 'Delete account…' }).click();
-    await page.getByRole('textbox', { name: 'Type delete to confirm' }).fill('delete');
-    await page.getByRole('button', { name: 'Schedule deletion' }).click();
+    await page.getByRole('textbox', { name: 'Type “delete” to confirm' }).fill('delete');
+    await sayYes(page, 'Delete account');
 
     await expect(page).toHaveURL('/auth?deletion=scheduled');
     await expect(page.getByText('Your account will be deleted in 30 days.')).toBeVisible();

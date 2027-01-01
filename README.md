@@ -21,9 +21,9 @@ shared place ([product vision](docs/product/vision.md)).
 
 - **Organize the work** on kanban boards — lists, cards, tags,
   assignees, and priorities, with a timeline on every card
-- **Discuss it where it lives** — board chat and card comments with
-  markdown, @mentions, and notifications; everyone sees changes the
-  moment they happen, with no spinners on edits
+- **Discuss it where it lives** — card comments, board chat, channels and
+  direct messages, with files, @mentions and notifications; everyone sees
+  changes the moment they happen
 - **Bring in agents, on your terms** — connect Claude, Cursor, VS Code,
   or any MCP-compatible agent. OAuth-capable clients sign in through
   Orbit's consent page, where you pick the workspaces and permissions
@@ -32,25 +32,26 @@ shared place ([product vision](docs/product/vision.md)).
   its actions show up in the same timelines and notifications as a
   human's, marked as agent-made
 - **Get back to context fast** — boards and workspace pages reopen
-  instantly from a local cache and refresh in the background
+  from a local copy and refresh in the background; what you opened before
+  can be read without a connection
 
 The full capability story, with the claim discipline behind every line
 above, is in [`docs/product/brand-guidelines.md`](docs/product/brand-guidelines.md)
 and [`docs/product/vision.md`](docs/product/vision.md).
 
-## Free, and recorded
+## Free, and your data stays yours
 
-Orbit is a free service run by one person, with no warranty and no uptime
-promise. In return, it records how it is used: pages, clicks, errors, speed,
-screen recordings with all text hidden, and what connected agents do, linked
-to your account. What you write is never sent to analytics. Use the hosted
-service only if you are okay with that; the
+Orbit is free to use. If you say yes when you sign up, it records how you use it,
+to make it better; say no, and everything works the same. It is open in India, the
+United States and the United Kingdom. What you write is never
+sent to analytics, and nothing is sold. The
 [privacy policy](https://orbit.tejusgupta.dev/privacy) and the
-[terms](https://orbit.tejusgupta.dev/terms) have the details, and
-[ADR-0038](docs/decisions/0038-tracking-with-consent.md) has the reasons.
+[terms](https://orbit.tejusgupta.dev/terms) have the details.
 
 ## Project docs
 
+- [`docs/README.md`](docs/README.md) — the map of every doc, with one spec per
+  feature.
 - [`docs/architecture/overview.md`](docs/architecture/overview.md) — **the locked
   architecture**: layers, decisions, the canonical test, and the phases.
   Read this before contributing anything structural.

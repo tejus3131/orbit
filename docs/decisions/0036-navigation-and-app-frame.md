@@ -1,6 +1,6 @@
 # ADR-0036: One app frame, and the address decides what it shows
 
-**Status:** Accepted · **Date:** 2026-12-08 · **Card:** #166 · **Implementation:** partial (card tabs, expand, pinned results, glances, board keys and channels arrive with the pages in stage 4)
+**Status:** Accepted; its left pane and its opening on the last page are superseded by [ADR-0060](./0060-only-a-workspace-has-a-left-pane.md) · **Date:** 2026-12-08 · **Card:** #166 · **Implementation:** partial (card tabs, expand, pinned results, glances, board keys and channels arrive with the pages in stage 4)
 
 **Type:** Decision · **Owner:** Tejus Gupta · **Describes:** target · **Last verified:** 2026-12-08
 

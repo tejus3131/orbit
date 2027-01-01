@@ -8,6 +8,112 @@ fixes bumps the patch.
 
 ## [Unreleased]
 
+## [0.7.0] - 2027-01-01
+
+### Added
+
+- **Direct messages and channels.** Write to one person, a few people or a whole channel.
+  A channel is open to the workspace or private. Only the people in a direct message or
+  a private channel can read it, not even the owner of the workspace
+- **Files** in comments, chats and on cards: pictures, PDFs, videos and sound. Paste,
+  drop or pick them, and open them large right there. Editing a message can add a file
+  or take one out
+- **Home** is one page with all your workspaces, what needs you, your cards, your messages
+  and new blog posts. Orbit opens there
+- A right-click shows what you can do with a card, message, link, file or page. On a phone,
+  press and hold a message
+- A web link in a message shows the title of its page, and asks before it opens
+- The link of a message, put into another chat, shows that message to everyone there
+- **Message** on a person's card starts a direct message
+- Agents can work in direct messages and channels, if you tick that for a workspace, and
+  can add, read and remove files
+- A page where you start: it asks you to agree to the terms and, as a question of its own,
+  whether Orbit may record how you use it. Everything works the same if you say no. You
+  can change your answer under Your data
+- **Reply** to any message or comment. Your answer shows what it
+  answers, a press on that goes there, and whoever wrote it is told
+- **Copy link** on every message and comment. The link opens the conversation right there
+- A link to a card, board, tag, team, person or message in Orbit shows as its name
+- Agents can reply to one message or comment, and see what a message answers
+- Text shows its formatting while you type, wherever you write: bold is bold and a list is a
+  list. Markdown still works as a shortcut, a link has a small dialog, and pasted
+  Markdown or rich text keeps its format
+- An email now and then with the new blog posts. The same switch in Notifications turns
+  it off
+- Orbit's logo shows what a page is doing: it turns while loading, fills while saving,
+  gets a tick when it worked, and breaks or goes dull when something is wrong
+- The button you press shows that it is working, also when you sign in with Google,
+  GitHub, a passkey or email. A small logo at the top turns for anything else that takes
+  time, and says whether it worked
+- Every error page has its own picture: not found, no access, too fast, broken, offline
+- Where Orbit is not open, every address says so and offers the way to your data, instead of
+  sending you to another page
+- Where Orbit is not open, visitors see what it is and can say they want it in their
+  country. Only the country is counted
+- A blue dot on the browser tab, and a count on the installed app's icon, while you have
+  unread notifications
+
+### Changed
+
+- A person's page shows their open cards, teams and the workspaces you share. A team's page
+  shows its members, boards and open cards, and **Add people** finds someone by name
+- "Around you" loads older activity as you scroll, and Everything, People and Agents stay
+  at the top. Choosing one starts at the newest
+- Every page has the same quiet look: the same titles, rows, buttons and fields, with fewer
+  boxes, in light and dark and on phones
+- An open card, a new card and the board's settings have one calm look. People, tags and
+  links are picked from the same list, with a search field on top and the chosen ones ticked
+- Point at a person, team, tag, card or board anywhere in Orbit and one card tells you the
+  essentials: status, email, members, open cards. It waits for you, so you can copy the email
+  or a link, or open the thing. The keyboard opens it too
+- One top bar on every page, with search, notifications and your picture always in the same
+  place. Only a workspace has a pane on the left, with its boards, channels and
+  direct messages
+- Phones use their whole width: the strip at the side is gone
+- Every notification works the same way: one list by day, with who wrote, where and what.
+  Each chat is one line, and opening it takes you to the message
+- A notification on your phone or computer shows plain words and who wrote them, and goes
+  away once you have read it here
+- Orbit is open in India, the United States and the United Kingdom, for people who are 18 or
+  older. From anywhere else you can still get your data or delete your account
+- Emails to everyone come one at a time, hours apart
+- The privacy policy and the terms are new: they tell who can read your messages, what a
+  shared message shows, and where your data is stored
+- The path at the top names the team, person, tag or connection you are looking at, and so
+  does the browser tab
+- Editing a message shows a mentioned person's current name, and the whole box with Save
+  comes into view
+- Long chats keep still instead of shifting by themselves, and stay at the newest message
+- After you allow or deny an agent, the page says so and stays that way. If a desktop app
+  opened, it tells you that you can close the tab, with a button in case the app didn't open
+- Orbit asks the same way, in one dialog, before anything is deleted, removed, revoked,
+  retired or discarded, and now also before you sign out, revoke an invite, take away
+  someone's access or remove a picture. If it is refused, the dialog says why
+- The website says things more simply, and a visitor on a page that does not exist gets a
+  way to the front page instead of a sign-in
+- The title bar of the installed app is dark or light like the page, not yellow
+
+### Removed
+
+- Workspace colours. Orbit is butter yellow for everyone again
+
+### Fixed
+
+- The website no longer asks visitors whether it may record them
+- When our terms change, a small popup asks you to agree, over the page you opened
+- When something can't be saved, the message says what, not a status number
+- In a panel in your AI app, a mention or a file in a comment shows its name, not its link
+- On a phone, the notification card no longer covers **Allow access**
+- A board you open for the first time shows its shape while it loads, not an empty board
+  marked "View only"
+- When a panel can't be downloaded, only that panel stays closed. The rest keeps working,
+  and opening it again tries again
+- Signing in to allow an agent no longer shows "invalid request" for a moment
+- The notice about notifications that can't be set up has a **Close** button and stays
+  closed. In Brave it names the setting that blocks them
+- New lines typed with **Enter** in a description, or pasted, are kept
+- The description of a board shows its Markdown
+
 ## [0.6.0] - 2026-12-28
 
 ### Added

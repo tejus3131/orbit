@@ -61,7 +61,7 @@ export function NeedsYouMark() {
 /** One link. Opening it never opens or drags the card under it. */
 export function LinkChip(props: ParentProps & { link: CardLink }) {
   return (
-    <span class="inline-flex min-w-0 max-w-48 items-center gap-orb-1 rounded-orb-xs bg-orb-bg-2 align-middle px-1.5 py-0.5 font-medium text-orb-text">
+    <span class="inline-flex min-w-0 max-w-64 items-center gap-orb-1 rounded-orb-xs bg-orb-bg-2 align-middle px-1.5 py-0.5 font-medium text-orb-text">
       <a
         href={props.link.url}
         target="_blank"
@@ -69,6 +69,7 @@ export function LinkChip(props: ParentProps & { link: CardLink }) {
         draggable="false"
         title={props.link.url}
         class={`inline-flex min-w-0 items-center gap-orb-1 rounded-orb-xs hover:underline ${FOCUS}`}
+        data-web-link
         onClick={(event) => event.stopPropagation()}
       >
         <Icon name="link" />

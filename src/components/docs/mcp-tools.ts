@@ -212,7 +212,12 @@ export const TOOLS: { title: string; text: string; tools: Tool[] }[] = [
           "{ items, next_cursor } — the card's comments with author names, author_id = person_id",
         note: 'order: oldest (default) | newest',
       },
-      { name: 'add_comment', args: 'card_id, body, client_op?', returns: 'comment_id' },
+      {
+        name: 'add_comment',
+        args: 'card_id, body, reply_to?, client_op?',
+        returns: 'comment_id',
+        note: 'reply_to: the comment it answers',
+      },
       { name: 'edit_comment', args: 'comment_id, body', returns: '—', note: 'own comments only' },
       {
         name: 'delete_comment',
@@ -228,9 +233,9 @@ export const TOOLS: { title: string; text: string; tools: Tool[] }[] = [
       },
       {
         name: 'post_board_message',
-        args: 'board_id, body, client_op?',
+        args: 'board_id, body, reply_to?, client_op?',
         returns: 'message_id',
-        note: 'posts to the board chat',
+        note: 'reply_to: the message it answers',
       },
       {
         name: 'edit_board_message',
@@ -245,10 +250,82 @@ export const TOOLS: { title: string; text: string; tools: Tool[] }[] = [
         note: "soft delete + tombstone; own, ws owners/admins, team admins on their team's boards",
       },
       {
+        name: 'add_file',
+        args: 'card_id, board_id or conversation_id, on_card?, name, mime, size or content_base64',
+        returns: 'reference; or upload (PUT there, then finish_file)',
+        note: 'images, PDFs 10 MB; video, audio 25 MB; write the reference into a comment or message, or set on_card',
+      },
+      { name: 'finish_file', args: 'file_id', returns: 'reference' },
+      {
+        name: 'get_files',
+        args: 'card_id or file_ids',
+        returns: 'items — name, type, size and a download_url for an hour',
+      },
+      {
+        name: 'remove_file',
+        args: 'file_id',
+        returns: 'removed',
+        note: 'from a card, or one of your own that was not posted',
+      },
+      {
         name: 'set_chat_level',
         args: 'board_id or card_id, level',
         returns: 'level',
         note: 'all | mentions_team (default) | direct | none',
+      },
+    ],
+  },
+  {
+    title: 'Direct messages and channels',
+    text: 'Private talk. Off until you tick it for a connection, or allow everything.',
+    tools: [
+      {
+        name: 'list_conversations',
+        args: 'workspace_id?, unread_only?, open_channels?, cursor?, limit?',
+        returns: '{ items, next_cursor } — newest first, with unread counts',
+      },
+      {
+        name: 'get_conversation',
+        args: 'conversation_id',
+        returns: 'the conversation and everybody in it',
+      },
+      {
+        name: 'list_conversation_messages',
+        args: 'conversation_id, order?, cursor?, limit?',
+        returns: '{ items, next_cursor }',
+        note: 'marks nothing as read',
+      },
+      {
+        name: 'post_conversation_message',
+        args: 'conversation_id, body, reply_to?, client_op?',
+        returns: 'message_id',
+      },
+      { name: 'edit_conversation_message', args: 'message_id, body', returns: 'edited' },
+      { name: 'delete_conversation_message', args: 'message_id', returns: 'deleted' },
+      { name: 'mark_conversation_read', args: 'conversation_id, seq?', returns: 'read_to_seq' },
+      { name: 'set_conversation_level', args: 'conversation_id, level', returns: 'level' },
+      {
+        name: 'open_direct_message',
+        args: 'workspace_id, person_ids',
+        returns: 'conversation_id',
+        note: 'the same people always have the same one',
+      },
+      {
+        name: 'create_channel',
+        args: 'workspace_id, name, topic?, private?, person_ids?',
+        returns: 'conversation_id',
+      },
+      {
+        name: 'update_channel',
+        args: 'conversation_id, name?, topic?, archived?',
+        returns: 'the channel',
+      },
+      { name: 'join_channel', args: 'conversation_id', returns: 'joined' },
+      {
+        name: 'set_channel_person',
+        args: 'conversation_id, person_id, access',
+        returns: 'access',
+        note: 'post | manage | none',
       },
     ],
   },

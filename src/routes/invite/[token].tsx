@@ -10,6 +10,7 @@ import { Show, createSignal, onSettled } from 'solid-js';
 
 import { OfflineNote } from '../../components/OfflineNote';
 import { Button, buttonClass } from '../../components/ui/Button';
+import { OrbitMark } from '../../components/ui/OrbitMark';
 import { Surface } from '../../components/ui/Surface';
 import {
   acceptInvite,
@@ -130,6 +131,7 @@ export default function AcceptInvite(props: RouteProps<'/invite/:token'>) {
             when={!error()}
             fallback={
               <>
+                <OrbitMark state={retryable() ? 'issue' : 'locked'} />
                 <h1 class="text-orb-lg font-semibold">{heading()}</h1>
                 <p role="alert" class="text-orb-md text-orb-danger">
                   {error()}
@@ -156,9 +158,13 @@ export default function AcceptInvite(props: RouteProps<'/invite/:token'>) {
             <Show
               when={invite()}
               fallback={
-                <p role="status" class="text-orb-md text-orb-text-2">
+                <div
+                  role="status"
+                  class="flex flex-col items-center gap-orb-3 text-orb-md text-orb-text-2"
+                >
+                  <OrbitMark state="loading" />
                   {joining() ? 'Joining…' : 'Opening your invitation…'}
-                </p>
+                </div>
               }
             >
               {(offer) => (
@@ -176,7 +182,12 @@ export default function AcceptInvite(props: RouteProps<'/invite/:token'>) {
                     leave.
                   </p>
                   <div class="flex w-full flex-col gap-orb-2">
-                    <Button size="lg" disabled={joining() || offline()} onClick={() => void join()}>
+                    <Button
+                      size="lg"
+                      busy={joining()}
+                      disabled={offline()}
+                      onClick={() => void join()}
+                    >
                       {joining() ? 'Joining…' : 'Join workspace'}
                     </Button>
                     <a href="/home" class={buttonClass('ghost', 'lg')}>

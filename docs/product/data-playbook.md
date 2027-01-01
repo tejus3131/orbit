@@ -56,7 +56,7 @@ which is the failure mode this playbook exists to prevent.
 **The baseline, concretely (recorded when the sink landed):** the window
 opens when the observability PR reaches **production** and runs until
 the first redesign surface ships. The frozen numbers are the
-"Pre-redesign baseline" dashboard tiles — `page_open`/`panel_open`
+"6. People and pages" dashboard tiles — `page_open`/`panel_open`
 p50/p95 by route/panel (the performance "before"), `mutation_echo` p95
 and `sync_resync` by trigger (the "is the architecture holding" before),
 and the North Star inputs (`card_created`, `card_completed`,
@@ -137,41 +137,45 @@ a closed verb allowlist, no PII, ids and counts only. One event per user
 action type with a bounded property schema; split into separate events
 only when funnel semantics differ.
 
-| Event                                         | Properties                                      | Question                                    |
-| --------------------------------------------- | ----------------------------------------------- | ------------------------------------------- |
-| `user_signed_up`                              | `signup_method` (link/passkey/password)         | which auth methods earn their place         |
-| `board_created`                               | `board_id`, `is_from_template`                  | activation                                  |
-| `card_created`                                | `board_id`, `has_description`, `has_due_date`   | core loop flowing                           |
-| `card_moved`                                  | `board_id`, `list_from`, `list_to`              | is work progressing                         |
-| `card_completed`                              | `board_id`, `time_in_list_hours`                | do cards reach Done (task success)          |
-| `comment_created` / `chat_message_sent`       | `board_id`, `message_length_bucket`             | collaboration depth per surface             |
-| `tag_applied` / `filter_used` / `search_used` | kind, board_id                                  | do organization tools earn their UI         |
-| `notification_clicked`                        | kind, `ms_since_created`                        | do notifications drive return visits        |
-| `teammate_invited` / `invite_accepted`        | `board_id`, channel, `days_since_invite`        | the multiplayer aha candidates              |
-| `composer_abandoned`                          | surface, `typed_length_bucket`                  | friction: typed then closed                 |
-| `undo_used`                                   | op kind                                         | regret — a design smell, not a feature stat |
-| `pref_changed`                                | pref, value-bucket                              | users voting with their settings            |
-| `session_summary`                             | duration bucket, action count, surfaces touched | engagement shape, 1/session                 |
+| Event                                   | Properties                                                                                                                                        | Question                                     |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `user_signed_up`                        | none                                                                                                                                              | how many visitors join                       |
+| `welcome_done`                          | `first`, `seconds`, `invited`                                                                                                                     | does the welcome page cost us people         |
+| `tracking_answered`                     | `answer`, `place`                                                                                                                                 | how many say yes, and does asking again work |
+| `board_created`                         | `board_id`, `is_from_template`                                                                                                                    | activation                                   |
+| `card_created`                          | `board_id`, `has_description`, `has_due_date`                                                                                                     | core loop flowing                            |
+| `card_moved`                            | `board_id`, `list_from`, `list_to`                                                                                                                | is work progressing                          |
+| `card_completed`                        | `board_id`, `time_in_list_hours`                                                                                                                  | do cards reach Done (task success)           |
+| `comment_created` / `chat_message_sent` | `board_id`, `message_length_bucket`, `reply`, `files` (how many)                                                                                  | collaboration depth per surface              |
+| `tag_applied`                           | `kind`, `board_id`                                                                                                                                | do tags earn their UI                        |
+| `filter_used`                           | `on` (board, search), `kinds`                                                                                                                     | which filters earn their UI                  |
+| `search_done`                           | `filters`, `has_words`, `results`, `offline`, `ms`; never the words                                                                               | do people find what they look for            |
+| `command_run`                           | `command`, `how` (keys, palette)                                                                                                                  | are shortcuts and the palette used           |
+| `conversation_opened`                   | `kind` (dm, channel), `how` (new); never who or what it is called                                                                                 | do people start private and open talk        |
+| `conversation_message_sent`             | `kind` (dm, channel), `reply`, `files`                                                                                                            | is it used after the first day               |
+| `file_added`                            | `place` (card, comment, board_chat, conversation), `kind` (image, video, audio, pdf, other), `ok`; never its name                                 | are files used, where, and do they fail      |
+| `file_opened`                           | `kind`                                                                                                                                            | are files looked at in Orbit                 |
+| `link_opened`                           | `kind` (message, shared_message, web_preview); never the address                                                                                  | do links between messages and previews help  |
+| `link_copied`                           | `of` (page, message, file)                                                                                                                        | do people pass things on                     |
+| `menu_used`                             | `on` (card, message, comment, link, row, page), `item`, `how` (right_click, hold, button, click). An item that can hold a name is sent as `other` | is the menu found, and what is it for        |
+| `push_opened`                           | none                                                                                                                                              | do phone notifications bring people back     |
+| `notification_clicked`                  | kind, `ms_since_created`                                                                                                                          | do notifications drive return visits         |
+| `teammate_invited` / `invite_accepted`  | `board_id`, channel, `days_since_invite`                                                                                                          | the multiplayer aha candidates               |
+| `card_form_closed`                      | `sent`, `had_text`, `seconds`                                                                                                                     | friction: typed then closed                  |
+| `undo_used`                             | none                                                                                                                                              | regret: a design smell, not a feature stat   |
+| `setting_changed`                       | `setting`, `value`                                                                                                                                | users voting with their settings             |
+| `session_summary`                       | duration bucket, action count, surfaces touched                                                                                                   | engagement shape, 1/session                  |
 
 Backend-captured where possible (ad blockers, accuracy); frontend for
 interaction journeys where partial data is acceptable. Version events
 (`_v2`) instead of mutating meaning — historical comparability is worth
 more than a tidy name.
 
-**Provisional until the surfaces exist.** Affordance-dependent events
-(`composer_abandoned`, `undo_used`, `pref_changed`) are confirmed,
-renamed, or dropped when the redesign fixes what those affordances
-actually are. Live today: the foundation sink (`card_created`,
-`card_completed`, `chat_message_sent`, `teammate_invited`) plus the
-five the #225 drift close added — `board_created` (the dashboard
-create), `card_moved` (the drag's own move op, never a drop's heals),
-`tag_applied` (`kind: card` — the drawer's tag input),
-`notification_clicked` (toast and bell; an OS-level push click carries
-a URL only and doesn't count) and `invite_accepted` (`channel` is null
-— the send channel is the inviter's fact; `days_since_invite` from the
-invite row). The rest of the table (`user_signed_up`,
-`comment_created`, `filter_used`, `search_used`, …) follows the
-redesigned surfaces, one PR behind them.
+**Not sent yet:** `session_summary`, and
+`time_in_list_hours` on `card_completed` (always empty). Everything else in the
+table is live. `notification_clicked` is a click in the app; a tap on a phone
+notification is `push_opened`. In `invite_accepted`, `channel` is empty, because
+only the person who invited knows it.
 
 ## What we deliberately do not track
 

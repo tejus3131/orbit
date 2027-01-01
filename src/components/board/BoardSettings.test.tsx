@@ -3,9 +3,10 @@
 // keep the switch exactly as it was. The server function (updateBoard) and
 // MCP update_board enforce the same rule — this pins the UI half.
 import { describe, expect, it, vi } from 'vitest';
-import { render } from '@solidjs/testing-library';
+import { fireEvent, render } from '@solidjs/testing-library';
 import { flush } from 'solid-js';
 
+import { closeQuestion, question } from '../../lib/confirm';
 import { BoardSettings } from './BoardSettings';
 import type { Member, WorkspaceDetail } from '../../lib/workspaces';
 import type { CardView, ListRow } from '../../lib/boards';
@@ -39,8 +40,13 @@ const detail = (): WorkspaceDetail => ({
   teamAccess: {},
 });
 
-const harness = (over: { isWsAdmin: boolean; accessDelegation: boolean }) => {
+const harness = (over: {
+  isWsAdmin: boolean;
+  accessDelegation: boolean;
+  access?: 'edit' | 'view' | null;
+}) => {
   const onToggleDelegation = vi.fn();
+  const onChangeAccess = vi.fn();
   const utils = render(() => (
     <BoardSettings
       boardId={BOARD_ID}
@@ -52,15 +58,14 @@ const harness = (over: { isWsAdmin: boolean; accessDelegation: boolean }) => {
       onToggleDelegation={onToggleDelegation}
       detail={detail()}
       meId={MEMBER_ID}
-      deleting={false}
       error={null}
       onError={vi.fn()}
       onTeamAccessChanged={vi.fn()}
       onRename={vi.fn()}
       onDescribe={vi.fn()}
-      onEffectiveAccess={() => null}
-      onIsGrantable={() => false}
-      onChangeAccess={vi.fn()}
+      onEffectiveAccess={() => over.access ?? null}
+      onIsGrantable={() => over.access !== undefined}
+      onChangeAccess={onChangeAccess}
       onRetire={vi.fn()}
       onClose={vi.fn()}
       cardCount={0}
@@ -69,7 +74,7 @@ const harness = (over: { isWsAdmin: boolean; accessDelegation: boolean }) => {
       onUnresolve={vi.fn()}
     />
   ));
-  return { utils, onToggleDelegation };
+  return { utils, onToggleDelegation, onChangeAccess };
 };
 
 // ── member view: the switch is gone, a status line remains (#115) ─────────
@@ -109,7 +114,7 @@ describe('BoardSettings mention access — workspace admin', () => {
     flush();
 
     const toggle = utils.getByRole('switch');
-    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(toggle).toBeChecked();
     expect(utils.container.textContent).toContain('Anyone with access can grant board access');
     expect(utils.container.textContent).toContain('the author can let them in directly');
   });
@@ -125,5 +130,42 @@ describe('BoardSettings mention access — workspace admin', () => {
     off.utils.getByRole('switch').click();
     flush();
     expect(off.onToggleDelegation).toHaveBeenCalledWith(true);
+  });
+});
+
+// ── taking access away asks first (ADR-0047) ──────────────────────────────
+
+const take = (utils: ReturnType<typeof harness>['utils']) =>
+  fireEvent.change(utils.getByLabelText('Access for Morgan Member'), { target: { value: '' } });
+
+describe('BoardSettings access — None', () => {
+  it('asks before it takes access away', () => {
+    const { utils, onChangeAccess } = harness({
+      isWsAdmin: true,
+      accessDelegation: true,
+      access: 'edit',
+    });
+    take(utils);
+    flush();
+    expect(onChangeAccess).not.toHaveBeenCalled();
+    expect(question()?.action).toBe('Remove access');
+    // Not taken yet, so the list still says what they have.
+    expect(utils.getByLabelText('Access for Morgan Member')).toHaveValue('edit');
+    void question()?.run();
+    expect(onChangeAccess).toHaveBeenCalledWith(MEMBER_ID, null);
+    closeQuestion();
+    flush();
+  });
+
+  it('does nothing when None is already shown: the list may be an old saved copy', () => {
+    const { utils, onChangeAccess } = harness({
+      isWsAdmin: true,
+      accessDelegation: true,
+      access: null,
+    });
+    take(utils);
+    flush();
+    expect(onChangeAccess).not.toHaveBeenCalled();
+    expect(question()).toBeNull();
   });
 });

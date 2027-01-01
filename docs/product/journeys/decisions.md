@@ -25,7 +25,7 @@ says what changed. Architecture decisions also get an ADR when built.
 | M7  | Lists collapse, per person per workspace                                                                                                           | not everyone needs every stage                            | a board-wide setting                                                |
 | M8  | A Home page after signing in, **Needs you** first                                                                                                  | opening straight on a board is disorienting               | open on last board (the earlier proposal); feed first; boards first |
 | M9  | The bell is what's for you; Home adds context                                                                                                      | one read state, no second inbox                           | fully separate; Home replacing the bell                             |
-| M10 | A fresh open shows Home with **Continue**; refresh restores                                                                                        | both intents served                                       | always resume; resume if away under 30 minutes                      |
+| M10 | A fresh open shows Home; refresh restores                                                                                                          | both intents served                                       | always resume; resume if away under 30 minutes                      |
 | M11 | `⌘K` palette for everything; **See all results** pins them                                                                                         | quick jumps stay quick, digging has a list                | palette only; search panel only                                     |
 | M12 | A card or chat expands over the middle                                                                                                             | focus without losing the menu                             | whole window; resize only                                           |
 | M13 | Single-key shortcuts, with an off switch                                                                                                           | speed, accessibly                                         | modifier-only; no switch                                            |
@@ -45,13 +45,13 @@ says what changed. Architecture decisions also get an ADR when built.
 | M27 | Agents need a separate permission for DMs, off by default                                                                                          | least access                                              | DMs with the chat permission                                        |
 | M28 | The next production release waits for P0 to P9, done and verified                                                                                  | ship the redesign as one product                          | releasing in parts                                                  |
 | M29 | Icons are Phosphor duotone; elevation and motion follow Material 3                                                                                 | friendly and calm                                         | outline or plain filled icons; no motion on menus                   |
-| M30 | Signed-in pages share one frame; the address decides the left pane                                                                                 | one place for each thing                                  | a layout per page                                                   |
+| M30 | Signed-in pages share one frame and width; only a workspace has a left pane (ADR-0060)                                                             | one place for each thing                                  | a layout per page                                                   |
 | M31 | `/` is the landing page for everyone; the app is at `/home`                                                                                        | one address for visitors, one for work                    | `/` for both; `/dashboard`                                          |
 | M32 | `/home` is across workspaces; `/w/:ws` is what is happening in one, with the feed                                                                  | two different questions                                   | one Home per workspace                                              |
 | M33 | Sign-in is `/auth` (signed-out only); terms and privacy are `/terms` and `/privacy`; every other address needs a session and returns after sign-in | one short public set, everything else behind the door     | `/sign-in`, `/legal/*`                                              |
 | M34 | A thing in a workspace has one address under it: `/w/:ws/b/:id`, `/p/:id`, `/t/:id`, later `/c/:id`; short forms resolve to it                     | the address always says where you are                     | `/b/:id` as canonical                                               |
 | M35 | A shared link is `/s/:code`, the address squeezed into about 50 characters, nothing stored                                                         | short enough to paste anywhere, nothing to leak or expire | a link table (needs a migration; later, if codes must be shorter)   |
-| M36 | Orbit opens on the last page you were on, kept on the device                                                                                       | back to work, not back to a menu                          | always Home                                                         |
+| M36 | Orbit opens on Home, on every device (ADR-0060)                                                                                                    | an overview first; the same on a phone and the web        | the last page you were on (until 1 Jan 2027)                        |
 
 ## Recommended, waiting for your word
 
@@ -71,10 +71,10 @@ says what changed. Architecture decisions also get an ADR when built.
 
 ## Defaults taken, still changeable
 
-| #   | Question         | Taken                       |
-| --- | ---------------- | --------------------------- |
-| O8  | Phone navigation | side rail                   |
-| O9  | Card tabs        | Details, Comments, Activity |
+| #   | Question         | Taken                            |
+| --- | ---------------- | -------------------------------- |
+| O8  | Phone navigation | button in the top bar (ADR-0048) |
+| O9  | Card tabs        | Details, Comments, Activity      |
 
 ## Ruled out by research
 

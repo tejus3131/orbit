@@ -12,7 +12,8 @@ import { Match, Show, Switch, createMemo } from 'solid-js';
 import { getMe } from '../../lib/auth';
 import { brand } from '../../lib/brand';
 import { ACCOUNT_SECTION_LABELS } from '../../components/frame/account-sections';
-import { ACCOUNT_SECTIONS, type AccountSection } from '../../lib/nav/addresses';
+import { ACCOUNT_SECTIONS, HOME, type AccountSection } from '../../lib/nav/addresses';
+import { AccountNav } from '../../components/frame/AccountNav';
 import { Page } from '../../components/frame/Page';
 import { CursorSwitch } from '../../components/frame/CursorSwitch';
 import { SingleKeysSwitch } from '../../components/frame/SingleKeysSwitch';
@@ -23,14 +24,15 @@ import { ThemePicker } from '../../components/ThemePicker';
 import { StatusPage } from '../../components/StatusPage';
 import { PanelBoundary } from '../../components/PanelBoundary';
 import { OfflineFallback } from '../../components/OfflineFallback';
+import { BackLink } from '../../components/frame/BackLink';
 import { Section } from '../../components/profile/Section';
 import { PictureNameSection } from '../../components/profile/PictureNameSection';
-import { WorkspaceColoursSection } from '../../components/profile/WorkspaceColoursSection';
 import { PriorityColorsSection } from '../../components/profile/PriorityColorsSection';
 import { McpConnectionsSection } from '../../components/profile/McpConnectionsSection';
 import { PasskeySection } from '../../components/profile/PasskeySection';
 import { SecuritySection } from '../../components/profile/SecuritySection';
 import { AgentNoticesSection } from '../../components/profile/AgentNoticesSection';
+import { DeviceNoticesSection } from '../../components/profile/DeviceNoticesSection';
 import { NewsEmailsSection } from '../../components/profile/NewsEmailsSection';
 import { WorkHoursSection } from '../../components/profile/WorkHoursSection';
 import { TrackingSection } from '../../components/profile/TrackingSection';
@@ -72,23 +74,25 @@ export default function AccountPage(props: RouteProps<'/home/:section'>) {
       {(profile) => (
         <Show when={section()} fallback={<StatusPage variant="404" />}>
           {(name) => (
-            <Page width="2xl">
+            <Page>
               <Title>
                 {ACCOUNT_SECTION_LABELS[name()].label} - {brand.name}
               </Title>
-              <h1 class="text-orb-xl font-semibold text-orb-text">
-                {ACCOUNT_SECTION_LABELS[name()].label}
-              </h1>
+              <BackLink href={HOME} to="Home" />
+              <h1 class="text-orb-xl font-semibold text-orb-text">Your account</h1>
+              <p class="mb-orb-4 truncate text-orb-sm text-orb-text-2">{profile().email}</p>
+              <AccountNav current={name()} />
+              <h2 class="sr-only">{ACCOUNT_SECTION_LABELS[name()].label}</h2>
 
               {/* The page's one panel boundary (card #118): a failure in the
                   sections below keeps the header and the sign-out escape. */}
               <PanelBoundary name="profile" route="profile">
-                <div class="mt-orb-4 space-y-orb-4">
+                <div>
                   <Switch>
                     <Match when={name() === 'profile'}>
                       <PictureNameSection profile={profile} />
-                      <p class="text-orb-sm text-orb-text-3">
-                        Signed in as {profile().email} · member since{' '}
+                      <p class="border-t border-orb-line pt-orb-4 text-orb-sm text-orb-text-3">
+                        Member since{' '}
                         {new Date(profile().created_at).toLocaleDateString(undefined, {
                           month: 'long',
                           year: 'numeric',
@@ -96,27 +100,30 @@ export default function AccountPage(props: RouteProps<'/home/:section'>) {
                       </p>
                     </Match>
                     <Match when={name() === 'notifications'}>
+                      <DeviceNoticesSection />
                       <AgentNoticesSection />
                       <WorkHoursSection />
                       <NewsEmailsSection />
                     </Match>
                     <Match when={name() === 'appearance'}>
-                      <Section title="Theme">
-                        <p class="mb-orb-3 text-orb-text-2">
-                          Defaults to your system, follows you across devices, and switches
-                          everywhere instantly.
-                        </p>
+                      <Section
+                        title="Theme"
+                        hint="Defaults to your system, follows you across devices, and switches everywhere instantly."
+                      >
                         <ThemePicker theme={() => profile().theme} />
                       </Section>
-                      <WorkspaceColoursSection />
                       <PriorityColorsSection on={profile().priority_colors} />
                       <Section title="Keyboard and cursor">
-                        <SingleKeysSwitch />
-                        <CursorSwitch />
+                        <div class="flex flex-col items-start gap-orb-1">
+                          <SingleKeysSwitch />
+                          <CursorSwitch />
+                        </div>
                       </Section>
                     </Match>
                     <Match when={name() === 'security'}>
-                      <PasskeyPrompt profile={profile} />
+                      <div class="mt-orb-4 empty:hidden">
+                        <PasskeyPrompt profile={profile} />
+                      </div>
                       <PasskeySection profile={profile} />
                       <SecuritySection />
                     </Match>
@@ -127,7 +134,7 @@ export default function AccountPage(props: RouteProps<'/home/:section'>) {
                       <YourDataSection />
                       <TrackingSection />
                       <DangerZone />
-                      <p class="text-orb-sm text-orb-text-3">
+                      <p class="border-t border-orb-line pt-orb-4 text-orb-sm text-orb-text-3">
                         {brand.name} v{APP_VERSION} ({COMMIT_SHA})
                       </p>
                     </Match>

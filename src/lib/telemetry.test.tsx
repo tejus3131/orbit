@@ -27,6 +27,8 @@ import {
   telemetryCacheAccess,
   type TelemetryRuntime,
 } from './telemetry';
+import { fileKind } from './file-refs';
+import { menuItemName } from './menu-item-name';
 import { perfEnd, perfStart } from './perf';
 import { createRoot, flush } from 'solid-js';
 import { createEngine, type OpSpec } from './sync';
@@ -88,15 +90,30 @@ describe('behavior events', () => {
   it('chat_message_sent buckets lengths — never a raw length', () => {
     const { runtime, captured } = fakeRuntime();
     setTelemetryRuntimeForTests(runtime);
-    captureChatMessageSent({ boardId: 'b1', length: 10 });
-    captureChatMessageSent({ boardId: 'b1', length: 500 });
-    captureChatMessageSent({ boardId: 'b1', length: 5000 });
+    captureChatMessageSent({ boardId: 'b1', length: 10, reply: true, files: 2 });
+    captureChatMessageSent({ boardId: 'b1', length: 500, reply: true, files: 2 });
+    captureChatMessageSent({ boardId: 'b1', length: 5000, reply: true, files: 2 });
     expect(captured.map((c) => c.properties.message_length_bucket)).toEqual([
       'short',
       'long',
       'huge',
     ]);
-    expect(captured[0].properties.board_id).toBe('b1');
+    expect(captured[0].properties).toMatchObject({ board_id: 'b1', reply: true, files: 2 });
+  });
+
+  it('sends a fixed menu line by name, and never a name somebody wrote', () => {
+    expect(menuItemName('Copy link')).toBe('Copy link');
+    expect(menuItemName('Stack under “Secret plan”')).toBe('other');
+  });
+
+  it('names a kind of file, never the file', () => {
+    expect(['image/png', 'application/pdf', 'video/mp4', 'text/x', ''].map(fileKind)).toEqual([
+      'image',
+      'pdf',
+      'video',
+      'other',
+      'other',
+    ]);
   });
 
   it('teammate_invited records the delivering channel', () => {

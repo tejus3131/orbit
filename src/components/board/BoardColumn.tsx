@@ -4,9 +4,12 @@ import { For, Show, createEffect, createMemo, createSignal } from 'solid-js';
 
 import { CardFace } from './CardFace';
 import { Icon } from '../ui/Icon';
+import { Input } from '../ui/Input';
 import { Menu, type MenuItem } from '../ui/Popover';
+import { openOnRightClick, type PointerItem } from '../ui/pointer-menu';
 import { FOCUS } from '../ui/styles';
 import { PendingBadge } from '../PendingBadge';
+import { askFirst } from '../../lib/confirm';
 import { type RemoteDrag } from '../../lib/presence';
 import { type CardView, type ListRow } from '../../lib/boards';
 import { warmCardStreams } from '../../lib/prefetch';
@@ -24,10 +27,10 @@ import { type Member } from '../../lib/workspaces';
 const CARD = 'rounded-orb-md border bg-orb-surface p-orb-3 text-orb-md shadow-orb-1';
 const GHOST = `pointer-events-none shrink-0 border-orb-line opacity-70 ${CARD}`;
 const PEER = `pointer-events-none relative shrink-0 border-2 border-orb-warning ${CARD}`;
-const SLOT = 'shrink-0 rounded-orb-md border-2 border-dashed border-orb-accent-strong bg-orb-sel';
+const SLOT = 'shrink-0 rounded-orb-md border-2 border-orb-accent-strong bg-orb-sel';
 const PEER_SLOT =
-  'flex shrink-0 items-center justify-center rounded-orb-md border-2 border-dashed border-orb-warning bg-orb-warning-tint';
-const PEER_LABEL = 'truncate px-orb-2 text-orb-xs font-medium text-orb-text';
+  'flex shrink-0 items-center justify-center rounded-orb-md border-2 border-orb-warning bg-orb-warning-tint';
+const PEER_LABEL = 'truncate px-orb-2 text-orb-sm font-medium text-orb-text';
 const PEER_TAG =
   'absolute -top-2 left-2 rounded-orb-full bg-orb-warning-tint px-1.5 py-0.5 text-orb-xs font-medium text-orb-text';
 const FINISHES = 'Cards moved here are finished';
@@ -73,6 +76,8 @@ export function BoardColumn(props: {
   onOpenCard: (cardId: string, clientOp: string | null) => void;
   /** Resolve (hide) the card — the time capsule's delete (0059). */
   onResolveCard: (cardId: string) => void;
+  /** What a right-click on a card offers. */
+  cardMenu?: (cardId: string) => readonly PointerItem[];
   /** Per-device collapse state (a preference — "hide the done pile"). */
   collapsed: boolean;
   /** Everything in its column is collapsed too. */
@@ -87,7 +92,6 @@ export function BoardColumn(props: {
   onToggleCollapse: () => void;
 }) {
   const [renaming, setRenaming] = createSignal(false);
-  const [confirming, setConfirming] = createSignal(false);
 
   // #267 rule 4 — the app already knows this delete will be refused (a
   // list with OPEN cards can't be deleted, #268): say why before the
@@ -265,6 +269,7 @@ export function BoardColumn(props: {
         section = el;
       }}
       data-column={props.list.id}
+      data-menu-row
       class={[
         'group/list relative flex flex-col rounded-orb-lg bg-orb-bg-1',
         strip() ? 'min-h-24 w-10 flex-1 basis-0' : 'w-[85vw] max-w-72',
@@ -272,7 +277,7 @@ export function BoardColumn(props: {
         // A folded list shows no slot for the card held over it.
         { 'ring-2 ring-orb-accent-strong': props.collapsed && props.dropHint !== null },
         { 'opacity-50': !!props.moving },
-        { 'animate-pulse': props.isTemp, 'flash-revert': props.wasReverted(props.list.id) },
+        { 'orb-pulse': props.isTemp, 'flash-revert': props.wasReverted(props.list.id) },
       ]}
       onDragOver={(event) => {
         if (!props.dragging) return;
@@ -301,7 +306,7 @@ export function BoardColumn(props: {
           class={`flex min-h-0 flex-1 flex-col items-center gap-orb-2 rounded-orb-lg py-orb-2 text-orb-text-3 hover:bg-orb-bg-2 hover:text-orb-text ${FOCUS}`}
         >
           <Icon name="caret-right" />
-          <span class="text-orb-xs tabular-nums">{total()}</span>
+          <span class="text-orb-sm tabular-nums">{total()}</span>
           {finishesMark()}
           <span class="min-h-0 truncate text-orb-md font-semibold text-orb-text [writing-mode:vertical-rl]">
             {props.list.name}
@@ -330,11 +335,10 @@ export function BoardColumn(props: {
                   setRenaming(false);
                 }}
               >
-                <input
+                <Input
                   name="name"
                   aria-label="List name"
                   value={props.list.name}
-                  class="w-full px-2 py-0.5 text-sm font-semibold"
                   autofocus
                   onBlur={() => setRenaming(false)}
                   onKeyDown={(event) => {
@@ -362,7 +366,7 @@ export function BoardColumn(props: {
                   {props.list.name}
                 </button>
               </Show>
-              <span class="text-orb-xs tabular-nums text-orb-text-3">
+              <span class="text-orb-sm tabular-nums text-orb-text-2">
                 {props.cards.length === total() ? total() : `${props.cards.length} of ${total()}`}
               </span>
               {finishesMark()}
@@ -390,40 +394,36 @@ export function BoardColumn(props: {
                 />
               </span>
             </Show>
-            <Show
-              when={!confirming()}
-              fallback={
-                <button
-                  type="button"
-                  class="rounded-orb-sm bg-orb-danger-tint px-1.5 py-0.5 text-orb-xs font-medium text-orb-danger"
-                  onClick={() => props.onRemove()}
-                >
-                  Sure?
-                </button>
-              }
-            >
-              <Show when={props.canEdit}>
-                <button
-                  type="button"
-                  aria-disabled={openBlocked() ? 'true' : undefined}
-                  title={
-                    openBlocked()
-                      ? 'This list still has open cards — move or resolve them first'
-                      : 'Delete list'
-                  }
-                  aria-label="Delete list"
-                  class={[
-                    HEAD_BUTTON,
-                    'opacity-0 hover:text-orb-danger group-hover/list:opacity-100 focus-visible:opacity-100',
-                    openBlocked()
-                      ? 'pointer-events-none group-hover/list:opacity-40 pointer-coarse:opacity-40'
-                      : 'pointer-coarse:opacity-100',
-                  ]}
-                  onClick={() => setConfirming(true)}
-                >
-                  <Icon name="x" />
-                </button>
-              </Show>
+            <Show when={props.canEdit}>
+              <button
+                type="button"
+                aria-disabled={openBlocked() ? 'true' : undefined}
+                title={
+                  openBlocked()
+                    ? 'This list still has open cards — move or resolve them first'
+                    : 'Delete list'
+                }
+                aria-label="Delete list"
+                class={[
+                  HEAD_BUTTON,
+                  'opacity-0 hover:text-orb-danger group-hover/list:opacity-100 focus-visible:opacity-100',
+                  openBlocked()
+                    ? 'pointer-events-none group-hover/list:opacity-40 pointer-coarse:opacity-40'
+                    : 'pointer-coarse:opacity-100',
+                ]}
+                onClick={() =>
+                  !openBlocked() &&
+                  askFirst({
+                    title: `Delete “${props.list.name}”?`,
+                    body: 'The list goes away for everyone on this board.',
+                    note: "This can't be undone. Its finished cards stay, with their history.",
+                    action: 'Delete list',
+                    run: () => props.onRemove(),
+                  })
+                }
+              >
+                <Icon name="x" />
+              </button>
             </Show>
           </div>
         </header>
@@ -437,7 +437,7 @@ export function BoardColumn(props: {
           // windowed long column is a real scroll region — arrows and
           // PgUp/PgDn must move it without a pointer.
           tabindex="0"
-          class="flex flex-1 flex-col gap-2 overflow-y-auto p-orb-2"
+          class="flex flex-1 flex-col gap-orb-2 overflow-y-auto p-orb-2"
           onScroll={onCardsScroll}
         >
           {/* Windowed rendering (card #139): long columns render a window
@@ -490,7 +490,7 @@ export function BoardColumn(props: {
                 >
                   {/* A peer's card in flight: their live preview clone —
                     amber-ringed with the mover's name, so viewers watch
-                    the card itself move. Dashed fallback when this view
+                    the card itself move. Plain fallback when this view
                     can't see the card (e.g. a still-materializing temp).
                     Skipped when the local ghost already occupies the slot. */}
                   <Show
@@ -538,6 +538,15 @@ export function BoardColumn(props: {
                   }}
                   onDragEnd={props.onDragEnd}
                   onClick={() => props.onOpenCard(card.id, card.client_op)}
+                  onContextMenu={(event) =>
+                    openOnRightClick(event, {
+                      label: `Card ${card.title}`,
+                      on: 'card',
+                      items: () => props.cardMenu?.(card.id) ?? [],
+                      about: event.currentTarget,
+                      from: event.currentTarget,
+                    })
+                  }
                   tabindex="0"
                   onKeyDown={(event) => {
                     if (event.key !== 'Enter' || event.target !== event.currentTarget) return;

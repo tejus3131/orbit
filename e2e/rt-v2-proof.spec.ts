@@ -31,6 +31,7 @@ import {
 } from './support/rt-raw';
 import { authFile, BOARDS } from './support/seed';
 import { stackSql } from './support/stack';
+import { takeAccess } from './support/confirm';
 
 // The default page is the ROW-7 OBSERVER: a v2-wired member seat. The
 // rt v2 forcing mock admits MIA only (the flag's test targeting), so the
@@ -97,13 +98,10 @@ test('row 5 — removing a member: 0 events to the removed client (rotate ignore
     const olivia = await pageAs(browser, ownerState);
     await gotoHydrated(olivia, privatePath);
     await liveBoard(olivia).getByTitle('Board settings — name, description, member access').click();
-    const miaRow = olivia.locator('li').filter({ hasText: 'Mia Member' });
+    const miaRow = olivia.locator('li:not(nav li)').filter({ hasText: 'Mia Member' });
     await expect(miaRow).toBeVisible();
-    await miaRow.getByRole('button', { name: 'None', exact: true }).click();
-    await expect(miaRow.getByRole('button', { name: 'None', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    await takeAccess(olivia, miaRow);
+    await expect(miaRow.getByRole('combobox')).toHaveValue('');
 
     // The commit landed: the removed member's version read stops
     // returning rows (RLS hides the scope — the gate's own signal). The
@@ -323,17 +321,13 @@ test('row 7 — socket killed mid-burst: the board converges within 10 s via the
   await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
   await expect(page.getByText('Seed card 1').first()).toBeVisible();
   await liveBoard(page).getByTitle('Board chat').click();
-  await expect(
-    page.locator('[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]'),
-  ).toBeVisible();
+  await expect(page.locator('[data-placeholder^="Message "]')).toBeVisible();
 
   // ── the driver (Olivia): a 10-change burst through the real write path
   const olivia = await pageAs(browser, ownerState);
   await gotoHydrated(olivia, `/b/${BOARDS.roadmap}`);
   await liveBoard(olivia).getByTitle('Board chat').click();
-  const composer = olivia.locator(
-    '[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]',
-  );
+  const composer = olivia.locator('[data-placeholder^="Message "]');
   const post = async (body: string) => {
     await composer.click();
     await composer.type(body);

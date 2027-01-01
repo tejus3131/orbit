@@ -19,8 +19,10 @@ The public site's own journeys are in [Public site and email](./public.md).
 
 **Wants:** in, with the least typing. **From:** landing, a shared link, an
 invite, an agent's consent page.
-**Today:** email link, Google, GitHub or passkey; no password. A new email
-account is named after the start of the address.
+**Today:** two forms on one page. New people take Google, GitHub or an email link; a
+passkey is for coming back. After the first sign-in the
+[welcome page](../features/welcome-and-consent.md) asks for a name, a picture and the
+terms, then goes on to the invitation or the app.
 **Proposed:** one screen, the same for new and returning. After the first
 sign-in: **"What should we call you?"**, already filled. Then C2 or D1.
 Offer a passkey after the first card, not before.

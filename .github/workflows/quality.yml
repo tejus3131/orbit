@@ -92,6 +92,8 @@ jobs:
               # the build emits, and wrangler.jsonc is what it emits from.
               - 'wrangler.jsonc'
               - 'scripts/boot-worker.mjs'
+              - 'scripts/boot-links.mjs'
+              - 'workers/**'
               # The client job's own gate scripts: a change to a gate must
               # re-run the job that gate lives in (#159 — the lighthouse
               # gate shipped green on a PR that never ran it).
@@ -115,6 +117,7 @@ jobs:
               # pgTAP suites (pnpm test:db) run in the server job.
               - 'supabase/tests/**'
               - 'src/server/**'
+              - 'workers/**'
               - 'src/lib/**'
               - 'src/types/**'
               - 'env.ts'

@@ -14,9 +14,9 @@
 import { Page } from '../../../../components/frame/Page';
 import { Title } from '@solidjs/meta';
 import { useNavigate, type RouteProps } from '@solidjs/router';
-import { Show, createMemo, createSignal, onCleanup } from 'solid-js';
+import { Show, createMemo, createSignal, lazy, onCleanup } from 'solid-js';
 
-import { TagEventFeed } from '../../../../components/tags/TagEventFeed';
+import { LazyPanel, PanelWaiting } from '../../../../components/LazyPanel';
 import { TagHeader } from '../../../../components/tags/TagHeader';
 import { createTagEdit } from '../../../../components/tags/tag-edit';
 import { createTagFeed } from '../../../../components/tags/tag-feed';
@@ -24,8 +24,9 @@ import { cachePut, cachedStream } from '../../../../lib/cache';
 import { useEntities } from '../../../../lib/entity-store';
 import type { WorkspaceRt } from '../../../../lib/workspaces/rt-detail';
 import { useOffline } from '../../../../lib/use-offline';
-import { Skeleton } from '../../../../components/ui/Feedback';
+import { EntityLoading } from '../../../../components/members/EntityHeader';
 import { tagsPath } from '../../../../lib/nav/addresses';
+import { namePage } from '../../../../lib/nav/page-name';
 import { getMe } from '../../../../lib/auth';
 import { createEngine } from '../../../../lib/sync';
 import { createWorkspaceRelay } from '../../../../lib/workspace-relay';
@@ -44,6 +45,9 @@ import {
   type WorkspaceDetail,
 } from '../../../../lib/workspaces';
 import { brand } from '../../../../lib/brand';
+
+// Its own file: the header stands before the history is even asked for.
+const TagEventFeed = lazy(() => import('../../../../components/tags/TagEventFeed'));
 
 export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>) {
   // The rt v2 workspace source (card #291, the only path since #296): the
@@ -122,6 +126,10 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
   // on ANY surface — here, the board, another tab — lands as one store
   // write and this page's heading, chips, and links move in that frame.
   const tag = createMemo(() => entities.tagById(props.params.tagId) ?? null);
+  namePage(
+    () => props.params.tagId,
+    () => (tag() ? `#${tag()?.name}` : null),
+  );
   const isAdmin = () => detail()?.myRole === 'owner' || detail()?.myRole === 'admin';
 
   // ── the relay: the author announces saved renames; receivers write ─────
@@ -190,16 +198,9 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
   });
 
   return (
-    <Page width="3xl">
+    <Page>
       <Title>{tag() ? `#${tag()?.name} - ${brand.name}` : `Tag - ${brand.name}`}</Title>
-      <Show
-        when={detail()}
-        fallback={
-          <div role="status" aria-label="Loading tag">
-            <Skeleton class="h-8 w-48" />
-          </div>
-        }
-      >
+      <Show when={detail()} fallback={<EntityLoading label="Loading tag" />}>
         <>
           <TagHeader
             tag={tag()}
@@ -210,19 +211,26 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
             offline={offline()}
             edit={edit}
           />
-          <TagEventFeed
-            queryInput={feed.queryInput()}
-            onQueryInput={feed.onQueryInput}
-            windowDays={feed.windowDays()}
-            setWindowDays={feed.setWindowDays}
-            query={feed.query()}
-            offline={offline()}
-            events={feed.events()}
-            busy={feed.busy()}
-            done={feed.done()}
-            feedError={feed.feedError()}
-            attachSentinel={feed.attachSentinel}
-          />
+          <LazyPanel
+            name="tag-events"
+            route="tag"
+            what="the tag’s history"
+            waiting={<PanelWaiting />}
+          >
+            <TagEventFeed
+              queryInput={feed.queryInput()}
+              onQueryInput={feed.onQueryInput}
+              windowDays={feed.windowDays()}
+              setWindowDays={feed.setWindowDays}
+              query={feed.query()}
+              offline={offline()}
+              events={feed.events()}
+              busy={feed.busy()}
+              done={feed.done()}
+              feedError={feed.feedError()}
+              attachSentinel={feed.attachSentinel}
+            />
+          </LazyPanel>
         </>
       </Show>
     </Page>

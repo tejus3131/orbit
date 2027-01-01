@@ -29,6 +29,13 @@ export const GET: APIHandler = async (event: APIEvent) => {
     .eq('id', user.id)
     .maybeSingle();
 
+  // What they agreed to, and when (0175, ADR-0044).
+  const { data: consents } = await supabase
+    .from('account_consents')
+    .select('*')
+    .eq('account_id', user.id)
+    .maybeSingle();
+
   // Memberships + the workspaces they point at (RLS shows peers' rows —
   // filter to the caller's own, the same rule every roster read applies).
   const { data: memberships } = await supabase
@@ -82,6 +89,7 @@ export const GET: APIHandler = async (event: APIEvent) => {
       email: user.email,
       created_at: user.created_at,
       profile,
+      consents,
     },
     workspaces,
     memberships,

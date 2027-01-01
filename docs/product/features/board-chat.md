@@ -1,6 +1,6 @@
 # Feature: Board chat
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-08 · **Describes:** current · **Cards:** #173, #118, #230
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2027-01-01 · **Describes:** current · **Cards:** #173, #118, #230
 **Purpose:** A conversation attached to each board, for people and agents: posting, editing, deleting with tombstones, unread state, and notification levels.
 
 ## What it does (user's words)
@@ -29,6 +29,22 @@ board's chat is for me."
   delete is a **tombstone**, not a vanishing row: `deleted_at`,
   `deleted_by`, and `deleted_as` (`author` | `owner` | `admin` |
   `team_admin`) are kept, and the body is blanked on read.
+- **Answer:** `messages.reply_to` names the message it answers, in the same
+  chat only (`set_message_place`, `0177`). The answer shows its author and one
+  line of its text as they are now; a deleted one shows no text
+  (`src/lib/quote.ts`, [ADR-0051](../../decisions/0051-answers-quote-and-links-name.md)).
+  A press on it goes there, loading older pages when needed. Its author gets a
+  `reply` notification.
+- **Web links:** the first two in a message show the site and title of their page
+  (`src/components/board/LinkPreviews.tsx`, [ADR-0052](../../decisions/0052-links-show-where-they-lead.md)).
+- **Files:** pick, paste or drop images, PDFs, video and audio, at most five a
+  message. Stored as `[name](file:<id>)` (`src/lib/files.ts`, `0178`,
+  [ADR-0053](../../decisions/0053-files-are-written-like-mentions.md)).
+  Each opens large in a window with "Copy link" and "Download"; a browser that
+  draws no PDFs offers a tab instead (`src/components/files/FileLarge.tsx`). The
+  link is `/f/<id>` and works for whoever can read the message.
+- **Editing** takes files out and adds others (`MessageEdit.tsx`). One taken out
+  is deleted from storage once the change is saved.
 - **Unread:** the read position is a message number per person and
   channel (`channel_state.last_read_seq`), which only moves forward.
   The screens still speak in times (`get_chat_seen` / `mark_chat_seen`);
@@ -50,21 +66,20 @@ The board's channel (`channels`, kind `board`) holds `messages`
 (`author` is a person team; `body`, `seq`, `client_op`, `edited_at`,
 `deleted_*`, `agent`, `connection_name`). `channel_state` keeps each person's level and read
 position. One function, `user_channel_access`, answers what a person may
-do ([ADR-0032](../../decisions/0032-every-conversation-is-a-channel.md)).
+do ([ADR-0032](../../decisions/0032-every-conversation-is-a-channel.md)). Channels and direct messages use the same tables and the same screen parts ([their spec](./conversations.md)).
 
 ## Web surface
 
 The **Chat** tab of the board's side panel (`BoardChat.tsx`). Deep link
-`?chat=1`. Notification level menu (`ChatPrefMenu.tsx`). The unread dot
-on the chat button. The panel reads the board topic's `chat` slice (the
-latest 100 messages, `boardChatSnapshot`). It doesn't open its own
+`?chat=1`; `?chat=<message>` lands on one message. **Reply**, **Copy link**, edit and delete are in one bar on the row (`message-reply.tsx`), and in its menu on a right-click or a long press. Notification level menu (`ChatPrefMenu.tsx`). The unread dot
+on the chat button. The panel reads the board topic's `chat` slice (the latest 100 messages, `boardChatSnapshot`) and loads older ones as one scrolls up. It stays at the newest message when something above it grows, such as a link preview (`src/components/board/chat/scroll.ts`). It doesn't open its own
 channel.
 
 ## MCP surface
 
 `post_board_message`, `edit_board_message`, `delete_board_message`,
 `list_board_messages` (paginated by `seq`, `order` from either end, with
-author names), `set_chat_level` (what notifies you). Permission group `chat`
+author names and `reply_to`), `set_chat_level` (what notifies you). Permission group `chat`
 (post, edit own, delete own).
 
 ## Network & failure behaviour
@@ -87,13 +102,10 @@ missing or inaccessible message answers a typed `NotFoundError`
 
 ## Telemetry
 
-`chat_message_sent` (`board_id`, length bucket), fired when the echo
+`chat_message_sent` (`board_id`, length bucket, whether it is a reply, how
+many files), fired when the echo
 retires. `board-chat-open` perf mark → `panel_open`.
 
 ## Known gaps
 
 - **Composer polish** (#173): see the card for the open composer issues.
-- **The web shows only the latest 100 messages.** `boardChatSnapshot`
-  limits to 100, and `BoardChat.tsx` has no scroll-back. Full history is
-  reachable only through MCP `list_board_messages`.
-- No per-panel error boundary yet (#118).

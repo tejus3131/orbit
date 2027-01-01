@@ -18,6 +18,7 @@ import routes from 'virtual:file-routes';
 // path beats the ad-blocker blocklists that match *.posthog.com.
 import { anyBuild } from './server/any-build';
 import { authGuard } from './server/auth-guard';
+import { countryGate } from './server/countries';
 import { forwards } from './server/forwards';
 import { isAppPath } from './lib/nav/addresses';
 import { posthogProxy } from './server/posthog-proxy';
@@ -36,7 +37,13 @@ import { shellRoute } from './server/shell';
 // public/_headers covers the static-asset layer the middleware never sees
 // (the braces). App routes carry no SEO value and leak board/workspace
 // titles into SERPs if indexed.
-const NOINDEX_PREFIXES = ['/invite/', '/unsubscribe/', '/mcp/authorize', '/playground'] as const;
+const NOINDEX_PREFIXES = [
+  '/welcome',
+  '/invite/',
+  '/unsubscribe/',
+  '/mcp/authorize',
+  '/playground',
+] as const;
 
 const noindexAppRoutes: StartMiddleware = (event, next) => {
   const path = new URL(event.request.url).pathname;
@@ -61,6 +68,8 @@ export default [
   // lists it under unknown paths — it must never bounce to sign-in), and
   // the signed-out shell is exactly what the service worker precaches.
   shellRoute,
+  // After the shell, which a device keeps and shows wherever it is later.
+  countryGate,
   forwards,
   authGuard,
   createAPIHandler(routes),

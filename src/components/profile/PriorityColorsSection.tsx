@@ -1,6 +1,7 @@
 import { Show, createSignal } from 'solid-js';
 
 import { choosePriorityColors } from '../../lib/priority-colors';
+import { track } from '../../lib/telemetry';
 import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
 import { Switch } from '../ui/Choice';
@@ -19,6 +20,7 @@ export function PriorityColorsSection(props: { on: boolean }) {
     setFailed(false);
     try {
       await choosePriorityColors(next);
+      track('setting_changed', { setting: 'priority_colors', value: next });
     } catch {
       setFailed(true);
     } finally {
@@ -28,11 +30,15 @@ export function PriorityColorsSection(props: { on: boolean }) {
   };
 
   return (
-    <Section title="Cards">
-      <p class="mb-orb-3 text-orb-text-2">
-        Give each priority its own card colour, so urgent work stands out on a board. Only you see
-        it, on all your devices.
-      </p>
+    <Section
+      title="Cards"
+      hint={
+        <>
+          Give each priority its own card colour, so urgent work stands out on a board. Only you see
+          it, on all your devices.
+        </>
+      }
+    >
       <div class="flex flex-wrap items-center gap-orb-3">
         <Switch
           label="Colour cards by priority"

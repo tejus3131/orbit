@@ -9,8 +9,10 @@ import { describe, expect, it } from 'vitest';
 import {
   ACCOUNT_ENTITIES,
   BASELINE_OPS,
+  BY_DEFAULT,
   WORKSPACE_ENTITIES,
   capSelection,
+  defaultWorkspaceSelection,
   emptySelection,
   normalizeSelection,
   opsToWorkspaceSelection,
@@ -320,7 +322,7 @@ describe('access entity: grant vs request', () => {
 });
 
 // ── null stored ops (review round 2) ───────────────────────────────────────
-// updateConnectionPermissions returns null when a cap strips EVERYTHING;
+// updateConnectionPermissions returns null when a cap strips BY_DEFAULT;
 // workspaceOpsToSelection must tolerate it — the empty selection, never a
 // crash (same path legacy tokens with null workspace_ops take).
 
@@ -434,10 +436,11 @@ describe('capWorkspaceOps', () => {
 // store for an owner with everything ticked — every workspace entity op
 // plus the baseline pair — so a taxonomy change that forgets the SQL
 // side fails here instead of shipping an auto-grant that lags behind.
+// Private talk is not in "everything", so not in this grant either (ADR-0056).
 describe('SQL parity — orb_workspace_ops_all() ↔ the taxonomy', () => {
   const expected = [
     ...new Set([
-      ...WORKSPACE_ENTITIES.flatMap((entity) => entity.actions.flatMap((action) => action.ops)),
+      ...BY_DEFAULT.flatMap((entity) => entity.actions.flatMap((action) => action.ops)),
       ...BASELINE_OPS,
     ]),
   ].sort();
@@ -466,11 +469,36 @@ describe('SQL parity — orb_workspace_ops_all() ↔ the taxonomy', () => {
     ].sort();
   })();
 
-  it('the SQL constant is the taxonomy full grant (same ops, same count)', () => {
+  it('a workspace an agent makes comes with all but private talk', () => {
     expect(
       sqlOps,
       'public.orb_workspace_ops_all() is defined in supabase/migrations',
     ).not.toBeNull();
     expect(sqlOps).toEqual(expected);
+  });
+});
+
+describe('private talk', () => {
+  const OPS = WORKSPACE_ENTITIES.find((entity) => entity.id === 'conversations')!.actions.flatMap(
+    (action) => action.ops,
+  );
+  const has = (s: PermissionSelection) =>
+    workspaceOps(s.workspaces[WS] ?? {}).some((op) => OPS.includes(op));
+  const cap = { role: 'owner' as const, canCreateBoards: true };
+
+  it('is in no default, and in every "everything"', () => {
+    expect(has({ workspaces: { [WS]: defaultWorkspaceSelection() }, account: {} })).toBe(false);
+    const reads = toggleWorkspaceInSelection(emptySelection(), WS, cap);
+    const all = toggleWorkspaceInSelection(reads, WS, cap);
+    expect([has(reads), has(all)]).toEqual([false, true]);
+    expect(all.workspaces[WS]!.conversations).toHaveLength(5);
+    // All of it is on: the next press turns it off.
+    expect(toggleWorkspaceInSelection(all, WS, cap).workspaces[WS]).toBeUndefined();
+  });
+
+  it('is ticked by its own name', () => {
+    const reads = toggleWorkspaceInSelection(emptySelection(), WS, cap);
+    const talks = toggleEntityInSelection(reads, 'workspaces', WS, 'conversations', cap);
+    expect(talks.workspaces[WS]!.conversations).toEqual(['read']);
   });
 });

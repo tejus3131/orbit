@@ -98,7 +98,7 @@ The journeys, one file each:
 | `j1-sign-in.spec.ts`              | J1 — magic-link sign-in, board deep link after sign-in                                                                                                              |
 | `j2-mcp-consent.spec.ts`          | J2 — MCP consent → code → PAT exchange → RPC calls → revoke                                                                                                         |
 | `j3-board-crud.spec.ts`           | J3 — create board/list/card → edit → move → resolve                                                                                                                 |
-| `j4-chat-comments.spec.ts`        | J4 — chat mention, comment citation, edit, two-step delete                                                                                                          |
+| `j4-chat-comments.spec.ts`        | J4 — chat mention, comment citation, edit, delete after the question                                                                                                |
 | `j5-invite-access.spec.ts`        | J5 — invite accept joins live; blocked mention → access grant                                                                                                       |
 | `j6-tag-rename.spec.ts`           | J6 — one tag rename must reach the board chips and the tags hub with **zero** refetches; both journeys are known expected failures today                            |
 | `canonical-card-rename.spec.ts`   | the card-level canonical (#134): one card title rename reaches the board face, the open drawer and a board-chat citation chip with **zero** observer network calls  |
@@ -108,6 +108,8 @@ The journeys, one file each:
 | `j10-perf-baseline.spec.ts`       | J10 — the perf journey: dashboard → board → card → chat → back + a warm reopen; emits `perf-journey.json` (marks, Server-Timing, budgets)                           |
 | `j11-a11y-axe.spec.ts`            | J11 — axe-core over every journey page, signed out and signed in; serious/critical violations fail unless allow-listed (#163)                                       |
 | `j14-navigation.spec.ts`          | J14 — the frame: back and refresh keep the address's page and panel, old addresses forward, the palette and go keys (#166)                                          |
+| `j17-welcome.spec.ts`             | J17 — a new account by email, the welcome page, an invitation after it, changed terms, and a country Orbit is not open in                                           |
+| `j18-progress.spec.ts`            | J18 — Google, GitHub and email sign-in, a save and a page change that take time, and what a failure and a wrong address look like                                   |
 | `net-matrix.spec.ts`              | the network-condition matrix (#151): offline, slow 3G, flaky hops, reconnect and expired sessions over the core journeys — its own project, `pnpm test:e2e:network` |
 
 J6 is the canonical test from [`ui-data.md`](../architecture/ui-data.md):

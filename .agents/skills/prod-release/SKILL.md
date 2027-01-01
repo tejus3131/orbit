@@ -18,6 +18,9 @@ of truth it distills.
   and the smoke probe passed. Never release from a red preview.
 - Every merged PR's required checks were green (they were, or the
   merge would have been blocked).
+- No open Dependabot pull request and no open security alert
+  (`docs/runbooks/ci-cd.md` → Dependencies). Merge or fix them first, and
+  check if a hold in `.github/dependabot.yml` can go.
 - You are `tejus3131` — the `production` environment's required
   approver.
 
@@ -54,6 +57,19 @@ the branch is PR-only, and the release PR tracks `preview` live, so it
 picks the bump up without new commits. The deploy then tags `vX.Y.Z`
 and publishes CHANGELOG.md's section as the GitHub Release notes
 automatically (`docs/runbooks/ci-cd.md` → Releases).
+
+## 1c. Choose the emails
+
+Ask the maintainer, and write only what they choose
+(`docs/runbooks/ci-cd.md` → W12):
+
+- **Release email:** none by default. If they want one:
+  `node scripts/release.mjs email`, then edit it for people.
+- **Blog email:** only when there are new posts and it is time for one:
+  `node scripts/release.mjs blog-email`.
+- **Policy email:** only when the terms or the privacy policy changed.
+
+After the deploy, each email waits in its own `send-emails` run.
 
 ## 2. Open the release PR — base `main`, head `preview`
 

@@ -1,12 +1,13 @@
 // The "Update ready" chip — the visible half of the outbox-aware SW
 // update flow (lib/sw-update.ts). A new worker version installs and
-// waits; this chip appears (bottom-right, passive — never a modal) and
+// waits; this chip appears (under the top bar, where it covers no text box, passive — never a modal) and
 // offers "Update now". The outbox rule is enforced in sw-update.ts: with
 // pending edits, the update applies when the outbox drains even if the
 // user never clicks; the button is the explicit-consent path.
 import { Show, createSignal, onSettled } from 'solid-js';
 
 import { applySwUpdate, onSwUpdate, swUpdateState, type SwUpdateState } from '../lib/sw-update';
+import { Button } from './ui/Button';
 
 export function SwUpdateChip() {
   const [waiting, setWaiting] = createSignal(swUpdateState().waiting);
@@ -21,16 +22,11 @@ export function SwUpdateChip() {
 
   return (
     <Show when={waiting()}>
-      <div class="fixed bottom-16 right-4 z-[60] flex items-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs shadow-2xl dark:border-neutral-700 dark:bg-neutral-900">
-        <span class="font-medium text-neutral-700 dark:text-neutral-200">Update ready</span>
-        <button
-          type="button"
-          class="rounded-lg bg-orb-accent px-2.5 py-1 font-semibold text-orb-on-accent hover:bg-orb-accent-hover disabled:opacity-60"
-          disabled={applying()}
-          onClick={updateNow}
-        >
+      <div class="fixed top-14 right-orb-4 z-[60] flex items-center gap-orb-3 rounded-orb-md border border-orb-line bg-orb-surface-2 py-orb-2 pr-orb-2 pl-orb-4 text-orb-md text-orb-text shadow-orb-2">
+        <span class="font-medium">Update ready</span>
+        <Button size="sm" busy={applying()} onClick={updateNow}>
           {applying() ? 'Updating…' : 'Update now'}
-        </button>
+        </Button>
       </div>
     </Show>
   );

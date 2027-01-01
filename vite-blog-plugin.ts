@@ -4,6 +4,8 @@
 import { Marked } from 'marked';
 import type { Plugin } from 'vite';
 
+import { lightOf } from './src/lib/blog-pictures';
+
 export type PostMeta = {
   title: string;
   description: string;
@@ -51,7 +53,15 @@ export function blogPlugin(): Plugin {
         `<div class="prose-code"><div><span>${lang === 'bash' ? 'Terminal' : (lang ?? '')}</span><button type="button" data-copy>Copy</button></div><pre tabindex="0"><code>${escapeHtml(text)}</code></pre></div>`,
       // Every picture is made at this size (scripts/generate-blog-art.mjs).
       image: ({ href, text, title }) =>
-        `<figure><img src="${href}" alt="${escapeHtml(text)}" width="1600" height="840" loading="lazy" decoding="async">${title ? `<figcaption>${escapeHtml(title)}</figcaption>` : ''}</figure>`,
+        `<figure>${[
+          ['dark', href],
+          ['light', lightOf(href)],
+        ]
+          .map(
+            ([theme, src]) =>
+              `<img data-on="${theme}" src="${src}" alt="${escapeHtml(text)}" width="1600" height="840" loading="lazy" decoding="async">`,
+          )
+          .join('')}${title ? `<figcaption>${escapeHtml(title)}</figcaption>` : ''}</figure>`,
     },
   });
   return {

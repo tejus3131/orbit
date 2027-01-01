@@ -181,6 +181,8 @@ export const world: {
   member: string;
   /** The member's person team in ws1 — what content points at. */
   memberPerson: string;
+  /** The owner's, who every connection here works for. */
+  ownerPerson: string;
   ws1: string;
   ws2: string;
   board: string;
@@ -212,6 +214,7 @@ export const world: {
   owner: OWNER,
   member: MEMBER,
   memberPerson: '',
+  ownerPerson: '',
   ws1: '',
   ws2: '',
   board: '',
@@ -300,6 +303,7 @@ export async function seedWorld(allOps: string[]): Promise<void> {
   world.ws2 = ws2.workspace_id as string;
   await psql(`select public.join_workspace('${world.ws1}', '${MEMBER}', 'member')`);
   world.memberPerson = await psql(`select public.person_of('${world.ws1}', '${MEMBER}')`);
+  world.ownerPerson = await psql(`select public.person_of('${world.ws1}', '${OWNER}')`);
 
   // The in-scope world (ws1)…
   world.board = (await exec('create_board', { name: 'Contract board', workspace_id: world.ws1 }))

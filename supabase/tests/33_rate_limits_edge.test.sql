@@ -73,7 +73,7 @@ language sql as $$
   where limit_name = p_limit and subject_key = p_key
 $$;
 
-select plan(21);
+select plan(24);
 
 -- ── 1. the ceilings the accepted list names ───────────────────────────────
 -- The seed relaxed every row; pin the real numbers for this
@@ -172,6 +172,19 @@ select is(pg_temp.svc($$public.rate_limit_take_keyed('sign_in_email', null)$$), 
 select is((select count(*) from public.rate_limit_keyed_counters
            where subject_key in ('', 'unknown') or subject_key is null), 0::bigint,
           'the keyless calls left no counter rows');
+
+-- ── link previews (0180): a person, and everybody together ────────────────
+select is(
+  (select string_agg(limit_name || ' ' || window_kind || ' ' || subject_kind, ', ' order by limit_name, window_kind)
+   from public.rate_limits where limit_name like 'link_preview%'),
+  'link_preview day person, link_preview minute person, link_preview_site day site',
+  'opened pages are counted for a person and for everybody');
+update public.rate_limits set max_count = 1 where limit_name = 'link_preview_site';
+delete from public.rate_limit_keyed_counters where limit_name = 'link_preview_site';
+select is(pg_temp.svc($$public.rate_limit_take_keyed('link_preview_site', 'all')$$), '0',
+          'below the ceiling for everybody a page is opened');
+select is(pg_temp.svc($$public.rate_limit_take_keyed('link_preview_site', 'all') > 0$$), 'true',
+          'above it none is, whoever asks');
 
 select finish();
 rollback;

@@ -13,13 +13,15 @@ import {
 } from 'solid-js';
 import type { StatusVariant } from './lib/errors/status-variant';
 import { Router } from './router';
-import { forwardAddress, isAppPath } from './lib/nav/addresses';
+import { forwardAddress, isAppPath, needsTerms, welcomeHref } from './lib/nav/addresses';
 import { installHistory } from './lib/nav/history';
 import { forgetPlaces } from './lib/nav/places';
 import { PublicHeader } from './components/PublicHeader';
-import { endServerSession, getMe } from './lib/auth';
+import { endServerSession, getMe, signOut } from './lib/auth';
 import { isAuthRequired } from './lib/auth-required';
 import { clearSentTo } from './lib/signin-sent';
+import { closedCountry } from './lib/closed-country';
+import { neverAccepted } from './lib/consent-rules';
 import { signInHref } from './lib/next-path';
 import { isShellDocument } from './lib/offline-query';
 import { connectivity, onConnectivityChange } from './lib/offline-state';
@@ -52,7 +54,9 @@ import { TrackingNotice } from './components/TrackingNotice';
 import { SwUpdateChip } from './components/SwUpdateChip';
 import { ConnectionBanner } from './components/ConnectionBanner';
 import { QueuePanel } from './components/QueuePanel';
+import { question } from './lib/confirm';
 import { OfflineToast, showOfflineToast } from './components/OfflineToast';
+import { PageLoading } from './components/ui/Feedback';
 import { installOfflineBoardGuard } from './lib/offline-board-guard';
 import { createInstallCardGate } from './components/InstallCard';
 // The perf debug panel (?perf=1) — a devtool, so it ships as its own
@@ -76,6 +80,13 @@ import './app.css';
 
 // Before the router writes its first entry (ADR-0036).
 installHistory();
+
+// Instead of everything below, where Orbit is not open. Nobody else loads it.
+const ClosedApp = lazy(() => import('./components/closed/ClosedApp'));
+
+const ConfirmHost = lazy(() =>
+  import('./components/ConfirmHost').then((m) => ({ default: m.ConfirmHost })),
+);
 
 // The frame is its own chunk: public pages do not pay for it.
 const Frame = lazy(() => import('./components/frame/Frame'));
@@ -126,14 +137,6 @@ function AppBoundaryError(props: {
   );
 }
 
-function RouteLoading() {
-  return (
-    <div role="status" class="p-6 text-sm text-neutral-500 dark:text-neutral-400">
-      Loading…
-    </div>
-  );
-}
-
 // The install affordance — engagement-gated, dismissible, its own lazy
 // chunk (perf rule 9). The gate below is what arms the chunk: an
 // ungated mount would load it on every route (InstallCard.tsx explains
@@ -151,6 +154,18 @@ export default function App() {
         // Router context — App's body is outside it.
         const me = createMemo(() => getMe());
         const location = useLocation();
+        // Where Orbit is not open (ADR-0046) nothing below exists: the router
+        // makes a page, and starts its reads, only when `props.children` is
+        // drawn. Decided once: the document says it and it never changes.
+        if (closedCountry()) {
+          return (
+            <Loading fallback={<PageLoading />}>
+              <ClosedApp me={me} signOut={signOut}>
+                {props.children}
+              </ClosedApp>
+            </Loading>
+          );
+        }
         // The app's one entity store (L2): every surface reads entities
         // through its selectors. Created here — once per app on the
         // client, once per request on the server (module state would leak
@@ -299,6 +314,8 @@ export default function App() {
         // Signed-in pages live in the frame; the offline shell holds no
         // route, so it only decides once it has hydrated.
         const framed = () => routeReady() && isAppPath(location.pathname);
+        // On a phone these cards cover the consent page's Allow button.
+        const asking = () => location.pathname === '/mcp/authorize';
         // Old addresses forward (the server does it for page loads).
         const moved = () => forwardAddress(location.pathname, location.search);
         createEffect(
@@ -307,9 +324,19 @@ export default function App() {
             if (to) navigate(to, { replace: true });
           },
         );
+        // Nobody uses the app before they agreed to the terms once. A new
+        // sign-in is sent there by the server; this catches everyone else. A page
+        // load, not a move inside the app: the answer often comes while this page
+        // is still hydrating, and its frame would stay above the new page.
+        createEffect(
+          () => needsTerms(location.pathname) && neverAccepted(me()),
+          (first) => {
+            if (first) window.location.replace(welcomeHref(location.pathname + location.search));
+          },
+        );
         const page = () => (
-          <Loading fallback={<RouteLoading />}>
-            <Show when={routeReady() && !moved()} fallback={<RouteLoading />}>
+          <Loading fallback={<PageLoading />}>
+            <Show when={routeReady() && !moved()} fallback={<PageLoading />}>
               {/* The route boundary (card #118's tier 2): a route error
                 renders the branded page with Retry / Go back / Copy error
                 ID, the frame around it stays interactive. */}
@@ -364,7 +391,7 @@ export default function App() {
                     </div>
                   }
                 >
-                  <Loading fallback={<RouteLoading />}>
+                  <Loading fallback={<PageLoading />}>
                     <Frame me={me}>{page()}</Frame>
                   </Loading>
                 </Show>
@@ -375,7 +402,7 @@ export default function App() {
                 <Loading fallback={null}>
                   <Show when={me()}>
                     <NotificationFeed />
-                    <PushSetup />
+                    <PushSetup quiet={asking()} />
                     {/* The offline predownload (#259): quiet save-ahead,
                       mounted with its session-gated siblings. The session
                       is read inside its own effect compute, never here. */}
@@ -385,7 +412,9 @@ export default function App() {
                 {/* The SW update chip — app-wide, not auth-gated (the update
                   applies whenever it's safe, signed in or not). */}
                 <SwUpdateChip />
-                <TrackingNotice />
+                <Loading fallback={null}>
+                  <TrackingNotice me={me} signOut={signOut} />
+                </Loading>
                 {/* The offline banner — passive, never blocks editing. */}
                 <ConnectionBanner />
                 {/* The offline queue panel (#258) — the banner (offline)
@@ -397,10 +426,19 @@ export default function App() {
                 <QueuePanel />
                 {/* The offline toast (card #255) — quiet "can't open" notes. */}
                 <OfflineToast />
+                {/* The one question before anything is taken away (ADR-0047).
+                  The frame has its own; a public page loads it when asked. */}
+                <Show when={mounted() && !framed() && question()}>
+                  <Errored fallback={null}>
+                    <Loading fallback={null}>
+                      <ConfirmHost />
+                    </Loading>
+                  </Errored>
+                </Show>
                 {/* The install affordance — its lazy chunk loads only when
                   the gate can actually show something (an armed prompt,
                   or iOS instructions), never on a cold public-page visit. */}
-                <Show when={mounted() && installCard() && !trackingNoticeOpen()}>
+                <Show when={mounted() && installCard() && !trackingNoticeOpen() && !asking()}>
                   <InstallCard />
                 </Show>
                 {/* The perf debug panel (?perf=1) — a devtool, mounted app-wide. */}

@@ -1,15 +1,6 @@
 // The bell: the count, the live inbox behind it, and what each action in the
 // panel does. The panel itself is a lazy chunk (inbox/InboxPanel).
-import {
-  Loading,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  lazy,
-  onCleanup,
-  onSettled,
-} from 'solid-js';
+import { Show, createEffect, createMemo, createSignal, lazy, onCleanup, onSettled } from 'solid-js';
 import { useLocation, useNavigate } from '@solidjs/router';
 
 import {
@@ -18,27 +9,32 @@ import {
   markNotificationSeen,
   type NotificationRow,
 } from '../lib/notifications';
-import { isChatRow, hrefToPath, notificationHref } from '../lib/notification-text';
+import { isTalkRow, hrefToPath, notificationHref } from '../lib/notification-place';
 import { isRowSeen, markSeenOptimistic, markUnseenOptimistic } from '../lib/inbox-seen';
 import { stampBoardChatSeen } from '../lib/board-chat-seen';
 import { markSeen } from '../lib/seen';
-import { setInboxRows } from '../lib/inbox-rows';
+import { setInboxOpen, setInboxRows } from '../lib/inbox-rows';
 import type { InboxGroup } from '../lib/inbox-groups';
 import { inviteTokenOf } from '../lib/invite-link';
 import { openGlance, type Glance } from '../lib/nav/glance';
 import { cachedStream, type CancellableStream } from '../lib/cache';
+import { clearShown, showUnread } from '../lib/unread-mark';
 import { useOffline } from '../lib/use-offline';
 import { getMe } from '../lib/auth';
 import { captureNotificationClicked } from '../lib/telemetry';
 import { armNotifCardJourney } from '../lib/notif-journey';
 import type { InboxActions } from './inbox/InboxItem';
 import type { InboxView } from './inbox/InboxPanel';
+import { LazyPanel, PanelWaiting } from './LazyPanel';
+import { INBOX_FRAME } from './inbox/frame';
 import { Icon } from './ui/Icon';
 import { FOCUS } from './ui/styles';
 
 const InboxPanel = lazy(() => import('./inbox/InboxPanel'));
 /** Fetched once the page is idle, so the bell opens offline too. */
 const warmPanel = () => void import('./inbox/InboxPanel').catch(() => {});
+
+const ASKS = new Set<NotificationRow['kind']>(['access_request', 'invite']);
 
 export function NotificationBell() {
   const navigate = useNavigate();
@@ -62,11 +58,8 @@ export function NotificationBell() {
   const [rows, setRows] = createSignal<NotificationRow[]>([]);
   const [open, setOpen] = createSignal(false);
   const [view, setView] = createSignal<InboxView>({
-    all: false,
+    unread: false,
     filter: 'all',
-    open: null,
-    kept: [],
-    chat: false,
   });
   const [ready, setReady] = createSignal(false);
   const [failed, setFailed] = createSignal(false);
@@ -113,8 +106,6 @@ export function NotificationBell() {
   let glance: Glance | null = null;
 
   const show = () => {
-    // A new visit keeps only what is still expanded.
-    setView((now) => ({ ...now, kept: now.open ? [now.open] : [] }));
     glance = openGlance(() => setOpen(false));
     setOpen(true);
   };
@@ -182,7 +173,17 @@ export function NotificationBell() {
     return () => window.removeEventListener('keydown', onKey, true);
   });
 
-  const unread = () => allRows().filter((row) => !isChatRow(row) && !isRowSeen(row));
+  const unread = () => allRows().filter((row) => !isRowSeen(row));
+
+  // The tab and the installed app's icon, for when Orbit is not in front.
+  createEffect(
+    () => unread().length,
+    (count) => showUnread(count),
+  );
+  createEffect(open, (is) => void setInboxOpen(is));
+  onCleanup(() => setInboxOpen(false));
+  createEffect(unread, (rows) => void clearShown(rows));
+  onCleanup(() => showUnread(0));
 
   // The badge's exact visible text (it caps at "9+"). The accessible name
   // must contain it: with a count showing, the button's visible text is
@@ -216,7 +217,7 @@ export function NotificationBell() {
   /** Reading a chat/mention row clears its on-screen indicator too:
    *  the board chat's dot and the card's unseen-comments badge. */
   const clearIndicators = (row: NotificationRow) => {
-    if (row.kind !== 'chat' && row.kind !== 'mention' && row.kind !== 'comment') return;
+    if (!isTalkRow(row)) return;
     if (row.card_id) markSeen(row.card_id, Number.MAX_SAFE_INTEGER);
     // The board stamp advances to the notification's instant (server
     // clock) — never the client's wall clock, which could run fast and
@@ -240,23 +241,16 @@ export function NotificationBell() {
   const actions: InboxActions = {
     meId: () => me()?.id ?? null,
     offline,
-    toggle: (group: InboxGroup) => {
-      const opening = view().open !== group.key;
-      setView((now) => ({
-        ...now,
-        open: opening ? group.key : null,
-        kept: [...now.kept, group.key],
-      }));
-      // Expanding reads it (decision O1); offline nothing is written.
-      if (opening && !offline()) readRows(group.rows);
-    },
     read: (group) => readRows(group.rows),
     unread: (group) => {
       markUnseenOptimistic(...group.rows);
-      setView((now) => ({ ...now, open: null, kept: now.kept.filter((key) => key !== group.key) }));
       for (const row of group.rows) void markNotificationSeen(row.id, false).catch(() => {});
     },
-    goTo,
+    open: (group) => {
+      // Opening reads it, but a question stays new until it is answered.
+      if (!offline()) readRows(group.rows.filter((row) => !ASKS.has(row.kind)));
+      goTo(group.rows[0]!);
+    },
     inviteAnswer: (row) => inviteAnswers()[row.id] ?? null,
     answerInvite: (row, state) => {
       // Lock every row carrying the same invite token: a re-invite made
@@ -296,7 +290,17 @@ export function NotificationBell() {
       </button>
 
       <Show when={open()}>
-        <Loading fallback={null}>
+        <LazyPanel
+          name="inbox"
+          route="app"
+          what="your notifications"
+          onFail={close}
+          waiting={
+            <aside aria-label="Notifications" class={INBOX_FRAME}>
+              <PanelWaiting />
+            </aside>
+          }
+        >
           <InboxPanel
             rows={allRows()}
             ready={ready()}
@@ -314,7 +318,7 @@ export function NotificationBell() {
               load: () => void loadMore(),
             }}
           />
-        </Loading>
+        </LazyPanel>
       </Show>
     </div>
   );

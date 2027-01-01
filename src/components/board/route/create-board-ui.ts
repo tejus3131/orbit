@@ -7,7 +7,6 @@
 // deep-link effects (they call switchPanel), so they stayed here.
 // Called synchronously from the route's setup, so every signal/effect/
 // memo keeps its owner and creation order.
-import { createHoverCard } from '../../../lib/hover-card';
 import { installMouseDrag } from '../../../lib/mouse-drag';
 import { useLocation, useNavigate, type RouteProps } from '@solidjs/router';
 import { createEffect, createSignal, onCleanup, onSettled, untrack } from 'solid-js';
@@ -191,8 +190,6 @@ export function createBoardUi(
     },
   );
 
-  // Detail hover cards over @mentions and #citations.
-  const { hover, setHover, cardRef: hoverCardRef } = createHoverCard();
   // Cross-board reference targets — every card the viewer can reach
   // outside this board. Feeds the # menu's cross-card chips AND the
   // accessibleCardIds privacy gate, so it must be loaded with the BOARD,
@@ -443,7 +440,6 @@ export function createBoardUi(
   };
   const switchPanel = (tab: BoardTab | null) => {
     if (!tab) return close();
-    setHover(null);
     show(tab === 'chat' ? { chat: '1' } : { [tab]: true }, panel() !== null);
   };
   const setPanel = switchPanel;
@@ -598,9 +594,6 @@ export function createBoardUi(
     setDropHint,
     openCardId,
     setOpenCardId,
-    hover,
-    setHover,
-    hoverCardRef,
     crossCards,
     workspaceBoards,
     openCardOp,

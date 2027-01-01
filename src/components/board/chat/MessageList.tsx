@@ -8,11 +8,18 @@ import { For, Show } from 'solid-js';
 import { useOffline } from '../../../lib/use-offline';
 import { Avatar } from '../../Avatar';
 import { PendingBadge } from '../../PendingBadge';
+import { SendButton } from '../../editor/SendButton';
 import { SmartTextarea } from '../SmartTextarea';
 import { whoDid } from '../../../lib/notification-text';
 import { AgentBadge, bubbleClass, messageColumnClass } from '../message-parts';
 import { Button } from '../../ui/Button';
-import { Icon } from '../../ui/Icon';
+import { splitFiles, type FileRef } from '../../../lib/file-refs';
+import type { FilePlace } from '../../../lib/files';
+import { MessageEdit } from '../MessageEdit';
+import { MessageFiles } from '../../files/FileView';
+import { LinkPreviews } from '../LinkPreviews';
+import { SharedMessages } from '../SharedMessages';
+import { MessageActions, MessageQuote } from '../message-reply';
 import { tombstoneLine } from '../lines';
 import { chatRowKey } from '../../../lib/chat-rows';
 import { renderMarkdown, type MarkdownContext } from '../../../lib/markdown';
@@ -36,6 +43,9 @@ export function MessageList(props: {
   /** The scroll container's element — the panel owns the auto-follow
    *  and deep-link anchor effects (chat/scroll). */
   scrollerRef: (el: HTMLDivElement) => void;
+  /** Draws the message at an index, so the panel can scroll to it. */
+  revealRef: (reveal: (index: number) => void) => void;
+  canEdit: boolean;
   myId: string | null;
   members: Member[];
   teams: TeamView[];
@@ -46,8 +56,11 @@ export function MessageList(props: {
   /** The board's workspace — the edit composer's # menu reads the tag
    *  vocabulary from the entity store when it's present (#136). */
   workspaceId: string;
-  boardId: string;
-  boardName: string;
+  board?: { id: string; name: string };
+  /** For a wide page: its own room at the sides. */
+  class?: string;
+  /** Said while there are no messages. */
+  empty?: string;
   canEditMsg: (message: ChatSnapshot['list'][number]) => boolean;
   canDeleteMsg: (message: ChatSnapshot['list'][number]) => boolean;
   editingKey: string | null;
@@ -55,13 +68,18 @@ export function MessageList(props: {
   setEditDraft: (draft: string) => void;
   setEditingId: (id: string | null) => void;
   setEditingKey: (key: string | null) => void;
-  saveEdit: () => void;
-  confirmId: string | null;
+  saveEdit: (files: FileRef[]) => boolean;
+  /** Where files added to a message go. */
+  filesTo: FilePlace;
   startEdit: (message: ChatSnapshot['list'][number]) => void;
+  /** Answer this message in the text box. */
+  startReply: (message: ChatSnapshot['list'][number]) => void;
+  copyLink: (id: string) => void;
+  /** A quote leads to the message it quotes. */
+  onOpenQuote: (id: string) => void;
   askDelete: (message: ChatSnapshot['list'][number]) => void;
   markdownContext: () => MarkdownContext;
   onBodyClick: (event: MouseEvent) => void;
-  onChipHover: (event: MouseEvent) => void;
 }) {
   // #260 — the offline honesty gate, same as the drawer's ChatPanel: an
   // empty list is only "no messages yet" when the engine ever saw an
@@ -87,6 +105,7 @@ export function MessageList(props: {
     gap: 12, // gap-3
     rowSelector: '[data-msg-id]',
   });
+  props.revealRef(windowed.reveal);
   return (
     <div
       ref={(el) => {
@@ -94,7 +113,7 @@ export function MessageList(props: {
         props.scrollerRef(el);
       }}
       onScroll={windowed.onScroll}
-      class="min-h-0 flex-1 overflow-y-auto px-4 py-3"
+      class={['min-h-0 flex-1 overflow-y-auto px-4 py-3', props.class]}
     >
       <Show
         when={props.messages.length > 0}
@@ -103,7 +122,7 @@ export function MessageList(props: {
             when={offline() && !props.engine.resolved()}
             fallback={
               <p class="py-8 text-center text-xs text-orb-text-3">
-                No messages yet — say hi, @mention people or teams.
+                {props.empty ?? 'No messages yet — say hi, @mention people or teams.'}
               </p>
             }
           >
@@ -130,7 +149,7 @@ export function MessageList(props: {
             </button>
           </Show>
           <Show when={props.loadingEarlier}>
-            <span class="text-orb-xs text-orb-text-3">Loading…</span>
+            <span class="orb-wait text-orb-xs text-orb-text-3">Loading…</span>
           </Show>
         </div>
         <ul
@@ -154,17 +173,26 @@ export function MessageList(props: {
               const fromMe = () => message.author_id !== null && message.author_id === props.myId;
               // Your side is what you typed: your agent speaks from the other one.
               const mine = () => fromMe() && !message.agent;
+              const editing = () => props.editingKey === chatRowKey(message);
               return (
                 <li
                   data-msg-id={message.id}
-                  class={`group flex items-start gap-2 ${mine() ? 'flex-row-reverse' : ''}`}
+                  class={`group relative flex items-start gap-2 ${mine() ? 'flex-row-reverse' : ''}`}
                 >
-                  <Avatar src={message.avatar_url} name={message.author} size="sm" />
-                  <div class={messageColumnClass(mine())}>
+                  <Avatar
+                    src={message.avatar_url}
+                    name={message.author}
+                    size="sm"
+                    userId={message.author_id}
+                  />
+                  <div class={messageColumnClass(mine(), editing())}>
                     <p
                       class={`flex items-center gap-2 text-orb-xs text-orb-text-3 ${mine() ? 'flex-row-reverse' : ''}`}
                     >
-                      <span class="font-semibold text-orb-text-2">
+                      <span
+                        class="font-semibold text-orb-text-2"
+                        data-user-id={message.author_id ?? undefined}
+                      >
                         {whoDid(message.author, fromMe(), message.agent, message.connection_name)}
                       </span>
                       <Show when={message.agent}>
@@ -196,56 +224,20 @@ export function MessageList(props: {
                           the engine already knows, the badge just shows
                           it. */}
                       <PendingBadge when={props.engine.isSaving(message.id)} />
-                      {/* Offline (#260) the row's edit/delete can never
-                          land (they don't queue like the composer), so
-                          the affordances wait for a connection. */}
-                      <Show
-                        when={
-                          !offline() && (props.canEditMsg(message) || props.canDeleteMsg(message))
-                        }
-                      >
-                        <span
-                          class={[
-                            'flex items-center gap-1 transition-opacity',
-                            props.confirmId === chatRowKey(message)
-                              ? 'opacity-100'
-                              : 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100',
-                          ]}
-                        >
-                          <Show when={props.canEditMsg(message)}>
-                            <button
-                              type="button"
-                              title="Edit message"
-                              class="rounded-orb-xs p-0.5 hover:bg-orb-bg-2 hover:text-orb-text"
-                              onClick={() => props.startEdit(message)}
-                            >
-                              <Icon name="pencil-simple" />
-                            </button>
-                          </Show>
-                          <Show when={props.canDeleteMsg(message)}>
-                            <button
-                              type="button"
-                              title={
-                                props.confirmId === chatRowKey(message)
-                                  ? 'Click again to delete'
-                                  : 'Delete message'
-                              }
-                              class={[
-                                'rounded-orb-xs p-0.5 text-orb-xs font-medium hover:bg-orb-bg-2 hover:text-orb-text',
-                                { 'text-orb-danger': props.confirmId === chatRowKey(message) },
-                              ]}
-                              onClick={() => props.askDelete(message)}
-                            >
-                              {props.confirmId === chatRowKey(message) ? (
-                                'Delete?'
-                              ) : (
-                                <Icon name="trash" />
-                              )}
-                            </button>
-                          </Show>
-                        </span>
-                      </Show>
                     </p>
+                    <Show when={!message.deleted_at && message.quote}>
+                      {(quote) => (
+                        <MessageQuote
+                          quote={quote()}
+                          what="message"
+                          rows={props.messages}
+                          myId={props.myId}
+                          members={props.members}
+                          teams={props.teams}
+                          onOpen={props.onOpenQuote}
+                        />
+                      )}
+                    </Show>
                     <Show
                       when={!message.deleted_at}
                       fallback={
@@ -265,7 +257,6 @@ export function MessageList(props: {
                             props.markdownContext(),
                           )}
                           onClick={props.onBodyClick}
-                          onMouseOver={props.onChipHover}
                         />
                       }
                     >
@@ -274,60 +265,83 @@ export function MessageList(props: {
                         // the id swaps mid-edit, the key doesn't — an
                         // editor opened on a provisional row stays open
                         // across the swap, draft and focus intact.
-                        when={props.editingKey !== chatRowKey(message)}
+                        when={!editing()}
                         fallback={
-                          <form
-                            class={['mt-0.5 flex w-full flex-col gap-1.5', { 'text-left': mine() }]}
-                            onSubmit={(event) => {
-                              event.preventDefault();
-                              props.saveEdit();
+                          <MessageEdit
+                            what="message"
+                            files={splitFiles(message.body).files}
+                            filesTo={props.filesTo}
+                            draft={props.editDraft}
+                            setDraft={props.setEditDraft}
+                            save={props.saveEdit}
+                            cancel={() => {
+                              props.setEditingId(null);
+                              props.setEditingKey(null);
                             }}
-                          >
-                            <SmartTextarea
-                              value={props.editDraft}
-                              onInput={props.setEditDraft}
-                              members={props.members}
-                              teams={props.teams}
-                              cards={props.cards}
-                              workspaceTags={props.workspaceTags}
-                              workspaceId={props.workspaceId}
-                              crossCards={props.crossCards}
-                              workspaceBoards={props.workspaceBoards}
-                              boardName={props.boardName}
-                              board={{ id: props.boardId, name: props.boardName }}
-                              rows={2}
-                              sendOnEnter
-                              onSend={() => props.saveEdit()}
-                              placeholder="Edit message…"
-                            />
-                            <div class="flex items-center justify-end gap-2 text-xs">
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => {
-                                  props.setEditingId(null);
-                                  props.setEditingKey(null);
-                                }}
-                              >
-                                Cancel
-                              </Button>
-                              <Button type="submit" size="sm" disabled={!props.editDraft.trim()}>
-                                Save
-                              </Button>
-                            </div>
-                          </form>
+                            mine={mine()}
+                            members={props.members}
+                            teams={props.teams}
+                            cards={props.cards}
+                            workspaceTags={props.workspaceTags}
+                            workspaceId={props.workspaceId}
+                            crossCards={props.crossCards}
+                            workspaceBoards={props.workspaceBoards}
+                            board={props.board}
+                          />
                         }
                       >
-                        <div
-                          class={bubbleClass(mine())}
-                          // oxlint-disable-next-line solid/no-innerhtml -- renderMarkdown() sanitizes (DOMPurify)
-                          innerHTML={renderMarkdown(message.body, props.markdownContext())}
-                          onClick={props.onBodyClick}
-                          onMouseOver={props.onChipHover}
+                        <Show when={splitFiles(message.body).text}>
+                          {(text) => (
+                            <div
+                              class={bubbleClass(mine())}
+                              // oxlint-disable-next-line solid/no-innerhtml -- renderMarkdown() sanitizes (DOMPurify)
+                              innerHTML={renderMarkdown(text(), props.markdownContext())}
+                              onClick={props.onBodyClick}
+                            />
+                          )}
+                        </Show>
+                        <MessageFiles
+                          files={splitFiles(message.body).files}
+                          row={message.id}
+                          mine={mine()}
                         />
+                        <SharedMessages
+                          host={message.id}
+                          saved={message.seq != null}
+                          body={message.body}
+                          mine={mine()}
+                          markdownContext={props.markdownContext}
+                          onBodyClick={props.onBodyClick}
+                        />
+                        <LinkPreviews body={splitFiles(message.body).text} mine={mine()} />
                       </Show>
                     </Show>
                   </div>
+                  {/* A message still on its way cannot be answered or linked, and offline
+                      (#260) nothing but its link would work. */}
+                  <Show when={!editing() && !message.deleted_at}>
+                    <MessageActions
+                      what="message"
+                      onReply={
+                        props.canEdit && !offline() && message.seq != null
+                          ? () => props.startReply(message)
+                          : undefined
+                      }
+                      onCopyLink={
+                        message.seq != null ? () => props.copyLink(message.id) : undefined
+                      }
+                      onEdit={
+                        !offline() && props.canEditMsg(message)
+                          ? () => props.startEdit(message)
+                          : undefined
+                      }
+                      onDelete={
+                        !offline() && props.canDeleteMsg(message)
+                          ? () => props.askDelete(message)
+                          : undefined
+                      }
+                    />
+                  </Show>
                 </li>
               );
             }}

@@ -5,21 +5,24 @@
 // move, no behaviour change): state that must survive tab switches
 // (drafts, armed deletes, loaded older pages) cannot live in a
 // tab-gated panel, whose disposal would reset it.
+import { captureCommentCreated } from '../../../lib/telemetry';
+import { joinFiles, splitFiles, type FileRef } from '../../../lib/file-refs';
 import { createEffect, createSignal, onCleanup } from 'solid-js';
 
+import { askFirst } from '../../../lib/confirm';
 import { createEngine, type OpSpec } from '../../../lib/sync';
 import { loadDraft, saveDraft } from '../../../lib/draft-store';
 import {
   addComment,
   boardSeed,
-  chatSeq,
   deleteComment,
   editComment,
   getCardComments,
   type CardView,
   type CommentRow,
 } from '../../../lib/boards';
-import { chatRowKey, mergeChatRows } from '../../../lib/chat-rows';
+import { addPendingRow, chatRowKey, mergeChatRows } from '../../../lib/chat-rows';
+import { quoteOf } from '../../../lib/quote';
 import { commentsSlice as commentsSliceOver } from '../../../lib/board-slices';
 import { cachedStream, cancellable, cancelSignal, type CancelSignal } from '../../../lib/cache';
 import { boardTopicArm } from '../../../lib/rt/topic-arm';
@@ -191,25 +194,15 @@ export function createCardComments(
       guards: [payload.tempId],
       tempIds: [payload.tempId],
       describe: () => 'post your comment',
-      apply: (draft) => {
-        if (!draft.list.some((row) => row.id === payload.tempId)) {
-          draft.list.push({
-            id: payload.tempId,
-            body: payload.body,
-            author: payload.author,
-            author_id: payload.authorId,
-            avatar_url: payload.avatarUrl,
-            created_at: payload.createdAt,
-            edited_at: null,
-            client_op: payload.clientOp,
-          });
-          draft.list = [...draft.list].sort(
-            (a, b) => chatSeq(a) - chatSeq(b) || +new Date(a.created_at) - +new Date(b.created_at),
-          );
-        }
-      },
+      apply: (draft) => addPendingRow(draft, payload),
       send: () =>
-        addComment(payload.cardId, payload.body, payload.clientOp, payload.cardClientOp ?? null),
+        addComment(
+          payload.cardId,
+          payload.body,
+          payload.clientOp,
+          payload.cardClientOp ?? null,
+          payload.quote?.id ?? null,
+        ),
       resolveIds: (durable) => {
         const row = durable.list.find((entry) => entry.client_op === payload.clientOp);
         return row ? { [payload.tempId]: row.id } : {};
@@ -259,24 +252,7 @@ export function createCardComments(
           kind: payload.kind,
           guards: [payload.tempId],
           tempIds: [payload.tempId],
-          apply: (draft) => {
-            if (!draft.list.some((row) => row.id === payload.tempId)) {
-              draft.list.push({
-                id: payload.tempId,
-                body: payload.body,
-                author: payload.author,
-                author_id: payload.authorId,
-                avatar_url: payload.avatarUrl,
-                created_at: payload.createdAt,
-                edited_at: null,
-                client_op: payload.clientOp,
-              });
-              draft.list = [...draft.list].sort(
-                (a, b) =>
-                  chatSeq(a) - chatSeq(b) || +new Date(a.created_at) - +new Date(b.created_at),
-              );
-            }
-          },
+          apply: (draft) => addPendingRow(draft, payload),
           // The author mints the id; this viewer's follow-ups parked on
           // the temp row still need the mapping when the echo retires
           // it here (#230).
@@ -322,10 +298,23 @@ export function createCardComments(
     },
   );
 
-  const post = () => {
-    const body = commentDraft().trim();
-    if (!body || refusedOffline()) return;
+  /** The comment being answered. It goes with the card it is on: a new card
+   *  that just got its lasting id is still the same one. */
+  const [answering, setAnswering] = createSignal<CommentRow | null>(null);
+  createEffect(
+    () => props.clientOp ?? props.cardId,
+    () => {
+      setAnswering(null);
+    },
+    { defer: true },
+  );
+  /** False when nothing was sent: the text and its files stay. */
+  const post = (files: FileRef[] = []): boolean => {
+    const body = joinFiles(commentDraft(), files);
+    if (!body || refusedOffline()) return false;
+    const answered = answering();
     setCommentDraft('');
+    setAnswering(null);
     // ONE relay op id everywhere: the drawer's engine owns the WRITE (the
     // only insert), the board page applies the stats bump under the same
     // id, and a failure reverts both — author and peers — via onCommentFail.
@@ -342,6 +331,7 @@ export function createCardComments(
       createdAt: new Date().toISOString(),
       clientOp: crypto.randomUUID(),
       countBefore: card()?.comment_count ?? 0,
+      ...(answered ? { quote: quoteOf(answered) } : {}),
     };
     // #256 — the durable record: the same write, queued before the
     // dispatch so a transport failure parks (never loses the comment).
@@ -366,7 +356,13 @@ export function createCardComments(
       })(),
     };
     const tracked = queue.author(record, () =>
-      addComment(cardIdNow(), body, payload.clientOp, props.clientOp ?? null).then((ack) => {
+      addComment(
+        cardIdNow(),
+        body,
+        payload.clientOp,
+        props.clientOp ?? null,
+        answered?.id ?? null,
+      ).then((ack) => {
         // The op reports mentions it could not deliver (0104) — the
         // server truth behind the composer's pre-flight guess.
         const withheld = ack.withheld;
@@ -395,21 +391,7 @@ export function createCardComments(
             ? `comment on card ${c.number != null ? `#${c.number} ` : ''}“${c.title}”`
             : 'post your comment';
         },
-        apply: (draft) => {
-          draft.list.push({
-            id: payload.tempId,
-            body: payload.body,
-            author: payload.author,
-            author_id: payload.authorId,
-            avatar_url: payload.avatarUrl,
-            created_at: payload.createdAt,
-            edited_at: null,
-            client_op: payload.clientOp,
-          });
-          draft.list = [...draft.list].sort(
-            (a, b) => chatSeq(a) - chatSeq(b) || +new Date(a.created_at) - +new Date(b.created_at),
-          );
-        },
+        apply: (draft) => addPendingRow(draft, payload),
         // The queue-tracked send: an ACK deletes the record, a transport
         // failure parks (the row stays pending), a refusal fails the op
         // with the record keeping the plain reason.
@@ -434,12 +416,20 @@ export function createCardComments(
           const row = durable.list.find((entry) => entry.client_op === payload.clientOp);
           return row ? { [payload.tempId]: row.id } : {};
         },
+        telemetry: () =>
+          captureCommentCreated({
+            boardId: props.boardId,
+            length: body.length,
+            reply: !!answered,
+            files: files.length,
+          }),
         echo: (durable) => durable.list.some((row) => row.client_op === payload.clientOp),
       },
       record.id,
     );
     props.onPostComment(payload, relayOpId);
     checkBlocked(body);
+    return true;
   };
 
   // ── edit + delete (0057): EDIT is the author's alone. DELETE is
@@ -472,13 +462,10 @@ export function createCardComments(
   // stale mid-edit when the swap rewrites it.
   const [commentEditKey, setCommentEditKey] = createSignal<string | null>(null);
   const [commentEditDraft, setCommentEditDraft] = createSignal('');
-  // The armed delete's address: a chatRowKey for the same reason (#230
-  // reopened) — an id-addressed confirm silently disarms at the swap.
-  const [confirmCommentId, setConfirmCommentId] = createSignal<string | null>(null);
-  let confirmCommentTimer: ReturnType<typeof setTimeout> | undefined;
-  onCleanup(() => clearTimeout(confirmCommentTimer));
 
   let commentEditOriginal = '';
+  /** What it had when editing began. */
+  let commentEditFiles: FileRef[] = [];
   // The row's client_op at editor-open time (#230): the identity that
   // survives the provisional→durable id swap while the editor is open —
   // the id it captured can go stale mid-edit.
@@ -486,30 +473,32 @@ export function createCardComments(
   const startCommentEdit = (comment: CommentRow) => {
     setEditingCommentId(comment.id);
     setCommentEditKey(chatRowKey(comment));
-    setCommentEditDraft(comment.body);
-    commentEditOriginal = comment.body;
+    const { text, files } = splitFiles(comment.body);
+    setCommentEditDraft(text);
+    commentEditFiles = files;
+    commentEditOriginal = joinFiles(text, files);
     commentEditClientOp = comment.client_op;
   };
   /** #230 reopened — the key of the row a surface is interacting with:
    *  the merge holds it through the identity swap (in place, DOM and
-   *  focus intact) so the editor or armed delete outlives it. */
-  const heldCommentKey = () => commentEditKey() ?? confirmCommentId();
+   *  focus intact) so the editor outlives it. */
+  const heldCommentKey = () => commentEditKey();
   /** Optimistic edit: the bubble swaps instantly, the guard holds until
    *  the live echo carries the new body (or the older-page row shows it).
    *  An unchanged body closes the editor without stamping an edit. A
    *  just-posted row still carries its provisional id: the op queues
    *  behind the create (awaits) and sends the durable id the create
    *  resolved (#230) — never the provisional one. */
-  const saveCommentEdit = () => {
+  const saveCommentEdit = (files: readonly FileRef[] = commentEditFiles): boolean => {
     const id = editingCommentId();
-    const body = commentEditDraft().trim();
-    if (!id || !body) return;
+    const body = joinFiles(commentEditDraft(), files);
+    if (!id || !body) return false;
     if (body === commentEditOriginal) {
       setEditingCommentId(null);
       setCommentEditKey(null);
-      return;
+      return true;
     }
-    if (refusedOffline()) return;
+    if (refusedOffline()) return false;
     const clientOp = commentEditClientOp;
     const editedAt = new Date().toISOString();
     const prev = older().find((row) => row.id === id) ?? null;
@@ -556,6 +545,7 @@ export function createCardComments(
           : durable.list.some((row) => row.id === id && row.body === body)) ||
         (prev ? older().some((row) => row.id === id && row.body === body) : false),
     });
+    return true;
   };
   /** Optimistic delete: the row becomes a tombstone in place (who deleted
    *  it, in what role) — in the engine's list AND the older-pages list;
@@ -618,19 +608,17 @@ export function createCardComments(
           : false),
     });
   };
-  /** Two-step delete: the first click arms ("Delete?"), the second fires.
-   *  The armed state is keyed by chatRowKey (#230 reopened): a confirm
-   *  armed on a provisional row stays armed across the id swap. */
+  /** Found again by its chatRowKey when the answer comes: a row just posted
+   *  may have got its lasting id while the question was open (#230). */
   const askDeleteComment = (comment: CommentRow) => {
-    if (confirmCommentId() === chatRowKey(comment)) {
-      clearTimeout(confirmCommentTimer);
-      setConfirmCommentId(null);
-      removeComment(comment);
-    } else {
-      setConfirmCommentId(chatRowKey(comment));
-      clearTimeout(confirmCommentTimer);
-      confirmCommentTimer = setTimeout(() => setConfirmCommentId(null), 3000);
-    }
+    const key = chatRowKey(comment);
+    askFirst({
+      title: 'Delete this comment?',
+      body: 'A line saying who deleted it takes its place.',
+      note: "This can't be undone.",
+      action: 'Delete comment',
+      run: () => removeComment(comments().find((row) => chatRowKey(row) === key) ?? comment),
+    });
   };
 
   return {
@@ -647,13 +635,14 @@ export function createCardComments(
     commentsEngine,
     commentDraft,
     setCommentDraft,
+    answering,
+    setAnswering,
     post,
     canEditComment,
     canDeleteComment,
     startCommentEdit,
     saveCommentEdit,
     askDeleteComment,
-    confirmCommentId,
     commentEditKey,
     setEditingCommentId,
     setCommentEditKey,

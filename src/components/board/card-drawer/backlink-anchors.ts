@@ -5,19 +5,17 @@
 import { createEffect } from 'solid-js';
 import { useSearchParams } from '@solidjs/router';
 
-import type { CardEventRow, CardView, CommentRow } from '../../../lib/boards';
+import type { CardEventRow, CardView } from '../../../lib/boards';
 import type { CardTab } from './types';
 
 export function applyBacklinkAnchors({
   tab,
   setTab,
-  comments,
   events,
   card,
 }: {
   tab: () => CardTab;
   setTab: (tab: CardTab) => void;
-  comments: () => CommentRow[];
   events: () => CardEventRow[];
   card: () => CardView | undefined;
 }) {
@@ -27,35 +25,12 @@ export function applyBacklinkAnchors({
   // shows WHERE the citation lives — not the description body itself).
   const [drawerParams, setDrawerParams] = useSearchParams<{ comment?: string; event?: string }>();
   // The comment anchor arrives in two steps: the param switches the
-  // drawer to the COMMENTS tab (the comment lives there), and the flash
-  // effect scrolls + highlights once the row exists. Splitting them
-  // keeps each effect's inputs free of its own writes.
+  // drawer to the COMMENTS tab (the comment lives there), and the
+  // comments' own scroll lands on it once the row exists (chat/scroll).
   createEffect(
     () => drawerParams.comment ?? null,
     (commentId) => {
       if (commentId && tab() !== 'comments') setTab('comments');
-    },
-  );
-  let anchoredComment: string | null = null;
-  createEffect(
-    // The card id rides along: switching cards with the SAME comment
-    // count must still retry the anchor (the rows are new).
-    () => [drawerParams.comment ?? null, comments().length, card()?.id, tab()] as const,
-    ([commentId]) => {
-      if (!commentId || anchoredComment === commentId) return;
-      queueMicrotask(() => {
-        const row = document.querySelector(`[data-comment-id="${commentId}"]`);
-        if (!row) return; // the tab switch / comments load re-fires this effect
-        anchoredComment = commentId;
-        row.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        row.classList.add('orb-chat-anchor');
-        // The param clears from the timer — a write from the effect's own
-        // apply would feed back into its inputs.
-        setTimeout(() => {
-          row.classList.remove('orb-chat-anchor');
-          setDrawerParams({ comment: '' }, { replace: true });
-        }, 2400);
-      });
     },
   );
   // The description anchor follows the same two-step split as the comment
@@ -111,4 +86,8 @@ export function applyBacklinkAnchors({
       });
     },
   );
+  return {
+    commentId: () => drawerParams.comment ?? null,
+    clearComment: () => setDrawerParams({ comment: '' }, { replace: true }),
+  };
 }

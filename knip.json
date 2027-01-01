@@ -10,12 +10,11 @@
     "e2e/perf.setup.ts",
     "playwright.config.ts"
   ],
-  "project": ["src/**/*.{ts,tsx}", "e2e/**/*.ts", "env.ts", "vite.config.ts"],
+  "project": ["src/**/*.{ts,tsx}", "e2e/**/*.ts", "workers/**/*.ts", "env.ts", "vite.config.ts"],
   "ignore": ["src/types/database.generated.ts", "src/vite-env.d.ts"],
   "ignoreBinaries": ["supabase", "psql"],
   "ignoreDependencies": [
     "@solidjs/diagnostics",
-    "@types/dompurify",
     "tailwindcss",
     "server-only",
     "oxlint",

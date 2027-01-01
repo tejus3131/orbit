@@ -1,5 +1,6 @@
 import { createSignal } from 'solid-js';
 
+import { askFirst } from '../../lib/confirm';
 import { EmojiPicker } from '../status/EmojiPicker';
 import { Button } from '../ui/Button';
 import { DatePicker } from '../ui/DatePicker';
@@ -28,6 +29,14 @@ export function OverlayGallery() {
             { label: 'Copy link', icon: 'link', onSelect: () => say('Link copied') },
             { label: 'Locked', icon: 'lock', disabled: true, onSelect: () => {} },
             { label: 'Delete', icon: 'trash', danger: true, onSelect: () => say('Deleted') },
+          ]}
+        />
+        <Menu
+          button="Notify me"
+          title="Notify me about"
+          items={[
+            { label: 'Everything', hint: 'Each message', checked: false, onSelect: () => {} },
+            { label: 'Mentions', hint: 'You or your teams', checked: true, onSelect: () => {} },
           ]}
         />
         <Popover button="Who can see this?">Everyone in the workspace.</Popover>
@@ -66,6 +75,37 @@ export function OverlayGallery() {
         <Sheet open={sheet()} title="Board settings" onClose={() => setSheet(false)}>
           A sheet holds more than a dialog, and comes from the right.
         </Sheet>
+      </Row>
+      <Row label="Before something is taken away — always this dialog">
+        <Button
+          variant="secondary"
+          onClick={() =>
+            askFirst({
+              title: 'Delete “Doing”?',
+              body: 'The list goes away for everyone on this board.',
+              note: "This can't be undone.",
+              action: 'Delete list',
+              run: () => say('Deleted'),
+            })
+          }
+        >
+          Delete list…
+        </Button>
+        <Button
+          variant="secondary"
+          onClick={() =>
+            askFirst({
+              title: 'Delete Acme?',
+              body: "This can't be undone.",
+              typed: 'Acme',
+              action: 'Delete workspace',
+              run: () =>
+                Promise.reject(new Error('Retire the boards that still hold cards first.')),
+            })
+          }
+        >
+          Typed, then refused…
+        </Button>
       </Row>
       <Row label="Toasts — one at a time; a failure stays">
         <Button

@@ -20,6 +20,7 @@
    inline block below maps them into Tailwind utilities. */
 @import './styles/tokens.css';
 @import './styles/motion.css';
+@import './styles/orbit-mark.css';
 @import './styles/cursors.css';
 
 /* Class-based dark mode: the theme lives in the database (profiles.theme),
@@ -286,7 +287,15 @@ textarea:where(:not([data-orb])) {
    The prefix (@, #, "Board ›") tells them apart, not colour. The border
    keeps a chip visible inside a tinted message bubble. */
 .prose-card
-  :is(a[data-card-ref], .orb-mention, .orb-all-ref, .orb-board-ref, .orb-card-ref, .orb-tag-ref),
+  :is(
+    a[data-card-ref],
+    .orb-mention,
+    .orb-all-ref,
+    .orb-board-ref,
+    .orb-card-ref,
+    .orb-tag-ref,
+    .orb-message-ref
+  ),
 .orb-chip-all,
 .orb-chip-user,
 .orb-chip-card,
@@ -294,8 +303,23 @@ textarea:where(:not([data-orb])) {
   @apply rounded-orb-xs border border-orb-line-2 bg-orb-bg-2 px-1 font-medium text-orb-text no-underline hover:bg-orb-sel;
 }
 .prose-card
-  :is(a[data-card-ref], .orb-mention, .orb-all-ref, .orb-board-ref, .orb-card-ref, .orb-tag-ref) {
+  :is(
+    a[data-card-ref],
+    .orb-mention,
+    .orb-all-ref,
+    .orb-board-ref,
+    .orb-card-ref,
+    .orb-tag-ref,
+    .orb-message-ref
+  ) {
   @apply inline-flex max-w-full items-center text-[0.9em];
+}
+/* The ones that go somewhere (markdown.ts). */
+.prose-card [role='link'] {
+  @apply cursor-pointer;
+}
+.prose-card [role='link']:focus-visible {
+  @apply outline-2 outline-offset-2 outline-orb-accent-strong;
 }
 /* In the timeline a line is mostly names: plain words, not a row of boxes. */
 .orb-timeline :is(.orb-mention, .orb-tag-ref, .orb-backlink) {
@@ -304,10 +328,48 @@ textarea:where(:not([data-orb])) {
 .orb-timeline .orb-prio-ref {
   @apply cursor-pointer font-medium capitalize text-orb-text hover:underline;
 }
-/* The deep-linked chat message (?chat=<message-id>) flashes briefly so
-   the click-through lands on something visible. */
+/* The message a link or a quote leads to: its whole row is tinted, and the
+   tint fades. Behind the row and a little wider, so nothing in it is cut or
+   moved. scroll.ts takes the class off after 2.4 s. */
 .orb-chat-anchor {
-  @apply rounded-orb-lg ring-2 ring-orb-accent-strong transition-shadow duration-500;
+  position: relative;
+  isolation: isolate;
+}
+.orb-chat-anchor::before {
+  content: '';
+  position: absolute;
+  inset: -0.375rem -0.5rem;
+  z-index: -1;
+  border-radius: var(--orb-radius-md);
+  background: color-mix(in oklab, var(--orb-accent) 16%, transparent);
+  pointer-events: none;
+  animation: orb-landed 1.2s ease-out 1.2s both;
+}
+/* What an open menu is about (pointer-menu.ts). */
+.orb-bubble,
+[data-card] {
+  transition: box-shadow 120ms ease-out;
+}
+[data-menu-open] .orb-bubble,
+[data-card][data-menu-open] {
+  box-shadow: 0 0 0 2px var(--orb-line-2);
+}
+/* A long press opens our menu, which has "Copy text". */
+@media (pointer: coarse) {
+  .orb-bubble {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+}
+@keyframes orb-landed {
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .orb-chat-anchor::before {
+    animation: none;
+  }
 }
 /* ── The trail's collapsed description diff (GitHub-style from/to) ────── */
 .orb-diff-toggle {
@@ -342,33 +404,74 @@ textarea:where(:not([data-orb])) {
 }
 .orb-diff-text {
   @apply min-w-0 flex-1;
-} /* Rendered mention chips invite a hover (the detail card). */
-.prose-card .orb-mention {
-  @apply cursor-help;
-}
-.prose-card a[data-card-ref] {
-  @apply cursor-help;
 }
 /* A reference the viewer can't reach — board name and number stay hidden. */
 .prose-card .orb-locked-ref {
   @apply inline-flex items-center rounded-orb-xs bg-orb-bg-2 px-1.5 py-0.5 text-[0.85em] font-medium text-orb-text-3;
 }
 
-/* ── The mention composer (contenteditable chips) ─────────────────────
-   Mentions/citations are real non-editable nodes: one Backspace removes
-   a whole chip, and the raw markdown is never visible while typing. */
+/* ── The text box (components/editor) ─────────────────────────────────
+   Its text wears .prose-card, so writing looks like what is sent. Chips are
+   whole: one Backspace removes one. */
+/* On a phone the formats, the paperclip and Send share one row. */
+@media (pointer: coarse) {
+  .orb-composer-bar :is(button, a) {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+  }
+}
 .orb-composer {
   @apply cursor-text;
+  position: relative;
+  white-space: pre-wrap;
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
 }
+/* Empty, before the editor is here and after. It takes no room of its own. */
 .orb-composer:empty::before,
 .orb-composer.no-text::before {
   content: attr(data-placeholder);
   @apply text-orb-text-3;
+  float: left;
+  height: 0;
   pointer-events: none;
+}
+.orb-composer pre {
+  white-space: pre-wrap;
+}
+/* Markdown the box does not draw: tables, HTML. */
+.orb-composer pre[data-source] {
+  @apply border border-orb-line-2 bg-transparent text-orb-text-2;
+}
+.orb-composer code[data-source] {
+  @apply bg-transparent p-0 text-orb-text-3;
+}
+.orb-composer img {
+  @apply inline-block max-h-40;
+}
+.orb-composer .ProseMirror-separator {
+  display: inline !important;
+  width: 0 !important;
+  height: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+}
+.orb-composer li[data-task] {
+  @apply list-none;
+}
+.orb-composer li[data-task]::before {
+  content: '☐';
+  float: left;
+  margin-left: -1.25rem;
+}
+.orb-composer li[data-task='done']::before {
+  content: '☑';
+}
+.orb-composer .ProseMirror-selectednode {
+  outline: 2px solid var(--orb-accent-strong);
 }
 .orb-chip {
   @apply inline-flex items-center text-[0.9em];
-  user-select: all; /* a click selects the whole chip */
 }
 
 /* ── Reverted-write flash (#121) ─────────────────────────────────────
@@ -392,10 +495,18 @@ textarea:where(:not([data-orb])) {
 .orb-frame {
   display: flex;
   height: 100dvh;
+  flex-direction: column;
   overflow: hidden;
+}
+/* Under the top bar: the left pane and the page. */
+.orb-body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
 }
 .orb-content {
   display: flex;
+  min-width: 0;
   min-height: 0;
   flex: 1;
 }
@@ -405,6 +516,13 @@ textarea:where(:not([data-orb])) {
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
+}
+/* Opened over the page: the same button closes it. */
+html .orb-frame[data-left-over='true'] .orb-open-left {
+  display: none;
+}
+html .orb-frame[data-left-over='true'] .orb-close-left {
+  display: contents;
 }
 /* The right panel sits beside the middle and never dims or blocks it. */
 .orb-panel {
@@ -421,29 +539,39 @@ textarea:where(:not([data-orb])) {
   flex-shrink: 0;
   min-height: 0;
 }
-.orb-rail {
+.orb-open-left {
   display: none;
+}
+.orb-close-left {
+  display: contents;
 }
 /* On <html>, set before the first paint: a hidden pane never flashes. */
 html[data-left='hidden'] .orb-left {
   display: none;
 }
-html[data-left='hidden'] .orb-rail {
-  display: flex;
+html[data-left='hidden'] .orb-open-left {
+  display: contents;
 }
-/* Narrower windows show a rail; the pane opens over the middle. */
+html[data-left='hidden'] .orb-close-left {
+  display: none;
+}
+/* Narrower windows have no room for the pane: a button in the top bar opens it
+   over the middle. */
 @media (max-width: 839px) {
   .orb-left,
   html[data-left='hidden'] .orb-left {
     display: none;
   }
-  .orb-rail {
-    display: flex;
+  .orb-open-left {
+    display: contents;
+  }
+  .orb-close-left {
+    display: none;
   }
   html .orb-frame[data-left-over='true'] .orb-left {
     display: flex;
     position: fixed;
-    inset-block: 0;
+    inset-block: 3rem 0;
     left: 0;
     z-index: 45;
     box-shadow: var(--orb-shadow-3);
@@ -453,13 +581,16 @@ html[data-left='hidden'] .orb-rail {
   .orb-frame:has(.orb-panel):not([data-left-over='true']) .orb-left {
     display: none;
   }
-  .orb-frame:has(.orb-panel) .orb-rail {
-    display: flex;
+  .orb-frame:has(.orb-panel) .orb-open-left {
+    display: contents;
+  }
+  .orb-frame:has(.orb-panel) .orb-close-left {
+    display: none;
   }
   html .orb-frame[data-left-over='true']:has(.orb-panel) .orb-left {
     display: flex;
     position: fixed;
-    inset-block: 0;
+    inset-block: 3rem 0;
     left: 0;
     z-index: 45;
     box-shadow: var(--orb-shadow-3);
@@ -549,7 +680,7 @@ html[data-priority-colors] [data-card]:has([data-priority]):hover {
   left: 1rem;
 }
 @media (min-width: 840px) {
-  html:not([data-left='hidden']) body:has(.orb-frame) .orb-conn {
+  html:not([data-left='hidden']) body:has(.orb-left) .orb-conn {
     left: calc(248px + 1rem);
   }
 }
@@ -710,6 +841,11 @@ body:has(.orb-frame[data-left-over='true']) .orb-conn {
     gap: 1.5rem;
   }
 }
+/* A picture that comes in both themes shows the one that fits. */
+.dark img[data-on='light'],
+:root:not(.dark) img[data-on='dark'] {
+  display: none;
+}
 /* A picture in a post, a little wider than the text where there is room. */
 .prose-page figure {
   margin-block: 2rem;
@@ -770,7 +906,7 @@ body:has(.orb-frame[data-left-over='true']) .orb-conn {
   flex: 1 0 auto;
 }
 
-/* The browser's own checkboxes, radios and sliders follow the workspace too. */
+/* The browser's own checkboxes, radios and sliders wear the accent too. */
 :root {
   accent-color: var(--orb-accent-strong);
 }

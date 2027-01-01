@@ -28,13 +28,13 @@ import {
 
 import {
   addCard,
+  BOARDS_PATH,
   card,
   column,
   gotoHydrated,
   liveBoard,
-  scrollToCard,
-  BOARDS_PATH,
   openFromHome,
+  scrollToCard,
 } from './support/board';
 import { magicLinkFrom, messageIds, signInWithMagicLink } from './support/auth';
 import {
@@ -91,7 +91,7 @@ const failuresBadge = (page: Page) => page.getByLabel(/^Unsaved changes: \d+$/);
  *  failure TOASTS say "Couldn't …" too, so every tray assertion is
  *  scoped to the panel the heading names — the tray's fixed top-right
  *  panel, not the toast stack (fixed bottom-right). */
-const trayPanel = (page: Page) => page.locator('div.fixed.right-4.top-14');
+const trayPanel = (page: Page) => page.locator('[data-failures-tray]');
 
 // ── offline ────────────────────────────────────────────────────────────
 
@@ -169,9 +169,7 @@ test('reconnect: a write the connection died under lands exactly once', async ({
 
     // The live path works again: a chat message lands with no badge.
     await liveBoard(page).getByTitle('Board chat').click();
-    const composer = page.locator(
-      '[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]',
-    );
+    const composer = page.locator('[data-placeholder^="Message "]');
     await composer.click();
     await composer.type(`${title} — back`);
     await page.getByRole('button', { name: 'Send', exact: true }).click();
@@ -336,7 +334,7 @@ test('flaky: a 503 add-list auto-retries and lands once', async ({ browser }) =>
       { timeout: 30_000 },
     );
 
-    await page.getByRole('button', { name: '+ Add list' }).click();
+    await page.getByRole('button', { name: 'Add list', exact: true }).click();
     await page.getByPlaceholder('List name…').fill(listName);
     await page.getByRole('button', { name: 'Add list', exact: true }).click();
     await expect(column(page, listName)).toBeVisible();
@@ -642,7 +640,7 @@ test('session removed: an in-app trip to the dashboard ends at sign-in, never th
     // The left pane is an in-app navigation (no document load, no
     // auth-guard 302): the overview's reads must refuse the dead session
     // and leave for sign-in — never an empty workspace.
-    await page.getByRole('link', { name: 'Overview' }).click();
+    await openFromHome(page, 'Seed Alpha');
     await page.waitForURL(/\/auth\?next=/, { timeout: 15_000 });
 
     // The ceremony returns to the workspace it left, boards and all.

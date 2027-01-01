@@ -11,6 +11,7 @@ import { gotoHydrated } from './support/board';
 import { authorizeUrl, exchangeCode, mcpCall, pkce } from './support/mcp-client';
 import { localStack } from './support/stack';
 import { BOARDS } from './support/seed';
+import { sayYes } from './support/confirm';
 
 const BETA = { email: 'beta@example.test', name: 'Bea Beta' };
 const ADMIN = { email: 'admin@example.test', name: 'Adam Admin' };
@@ -127,12 +128,13 @@ test('sign out ends only this device; all devices ends every one — MCP connect
     // The consent redirect left pageA on the fake client's callback —
     // come back to the app before driving its UI.
     const signedOutNav = (page: Page) =>
-      expect(page.getByRole('navigation').getByRole('link', { name: 'Sign in' })).toBeVisible();
+      expect(page.getByRole('link', { name: 'Sign in' }).first()).toBeVisible();
 
     await test.step('the menu sign-out is local: this device signs out, the other stays signed in', async () => {
       await gotoHydrated(pageA, '/home');
       await pageA.getByRole('button', { name: NAME }).click();
       await pageA.getByRole('menuitem', { name: 'Sign out' }).click();
+      await sayYes(pageA, 'Sign out');
       await signedOutNav(pageA);
 
       // The other device reloads still signed in.

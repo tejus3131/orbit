@@ -62,8 +62,10 @@ A post is one Markdown file in `content/blog` with `title`, `description`,
 into HTML at build time. The newest post is large at the top, the others are
 cards. Publishing also needs its sitemap line, its social card
 (`node scripts/generate-assets.mjs`, commit only the new card) and its cover,
-`public/blog/<slug>.webp` (`node scripts/generate-blog-art.mjs`); a test fails
-without them. Tags, search, a contents
+`public/blog/<slug>.webp` with its light twin `<slug>-light.webp` (`node
+scripts/generate-blog-art.mjs` draws both); a test fails without them. Every
+picture in the blog follows the reader's theme; social cards are always dark,
+as other sites show them. Tags, search, a contents
 list and related posts wait until there are posts that need them.
 
 ### A4 · A broken or private link
@@ -85,10 +87,11 @@ After an update, a dot under **You** opens a short list (#161). No pop-up.
 
 ### A7 · Analytics choice (#348)
 
-Decided in [ADR-0038](../../decisions/0038-tracking-with-consent.md): one small
-notice. Where the law asks for a yes, **Allow** and **Don't allow** weigh the
-same and refusing costs nothing; elsewhere it says what is recorded and offers
-**Got it**. The switch is in Your data and in the privacy policy.
+Decided in [ADR-0044](../../decisions/0044-one-question-on-the-account.md): one small
+card with **Allow** and **Don't allow**, the same for everyone. Signed in, the account's
+answer counts instead and the welcome page asks
+([the feature](../features/welcome-and-consent.md)). The switch is in Your data, on
+`/usage-data` and in the privacy policy.
 
 ## Email (#182)
 

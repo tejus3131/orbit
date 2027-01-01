@@ -33,9 +33,7 @@ async function expectPanelError(page: Page, label: string) {
  *  (SmartTextarea paints its hint via data-placeholder, so the
  *  attribute selector is how j4/j10 address it too.) */
 async function expectChatAlive(page: Page) {
-  await expect(
-    page.locator('[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]'),
-  ).toBeVisible();
+  await expect(page.locator('[data-placeholder^="Message "]')).toBeVisible();
 }
 
 // Five panels, each with its own navigation: more than one journey's budget.
@@ -64,7 +62,7 @@ test('a fault in each board panel leaves the rest interactive', async ({ page })
     await expectPanelError(page, 'settings');
     // The panel's own tab buttons live outside the boundary: switching
     // to chat swaps in a healthy body.
-    await page.getByRole('button', { name: 'Chat', exact: true }).click();
+    await page.getByRole('tab', { name: 'Chat' }).click();
     await expectChatAlive(page);
     await expect(page.getByRole('alert')).toHaveCount(0);
     await page.getByTitle('Close', { exact: true }).click();

@@ -24,8 +24,7 @@ import { authFile, BEA, BOARDS, TAGS, WORKSPACE_ALPHA } from './support/seed';
 test.use({ storageState: authFile('admin') });
 test.use({ viewport: { width: 1440, height: 900 } });
 
-const CHAT_PLACEHOLDER =
-  '[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]';
+const CHAT_PLACEHOLDER = '[data-placeholder^="Message "]';
 
 /** A page in its own context (its own socket, its own flags evaluation). */
 async function pageAs(browser: Browser, state: string): Promise<Page> {
@@ -96,11 +95,14 @@ test('bell: a mention and its read state ride the personal topic across two cont
     await expect.poll(countB, { timeout: 10_000, message: 'context B bell count' }).toBe(baseB + 1);
   });
 
+  // One item holds everything about one board, so more than one may go.
   await test.step('reading it in A drops B’s badge in-frame', async () => {
     await page.locator('button[title="Notifications"]').click();
     const row = page.locator('aside li').filter({ hasText: 'mentioned you' }).first();
     await row.getByTitle('Mark as read').click();
-    await expect.poll(countB, { timeout: 10_000, message: 'context B bell count' }).toBe(baseB);
+    await expect
+      .poll(countB, { timeout: 10_000, message: 'context B bell count' })
+      .toBeLessThanOrEqual(baseB);
   });
 
   // The v1 producer never ran on either context.
@@ -148,10 +150,10 @@ test('invite: an accept-elsewhere flips the badge in the other context', async (
       ['B', b],
     ] as const) {
       await context.locator('button[title="Notifications"]').click();
-      await expect(inviteRow(context), `context ${label} invite row`).toContainText(
-        'Tap to accept',
-        { timeout: 10_000 },
-      );
+      await expect(
+        inviteRow(context).getByRole('button', { name: 'Accept', exact: true }),
+        `context ${label} invite row`,
+      ).toBeVisible({ timeout: 10_000 });
     }
   });
 
@@ -190,8 +192,8 @@ test('tag page: chat, a comment and a tag attach refresh the capsule through the
   // renders nothing while the first read is in flight — a count read
   // too early would see 0 and every later poll would mismatch). A fresh
   // seed has nothing citing the tag, so the empty line counts as landed.
-  const feedRows = page.locator('ul.mt-2.flex.flex-col > li');
-  const nothingYet = page.getByText('Nothing has cited this tag yet');
+  const feedRows = page.locator('[data-tag-event]');
+  const nothingYet = page.getByText('Nobody has used this tag yet');
   await expect(feedRows.first().or(nothingYet)).toBeVisible({ timeout: 10_000 });
   const base = await feedRows.count();
 
@@ -224,9 +226,7 @@ test('tag page: chat, a comment and a tag attach refresh the capsule through the
     await scrollToCard(olivia, 'Seed card 8');
     await drawerCard.locator('p').first().click();
     await olivia.getByRole('tab', { name: /Comments/ }).click();
-    const composer = olivia.locator(
-      '[data-placeholder="Write a comment… markdown, @ to mention, # to cite a card"]',
-    );
+    const composer = olivia.locator('[data-placeholder="Write a comment"]');
     await composer.click();
     await composer.type(`${run} #`);
     await olivia.getByRole('button', { name: '#perf' }).click();
@@ -240,7 +240,8 @@ test('tag page: chat, a comment and a tag attach refresh the capsule through the
   });
 
   await test.step('a tag attach (the perf tag onto card 5)', async () => {
-    // Close the drawer with Escape (its × button carries no title).
+    // The first Escape leaves the text box, the second closes the drawer.
+    await olivia.keyboard.press('Escape');
     await olivia.keyboard.press('Escape');
     // The drawer is closed once the address drops its ?card=.
     await expect(olivia).not.toHaveURL(/[?&]card=/);
@@ -250,9 +251,11 @@ test('tag page: chat, a comment and a tag attach refresh the capsule through the
     // The tag input lives on the drawer's Details tab (the click above
     // opened Comments for the composer).
     await olivia.getByRole('tab', { name: 'Details' }).click();
-    const tagInput = olivia.getByPlaceholder('+ tag…');
+    await olivia.getByRole('button', { name: 'Add a tag' }).click();
+    const tagInput = olivia.getByPlaceholder('Find or create a tag…');
     await tagInput.fill('perf');
     await tagInput.press('Enter');
+    await tagInput.press('Escape');
     await expect
       .poll(() => feedRows.count(), {
         timeout: 10_000,

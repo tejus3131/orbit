@@ -458,7 +458,7 @@ async function toolCases(): Promise<void> {
     if (!cases) continue; // the coverage check below reports it.
 
     await run(group, `${tool} happy: valid input, output shape`, async () => {
-      const result = await callTool(tokens.all!, tool, cases.happy.args());
+      const result = await callTool(tokens[cases.happy.token ?? 'all']!, tool, cases.happy.args());
       if (cases.happy.error) {
         expectError(result, cases.happy.error.replace(/^ORB_/, ''));
         return;
@@ -530,6 +530,38 @@ async function toolCases(): Promise<void> {
       ['search', { query: 'linked' }],
     ] as const)
       await link(tool, args, 'items');
+  });
+
+  await run(group, 'an answer names what it answers, and stays in its conversation', async () => {
+    const read = async (tool: string, args: Record<string, unknown>) =>
+      ((await callTool(tokens.all!, tool, { ...args, order: 'newest', limit: 5 })).data?.items ??
+        []) as { body: string; reply_to?: string }[];
+    await callTool(tokens.all!, 'add_comment', {
+      card_id: world.card,
+      body: 'answered comment',
+      reply_to: world.comment,
+    });
+    await callTool(tokens.all!, 'post_board_message', {
+      board_id: world.board,
+      body: 'answered message',
+      reply_to: world.message,
+    });
+    const comments = await read('list_comments', { card_id: world.card });
+    assert(
+      comments.find((row) => row.body === 'answered comment')?.reply_to === world.comment,
+      'list_comments gives reply_to back',
+    );
+    const messages = await read('list_board_messages', { board_id: world.board });
+    assert(
+      messages.find((row) => row.body === 'answered message')?.reply_to === world.message,
+      'list_board_messages gives reply_to back',
+    );
+    const elsewhere = await callTool(tokens.all!, 'add_comment', {
+      card_id: world.card,
+      body: 'x',
+      reply_to: world.message,
+    });
+    assert(elsewhere.isError, 'a comment cannot answer a chat message');
   });
 
   // Coverage acceptance (card #156 #1): every registry tool has happy +
@@ -616,6 +648,11 @@ async function untrustedContentCases(): Promise<void> {
       marks(result.data ?? {}, ...expected);
     });
   }
+  await run(group, 'conversations mark theirs, a topic and the names included', async () => {
+    const asked = { workspace_id: world.ws1, open_channels: true };
+    const talk = await callTool(tokens.readOnly!, 'list_conversations', asked);
+    marks(talk.data ?? {}, 'name', 'topic');
+  });
 
   await run(group, 'a list sent as text is read as the list, never left out', async () => {
     const card = await callTool(tokens.all!, 'create_card', {

@@ -6,7 +6,7 @@
 // and the op plumbing live here; panels render from components/team/.
 import { Page } from '../../../../components/frame/Page';
 import { Title } from '@solidjs/meta';
-import { useNavigate, useSearchParams, type RouteProps } from '@solidjs/router';
+import { type RouteProps } from '@solidjs/router';
 import { Show, createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js';
 
 import { getMe } from '../../../../lib/auth';
@@ -20,18 +20,20 @@ import {
 import { mergeWorkspaceDetail } from '../../../../lib/workspace-ops';
 import { deleteTeam, reinstateTeam, updateTeam } from '../../../../lib/teams';
 import { showToast } from '../../../../lib/toasts';
-import { Tabs } from '../../../../components/ui/Tabs';
+import { EntityLoading } from '../../../../components/members/EntityHeader';
+import { EntityColumns, SideList } from '../../../../components/members/EntityPage';
 import { errorMessage } from '../../../../lib/error-message';
 import { cachePut } from '../../../../lib/cache';
 import { brand } from '../../../../lib/brand';
+import { namePage } from '../../../../lib/nav/page-name';
 import { useOffline } from '../../../../lib/use-offline';
 import { TeamHeader } from '../../../../components/team/TeamHeader';
 import { DecommissionedBanner } from '../../../../components/team/DecommissionedBanner';
 import { TeamMembers } from '../../../../components/team/TeamMembers';
-import { TeamBoardAccess } from '../../../../components/team/TeamBoardAccess';
+import { TeamCards } from '../../../../components/team/TeamCards';
+import { boardPath, teamPath, teamsPath } from '../../../../lib/nav/addresses';
 
 function TeamPage(props: { params: { workspaceId: string; teamId: string } }) {
-  const navigate = useNavigate();
   const me = createMemo(() => getMe());
   // #255 — every team op here is a direct server call (no outbox):
   // offline the controls say why, disabled; the roster itself renders
@@ -91,6 +93,11 @@ function TeamPage(props: { params: { workspaceId: string; teamId: string } }) {
   );
   const deactivated = createMemo(
     () => detail()?.deactivatedTeams.find((entry) => entry.id === props.params.teamId) ?? null,
+  );
+  const teamName = () => team()?.name ?? deactivated()?.name ?? null;
+  namePage(
+    () => props.params.teamId,
+    () => (teamName() ? `@${teamName()}` : null),
   );
   const exists = () => team() !== null || deactivated() !== null;
 
@@ -160,9 +167,6 @@ function TeamPage(props: { params: { workspaceId: string; teamId: string } }) {
     return out;
   };
 
-  const [search, setSearch] = useSearchParams<{ tab?: string }>();
-  const tab = () => (search.tab === 'boards' ? 'boards' : 'members');
-
   const action = async (run: () => Promise<unknown>, ok: string) => {
     try {
       await run();
@@ -180,17 +184,17 @@ function TeamPage(props: { params: { workspaceId: string; teamId: string } }) {
 
   return (
     <Page>
-      <Title>Team - {brand.name}</Title>
+      <Title>{`${teamName() ? `@${teamName()}` : 'Team'} - ${brand.name}`}</Title>
       <Show
         when={exists()}
         fallback={
           <Show
             when={detail() && !verifyingMissing()}
-            fallback={<p class="text-orb-md text-orb-text-2">Loading…</p>}
+            fallback={<EntityLoading label="Loading team" />}
           >
             <p class="text-orb-md text-orb-text-2">
               This team doesn't exist in this workspace.{' '}
-              <a href={`/w/${props.params.workspaceId}/people?tab=teams`} class="underline">
+              <a href={teamsPath(props.params.workspaceId)} class="underline">
                 Back to teams
               </a>
             </p>
@@ -198,8 +202,9 @@ function TeamPage(props: { params: { workspaceId: string; teamId: string } }) {
         }
       >
         <TeamHeader
-          name={team()?.name ?? deactivated()?.name}
+          name={teamName() ?? undefined}
           description={team()?.description}
+          link={teamPath(props.params.teamId)}
           canEdit={canManage()}
           canDeactivate={!!team() && isAdmin()}
           boardNames={boards().map((board) => board.boardName)}
@@ -216,34 +221,32 @@ function TeamPage(props: { params: { workspaceId: string; teamId: string } }) {
           when={!deactivated()}
           fallback={<DecommissionedBanner isAdmin={isAdmin} onReinstate={reinstate} />}
         >
-          <Tabs
-            label="Team"
-            value={tab()}
-            onChange={(id) =>
-              setSearch({ tab: id === 'members' ? undefined : id }, { replace: true })
+          {/* What it can open; who can open a board is set on the board. */}
+          <EntityColumns
+            side={
+              <SideList
+                title="Boards"
+                rows={boards().map((board) => ({
+                  id: board.boardId,
+                  label: board.boardName,
+                  detail: board.access === 'edit' ? 'Can edit' : 'Can view',
+                  href: boardPath(board.boardId, props.params.workspaceId),
+                }))}
+                empty="None yet. A board gives a team access in its settings."
+              />
             }
-            tabs={[
-              { id: 'members', label: 'Members', count: team()?.members.length ?? 0 },
-              { id: 'boards', label: 'Boards', count: boards().length },
-            ]}
           >
-            <Show
-              when={tab() === 'boards'}
-              fallback={
-                <TeamMembers
-                  workspaceId={props.params.workspaceId}
-                  teamId={props.params.teamId}
-                  team={team()}
-                  workspaceMembers={detail()?.members ?? []}
-                  isAdmin={isAdmin}
-                  canManage={canManage}
-                  onAction={action}
-                />
-              }
-            >
-              <TeamBoardAccess workspaceId={props.params.workspaceId} boards={boards()} />
-            </Show>
-          </Tabs>
+            <TeamMembers
+              workspaceId={props.params.workspaceId}
+              teamId={props.params.teamId}
+              team={team()}
+              workspaceMembers={detail()?.members ?? []}
+              isAdmin={isAdmin}
+              canManage={canManage}
+              onAction={action}
+            />
+            <TeamCards teamId={props.params.teamId} workspaceId={props.params.workspaceId} />
+          </EntityColumns>
         </Show>
       </Show>
     </Page>

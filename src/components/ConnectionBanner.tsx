@@ -25,13 +25,16 @@ import { onPendingOpCountChange, pendingOpCount } from '../lib/sync';
 /** The chip's state dot: lie-fi breathes, offline is still. */
 function BannerDot(props: { degraded: boolean }) {
   return (
-    <span class={['h-1.5 w-1.5 rounded-full bg-amber-400', { 'animate-pulse': props.degraded }]} />
+    <span
+      class={['size-1.5 rounded-orb-full bg-orb-accent', { 'animate-pulse': props.degraded }]}
+    />
   );
 }
 
 export function ConnectionBanner() {
   const [status, setStatus] = createSignal(connectivity());
-  const [pending, setPending] = createSignal(pendingOpCount());
+  // An engine that goes away says so from its cleanup.
+  const [pending, setPending] = createSignal(pendingOpCount(), { ownedWrite: true });
   // The durable queue (#258): non-empty is what makes the chip an
   // entry — the same list the panel shows, so the two can't disagree.
   const [queue, setQueue] = createSignal(listQueue());
@@ -75,12 +78,12 @@ export function ConnectionBanner() {
     <Show when={status() !== 'online'}>
       <div
         role="status"
-        class="orb-conn fixed bottom-4 z-[55] rounded-full bg-neutral-900 text-xs font-medium text-white shadow-lg dark:bg-neutral-100 dark:text-neutral-900"
+        class="orb-conn fixed bottom-orb-4 z-[55] rounded-orb-full bg-orb-text text-orb-sm font-medium text-orb-bg shadow-orb-2"
       >
         <Show
           when={queue().length > 0}
           fallback={
-            <span class="flex items-center gap-2 px-3 py-1.5">
+            <span class="flex items-center gap-orb-2 px-orb-3 py-orb-1">
               <BannerDot degraded={degraded()} />
               {message()}
             </span>
@@ -89,7 +92,7 @@ export function ConnectionBanner() {
           <button
             type="button"
             title="Open the queued changes"
-            class="flex items-center gap-2 rounded-full px-3 py-1.5 text-inherit hover:bg-white/10 dark:text-inherit dark:hover:bg-black/10"
+            class="flex items-center gap-orb-2 rounded-orb-full px-orb-3 py-orb-1 text-inherit hover:brightness-125 pointer-coarse:min-h-11"
             onClick={() => openQueuePanel()}
           >
             <BannerDot degraded={degraded()} />

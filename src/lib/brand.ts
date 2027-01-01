@@ -36,8 +36,10 @@ export const brand = {
   /** The canonical/OG base URL — the deployment's own origin when
    *  advertised (VITE_APP_URL), the prod URL otherwise. */
   url: import.meta.env?.VITE_APP_URL ?? 'https://orbit.tejusgupta.dev',
-  /** Manifest + <meta name="theme-color">. */
-  themeColor: '#f4d249',
+  /** The title bar of the installed app: the page's own background, so the bar
+   *  is part of the page. no-flash-script.ts has both written out. */
+  themeColor: '#0a0a09',
+  themeColorLight: '#fefefd',
   /** Added to icon and card addresses. Installed apps and link previews
    *  keep an image for as long as its address stays the same, so raise
    *  this when the artwork changes. */

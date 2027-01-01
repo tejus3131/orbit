@@ -42,9 +42,11 @@ configureServerErrors({
         handling: context?.handling,
         owner_path: context?.ownerPath,
         boundary_path: context?.boundaryPath,
+        name: safeErrorName(error),
         stack: sanitizeStack((error as { stack?: unknown } | null | undefined)?.stack),
       },
     });
+    if (event) event.locals.errorReported = true;
   },
 });
 

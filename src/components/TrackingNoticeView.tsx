@@ -1,49 +1,54 @@
-// What the tracking notice says. Its own chunk: most visits never show it.
-import { Show } from 'solid-js';
+// Whether we may record how somebody uses Orbit, asked once more after a no.
+import { Show, createSignal } from 'solid-js';
 
 import { brand } from '../lib/brand';
-import { PRIVACY, TERMS } from '../lib/nav/addresses';
-import { chooseTracking, setTrackingNoticeOpen, type TrackingChoice } from '../lib/tracking-choice';
+import { answerTracking } from '../lib/consent-answer';
+import { USAGE_DATA } from '../lib/nav/addresses';
+import { useOffline } from '../lib/use-offline';
 import { Button } from './ui/Button';
 
-export function TrackingNoticeView(props: { askFirst: boolean }) {
-  const answer = (choice: TrackingChoice) => {
-    chooseTracking(choice);
-    setTrackingNoticeOpen(false);
+export function TrackingNoticeView(props: { onClose: () => void }) {
+  const [busy, setBusy] = createSignal(false);
+  const [failed, setFailed] = createSignal(false);
+  const offline = useOffline();
+  const answer = async (on: boolean) => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await answerTracking(on, 'again');
+      props.onClose();
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
   };
+  const disabled = () => busy() || offline();
   return (
     <section
       aria-label="How your use is recorded"
       class="fixed inset-x-orb-3 bottom-orb-3 z-[60] rounded-orb-lg border border-orb-line-2 bg-orb-surface p-orb-4 text-orb-md text-orb-text shadow-orb-3 sm:right-auto sm:w-96"
     >
-      <p class="text-orb-text-2">
-        {brand.name} is free, and in return we record how it is used: pages, clicks, errors and
-        screen recordings with all text hidden, linked to your account. Our{' '}
-        <a href={TERMS} class="underline underline-offset-2 hover:text-orb-text">
-          terms
-        </a>{' '}
-        and{' '}
-        <a href={PRIVACY} class="underline underline-offset-2 hover:text-orb-text">
-          privacy policy
-        </a>{' '}
-        have changed to say so.
+      <h2 class="font-semibold">Help make {brand.name} better?</h2>
+      <p class="mt-orb-1 text-orb-text-2">
+        May we record how you use it, with your name: pages, clicks, errors, and the screen with all
+        text hidden? Never what you write, and we never sell it.{' '}
+        <a href={USAGE_DATA} class="underline underline-offset-2 hover:text-orb-text">
+          How it works
+        </a>
       </p>
+      <Show when={failed()}>
+        <p role="alert" class="mt-orb-2 text-orb-danger">
+          That did not save. Try again.
+        </p>
+      </Show>
       <div class="mt-orb-3 flex flex-wrap gap-orb-2">
-        <Show
-          when={props.askFirst}
-          fallback={
-            <Button variant="primary" onClick={() => answer('on')}>
-              Got it
-            </Button>
-          }
-        >
-          <Button variant="secondary" onClick={() => answer('on')}>
-            Allow
-          </Button>
-          <Button variant="secondary" onClick={() => answer('off')}>
-            Don’t allow
-          </Button>
-        </Show>
+        <Button variant="secondary" disabled={disabled()} onClick={() => void answer(true)}>
+          Allow
+        </Button>
+        <Button variant="secondary" disabled={disabled()} onClick={() => void answer(false)}>
+          Don’t allow
+        </Button>
       </div>
     </section>
   );

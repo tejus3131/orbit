@@ -36,7 +36,12 @@ export type ServerTimingTotals = {
   /** Every Supabase HTTP round trip this request made (auth + db). */
   trips: number;
   /** When each round trip ran, for the request's trace. */
-  parts: { name: string; start: number; end: number }[];
+  parts: {
+    name: string;
+    start: number;
+    end: number;
+    attributes?: Record<string, string | number | null>;
+  }[];
 };
 
 declare module '@solidjs/web' {
@@ -55,6 +60,22 @@ export function timingBucketOf(url: string): 'auth' | 'db' {
     return path.includes('/auth/v1/') ? 'auth' : 'db';
   } catch {
     return 'db'; // an unparseable URL is a data call by elimination
+  }
+}
+
+/** What a round trip asked for, for the trace: the table, the database function
+ *  or the sign-in step. Only these names, which are ours: never the filter
+ *  after `?`, nor a file's path. */
+export function partNameOf(url: string): string {
+  try {
+    const [area, , ...rest] = new URL(url).pathname.split('/').filter(Boolean);
+    const name = (value: string | undefined) => (/^[a-z_]{1,64}$/.test(value ?? '') ? value : '');
+    if (area === 'rest') {
+      return rest[0] === 'rpc' ? `db rpc ${name(rest[1])}`.trim() : `db ${name(rest[0])}`.trim();
+    }
+    return area === 'auth' ? `auth ${name(rest[0])}`.trim() : `supabase ${name(area)}`.trim();
+  } catch {
+    return 'supabase';
   }
 }
 
@@ -80,8 +101,11 @@ export function timedFetch(totals: ServerTimingTotals): typeof fetch {
   return async (input, init) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     const startedAt = Date.now();
+    let status: number | null = null;
     try {
-      return await fetch(input, init);
+      const response = await fetch(input, init);
+      status = response.status;
+      return response;
     } finally {
       totals.trips += 1;
       const ms = Date.now() - startedAt;
@@ -89,7 +113,12 @@ export function timedFetch(totals: ServerTimingTotals): typeof fetch {
       if (bucket === 'auth') totals.authMs += ms;
       else totals.dbMs += ms;
       if (totals.parts.length < 50) {
-        totals.parts.push({ name: `supabase ${bucket}`, start: startedAt, end: startedAt + ms });
+        totals.parts.push({
+          name: partNameOf(url),
+          start: startedAt,
+          end: startedAt + ms,
+          attributes: { bucket, status },
+        });
       }
     }
   };

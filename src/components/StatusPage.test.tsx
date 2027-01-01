@@ -15,6 +15,24 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('the mark', () => {
+  it.each([
+    ['401', 'locked'],
+    ['403', 'locked'],
+    ['404', 'missing'],
+    ['410', 'missing'],
+    ['429', 'waiting'],
+    ['500', 'issue'],
+    ['503', 'waiting'],
+    ['offline', 'offline'],
+  ] as const)('%s shows its own', async (variant, state) => {
+    const { container } = render(() => <StatusPage variant={variant} />);
+    await waitFor(() =>
+      expect(container.querySelector('.orb-mark')).toHaveAttribute('data-state', state),
+    );
+  });
+});
+
 describe('the variant presets', () => {
   it('404 — back to the boards as the primary, Search as the secondary', () => {
     const { getByRole } = render(() => <StatusPage variant="404" />);

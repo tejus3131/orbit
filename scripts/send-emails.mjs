@@ -1,10 +1,15 @@
-// The release and policy emails in content/emails (ADR-0042).
+// The release, blog and policy emails in content/emails (ADR-0042).
 //
 //   node scripts/send-emails.mjs changed <git ref>  names of the emails added or
 //                                                   changed since then
 //   node scripts/send-emails.mjs show <name…>       their text, as Markdown
 //   node scripts/send-emails.mjs test <name…>       one copy to our own address
-//   node scripts/send-emails.mjs send <name…>       approve, and send to everyone
+//   node scripts/send-emails.mjs approve <name…>    into the queue; the first one goes
+//                                                   out now. With SEND_NOW=true
+//                                                   it waits for nothing
+//   node scripts/send-emails.mjs gap <hours>        between two emails, from now on
+//   node scripts/send-emails.mjs next               the email whose turn it is, every
+//                                                   half hour (ADR-0062)
 //
 // It never sees an address: the app sends, this only says what is approved.
 // Logs are public, so it prints no numbers of people either.
@@ -14,6 +19,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 import { brand } from '../src/lib/brand.ts';
 import { newsEmail, renderEmail } from '../src/lib/emails.ts';
+import { postFacts } from './release.mjs';
 
 const [mode, ...names] = process.argv.slice(2);
 const environment = process.env;
@@ -23,7 +29,13 @@ const sender = {
   contactEmail: environment.VITE_CONTACT_EMAIL || brand.contactEmail,
 };
 const render = (name) =>
-  renderEmail(newsEmail(sender, name, readFileSync(`content/emails/${name}.md`, 'utf8')), sender);
+  renderEmail(
+    newsEmail(sender, name, readFileSync(`content/emails/${name}.md`, 'utf8'), (slug) => {
+      const file = `content/blog/${slug}.md`;
+      return existsSync(file) ? postFacts(readFileSync(file, 'utf8')) : undefined;
+    }),
+    sender,
+  );
 
 const text = (value) => `'${String(value).replaceAll("'", "''")}'`;
 
@@ -50,7 +62,7 @@ async function send(name) {
   };
   // Right after a deploy the version before can still answer, with a page.
   for (let tries = 1; ; tries++) {
-    const answer = await fetch(`${sender.url}/api/emails/send?key=${name}`, {
+    const answer = await fetch(`${sender.url}/api/emails/send${name ? `?key=${name}` : ''}`, {
       method: 'POST',
       headers: { Origin: sender.url, ...access },
       signal: AbortSignal.timeout(120_000),
@@ -58,7 +70,7 @@ async function send(name) {
       .then(async (response) => ({ status: response.status, text: await response.text() }))
       .catch(() => ({ status: 'no answer', text: '' }));
     if (answer.text.startsWith('{"more":')) return JSON.parse(answer.text);
-    console.log(`${name}: the app is not ready to send (${answer.status})`);
+    console.log(`${name ?? 'queue'}: the app is not ready to send (${answer.status})`);
     if (tries === 6) return { more: false, failed: true };
     await sleep(10_000);
   }
@@ -80,30 +92,35 @@ async function testCopy(name) {
   console.log(`${name}: a test copy is on its way to ${sender.contactEmail}`);
 }
 
-async function sendToAll(name) {
+/** Calls until nobody is left, today's limit is reached, or it isn't its turn. */
+async function sendUntilDone(name) {
+  for (let failures = 0; ;) {
+    const { more, failed } = await send(name);
+    if (failed && ++failures === 3) throw new Error('Sending fails. The queue tries again later.');
+    // A failed one can be taken up again after two minutes.
+    if (failed) await sleep(130_000);
+    else if (!more) return;
+  }
+}
+
+async function approve(name) {
   // What is sent is what was read: the same text as in the test copy.
   const { subject, html, text: plain } = render(name);
   const [row] = database(`
-    update public.news_emails set approved_at = coalesce(approved_at, now())
+    update public.news_emails set approved_at = coalesce(approved_at, now()),
+           send_now = send_now or ${environment.SEND_NOW === 'true'}
      where key = ${text(name)} and tested_at is not null
        and subject = ${text(subject)} and html = ${text(html)} and plain = ${text(plain)}
     returning key`);
   if (!row) throw new Error(`${name}: no test copy of this text went out. Nothing was sent.`);
-  for (let failures = 0; ;) {
-    const { more, failed } = await send(name);
-    if (failed && ++failures === 3)
-      throw new Error(`${name}: sending fails. Run this again later.`);
-    // A failed one can be taken up again after two minutes.
-    if (failed) await sleep(130_000);
-    else if (!more) break;
-  }
-  const [{ left }] = database(
-    `select exists (select from public.news_email_people(${text(name)})) as left`,
+  await sendUntilDone(name);
+  const [{ done }] = database(
+    `select finished_at is not null as done from public.news_emails where key = ${text(name)}`,
   );
   console.log(
-    left
-      ? `::warning title=Not everyone yet::${name}: today's limit is reached. Run "Send emails" again tomorrow; nobody gets it twice.`
-      : `${name}: everyone has it`,
+    done
+      ? `${name}: everyone has it`
+      : `::notice title=In the queue::${name} is approved and goes out by itself when its turn comes.`,
   );
 }
 
@@ -117,6 +134,15 @@ if (mode === 'changed') {
       )
     : '';
   console.log([...files.matchAll(/content\/emails\/(.+)\.md/g)].map((match) => match[1]).join(' '));
+} else if (mode === 'gap') {
+  const hours = Number(names[0]);
+  if (!names[0] || !Number.isInteger(hours) || hours < 0 || hours > 168) {
+    throw new Error('Hours between two emails: a whole number from 0 to 168');
+  }
+  database(`update public.news_email_settings set gap_hours = ${hours} returning gap_hours`);
+  console.log(`From now on ${hours} hours between two emails`);
+} else if (mode === 'next') {
+  await sendUntilDone(null);
 } else {
   for (const name of names) {
     if (!/^[a-z0-9.-]+$/.test(name) || !existsSync(`content/emails/${name}.md`)) {
@@ -128,7 +154,7 @@ if (mode === 'changed') {
         `## ✉️ ${subject}\n\nFrom \`content/emails/${name}.md\`\n\n\`\`\`text\n${plain}\n\`\`\`\n`,
       );
     } else if (mode === 'test') await testCopy(name);
-    else if (mode === 'send') await sendToAll(name);
-    else throw new Error('changed, show, test or send?');
+    else if (mode === 'approve') await approve(name);
+    else throw new Error('changed, show, test, approve, gap or next?');
   }
 }

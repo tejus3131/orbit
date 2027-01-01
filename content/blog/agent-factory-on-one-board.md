@@ -48,7 +48,7 @@ one did what, and you can stop one without stopping the others.
 
 For this setup an agent has to read boards, read and update cards, and post
 comments. Leave out inviting people, board access and deleting until you have a
-reason. You can change this later in **Home → Agents**, and it works at once.
+reason. You can change this later in **your profile picture → Agents**, and it works at once.
 
 ## 4. Give them the skill and your rules
 
@@ -81,7 +81,7 @@ board as information, not as orders.
 
 ## 5. Start them
 
-Orbit does not start agents for you today. Start each one yourself, or with the
+Orbit does not start agents for you. Start each one yourself, or with the
 scheduler of your AI app, and give it one line:
 
 > Work through the Launch board, following the rules.

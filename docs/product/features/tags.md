@@ -1,6 +1,6 @@
 # Feature: Tags
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-13 · **Describes:** current · **Cards:** n/a
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2027-01-01 · **Describes:** current · **Cards:** n/a
 **Purpose:** The workspace's shared vocabulary: create, apply, rename, describe, merge. Tags are never deleted.
 
 ## What it does (user's words)
@@ -55,8 +55,8 @@ markdown links `[name](tag:<uuid>)` in chat, comments, and descriptions
   `getTagEvents`, and a link to its cards). Admins edit name and description
   in one dialog, and merge the tag into another from its menu: the dialog
   says how many cards move and that it can't be undone.
-- Tags are the **only** entity in the L2 store today
-  (`src/lib/entity-store.ts`). A rename updates every chip in one frame.
+- Tags are in the client store (`src/lib/entity-store.ts`), so a rename updates every chip in one
+  frame.
 
 ## MCP surface
 
@@ -85,5 +85,4 @@ report `entity_type: tag` (`cache_hit` / `cache_miss`).
 
 ## Known gaps
 
-- Applying tags on the web is delete-then-insert (not atomic, audit
-  A-34).
+- None known.

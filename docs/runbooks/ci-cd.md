@@ -58,7 +58,10 @@ card #161) probes the deployed origin — pages, the 404, the service
 worker and manifest, the MCP discovery documents, and an unauthenticated
 MCP call's refusal — before the release step: a red smoke blocks the
 tag, so the next deploy diffs from the last successful tag and re-ships
-the change that failed. CI's browser coverage is the Playwright suite
+the change that failed. The probe comes from wherever GitHub runs it: from a
+country Orbit is not open in, `/` answers 403 and the
+smoke is red. Run the job again, or open that country
+([posthog.md](posthog.md)). CI's browser coverage is the Playwright suite
 in two places (#277/#303): every PR runs the full suite sharded
 (`e2e-full`, W9) plus the path-gated network matrix (`network-matrix`,
 W1), and the nightly run keeps the same suite on preview's tip (how to write
@@ -97,7 +100,7 @@ transfer + queue; see Branch flow.)
 | `format`         | always                                                                                                                                                                                                                                                                                                                                                                                         | `pnpm format:check` (prettier --check) (drafts included) — the commit hooks' backstop: a `--no-verify` commit still cannot merge                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `preflight`                           |
 | `knip`           | always                                                                                                                                                                                                                                                                                                                                                                                         | `pnpm knip` (drafts included) — unused files/dependencies fail the PR; export-level findings are scoped out for now (cleanup follow-up)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `preflight`                           |
 | `audit`          | always                                                                                                                                                                                                                                                                                                                                                                                         | `pnpm run audit` (script: `pnpm audit --prod --audit-level=high`) — a high-or-critical advisory in a **production** dependency fails the PR; reads `pnpm-lock.yaml` only, no install, no live resolution (#164)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | `pnpm run audit`                      |
-| `client`         | UI paths (`src/**`, `public/**`, `env.ts`, `vite.config.ts`, `wrangler.jsonc`, `scripts/boot-worker.mjs`, the client job's own gate scripts `scripts/check-bundle.mjs` + `scripts/check-lighthouse.mjs` + `scripts/check-lighthouse.test.mjs` — #159), `package.json`, `pnpm-lock.yaml`; non-draft                                                                                             | `pnpm build` (repo-level public `PREVIEW_*` vars — PR runs have no environment context) + `pnpm check:bundle` (#138: per-route initial-JS budgets, measured from the build output — a route over its ceiling fails the PR; the table only ever shrinks) + `pnpm check:worker-boot` (boots the built Worker under `wrangler dev --local` with placeholder `--var` values — no secrets, no real Supabase URL — probes `/_shell`, `/auth` and an unknown path, and fails on a startup error or unexpected status: CI builds the Worker but the e2e job serves the build with Node, so a Worker-only boot break — a top-level `new URL(…, import.meta.url)` once stopped every workerd isolate at startup — shipped green before #253) + `pnpm check:lighthouse` (#159: boots the built Worker the same way and runs lockfile-pinned lighthouse against the public pages — `/`, `/auth`, `/contact`, `/docs/mcp`, `/privacy` — with the pinned Playwright Chromium; LCP/CLS/TBT ceilings AND the four category-score floors (performance, accessibility, best-practices, SEO — each ≥ 0.9) in `scripts/check-lighthouse.mjs`, a page over one fails the PR) + `pnpm test:unit` (jsdom) | `preflight`                           |
+| `client`         | UI paths (`src/**`, `public/**`, `env.ts`, `vite.config.ts`, `wrangler.jsonc`, `scripts/boot-worker.mjs`, `scripts/boot-links.mjs`, `workers/**`, the client job's own gate scripts `scripts/check-bundle.mjs` + `scripts/check-lighthouse.mjs` + `scripts/check-lighthouse.test.mjs` — #159), `package.json`, `pnpm-lock.yaml`; non-draft                                                     | `pnpm build` (repo-level public `PREVIEW_*` vars — PR runs have no environment context) + `pnpm check:bundle` (#138: per-route initial-JS budgets, measured from the build output — a route over its ceiling fails the PR; the table only ever shrinks) + `pnpm check:worker-boot` (boots the built Worker under `wrangler dev --local` with placeholder `--var` values — no secrets, no real Supabase URL — probes `/_shell`, `/auth` and an unknown path, and fails on a startup error or unexpected status: CI builds the Worker but the e2e job serves the build with Node, so a Worker-only boot break — a top-level `new URL(…, import.meta.url)` once stopped every workerd isolate at startup — shipped green before #253) + `pnpm check:lighthouse` (#159: boots the built Worker the same way and runs lockfile-pinned lighthouse against the public pages — `/`, `/auth`, `/contact`, `/docs/mcp`, `/privacy` — with the pinned Playwright Chromium; LCP/CLS/TBT ceilings AND the four category-score floors (performance, accessibility, best-practices, SEO — each ≥ 0.9) in `scripts/check-lighthouse.mjs`, a page over one fails the PR) + `pnpm test:unit` (jsdom) | `preflight`                           |
 | `server`         | server/DB paths (incl. `supabase/seed.sql`, `supabase/tests/**`), non-draft                                                                                                                                                                                                                                                                                                                    | `pnpm dev:stack` (local Supabase; a fresh runner's `supabase start` migrates + seeds — the reset CI used to run here redid it all, #307) + `pnpm db:types:check` (regenerates `src/types/database.generated.ts` from the stack; any `git diff` fails the PR — #155, the types file can never drift from the schema) + `pnpm test:server` (node; db-guards also self-seeds) + `pnpm test:db` (pgTAP)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | `preflight:full`                      |
 | `functions`      | `supabase/functions/**`, `supabase/migrations/**`, `supabase/tests/mcp_contract/**`, `scripts/run-mcp-contract.mjs`, non-draft                                                                                                                                                                                                                                                                 | `pnpm check:functions` (`deno check` + `deno lint` on the MCP function; `no-import-prefix` excluded — URL imports are the edge-function dependency pattern) + local stack (`pnpm dev:stack`, #307) + `pnpm test:mcp` (the contract suite: serves the function, then calls every registry tool — happy output shape, invalid input → typed `ORB_` error, out-of-scope → `ORB_OUT_OF_SCOPE`, and `tools/list` snapshots per permission set; PATs are minted at run time)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `preflight:full`                      |
 | `network-matrix` | Sync-path PRs only (the classify `sync` output: the sync engine/outbox — `src/lib/sync/**` and the persisted board outbox `src/lib/board-outbox/**`, both split by domain card #137 — the offline/connectivity verdict, the retry policy, the service worker, the client cache, their chip/tray/banner surfaces, or the matrix's own files — the network matrix's watch list, #151); non-draft | `pnpm test:e2e:browsers` (Chromium headless shell + apt deps; binaries cached on the lockfile hash) + `pnpm dev:stack` (#307) + `pnpm test:e2e:network` (the network-condition matrix's own Playwright project; report + traces + videos uploaded as the `playwright-report` artifact on failure). The smoke journeys and the required browser gate moved OUT of this job in #303: every PR now runs the FULL suite as the `e2e-full` required check (W9), so a smoke leg here would duplicate a subset of it on the same stack; `@smoke` stays for fast local runs. Not in the required-check list (a non-sync PR reports it skipped — the `e2e-full` check carries the browser gate)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `preflight:full` + `test:e2e:network` |
@@ -302,11 +305,15 @@ Deploy matrix, **in order**, environment `preview` — the table
 classifies **paths**; the diff window is "since the last successful
 deploy":
 
-| Changed paths (since last successful deploy)                                                          | Action                                                           |
-| ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `supabase/migrations/**`, `supabase/config.toml`                                                      | `supabase db push --remote=<db url> --yes` (preview)             |
-| `supabase/functions/**`                                                                               | `supabase functions deploy mcp --no-verify-jwt --yes` (preview)  |
-| `src/**`, `public/**`, `env.ts`, `vite.config.ts`, `wrangler.jsonc`, `package.json`, `pnpm-lock.yaml` | `CLOUDFLARE_ENV=preview vite build && pnpm exec wrangler deploy` |
+| Changed paths (since last successful deploy)                                                          | Action                                                                          |
+| ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `workers/links/**`                                                                                    | `pnpm exec wrangler deploy --config workers/links/wrangler.jsonc --env preview` |
+| `supabase/migrations/**`, `supabase/config.toml`                                                      | `supabase db push --remote=<db url> --yes` (preview)                            |
+| `supabase/functions/**`                                                                               | `supabase functions deploy mcp --no-verify-jwt --yes` (preview)                 |
+| `src/**`, `public/**`, `env.ts`, `vite.config.ts`, `wrangler.jsonc`, `package.json`, `pnpm-lock.yaml` | `CLOUDFLARE_ENV=preview vite build && pnpm exec wrangler deploy`                |
+
+The links Worker goes first, before the migrations (→ [The links
+Worker](#the-links-worker)).
 
 Before `wrangler deploy`, on preview and production,
 `scripts/keep-live-assets.mjs` copies the live version's scripts and styles
@@ -346,7 +353,7 @@ right ref**: `workflow_dispatch` defaults to the default branch — run
 deploy-preview with ref `preview`, never `main` (dispatching from
 `main` would bring preview to main's state; production is gated by its
 environment approval, preview is not). The deploy job's
-`if: migrations || functions || worker` gate is load-bearing — a no-op
+`if: migrations || functions || worker || links` gate is load-bearing — a no-op
 run must never tag, or it would poison the next run's base.
 
 ### W3 — `deploy-prod` (push → main, workflow_dispatch)
@@ -376,6 +383,9 @@ Every deploy is a visible release — no deploy happens without a record:
   rides every telemetry event as the `release` super property
   ([`observability.md`](./observability.md)) — the perf dashboard's
   per-deploy slice, so a p95 shift is attributed to a deploy.
+- **A mark in PostHog**: after the release record, both deploys send one
+  `deployed` event (release, commit, what was deployed) with the public project
+  key, so a chart can be read next to the releases. It never fails a deploy.
 - **Versioned releases (`vX.Y.Z`, card #218)**: on top of its `release-rN`
   record, a production deploy that ships a new `package.json` version
   also tags `vX.Y.Z` and publishes a GitHub Release with **user-facing
@@ -412,25 +422,44 @@ Every deploy is a visible release — no deploy happens without a record:
 
 ### W12 — `send-emails` (workflow_dispatch, started by `deploy-prod`)
 
-Release and policy emails ([ADR-0042](../decisions/0042-emails-need-an-approval.md)).
+Release, blog and policy emails ([ADR-0042](../decisions/0042-emails-need-an-approval.md)).
 
-1. **Write it.** After the changelog, `node scripts/release.mjs email` drafts
-   `content/emails/release-X.Y.Z.md`. Edit it, or delete it to send none. A change
-   of the terms or the policy needs `content/emails/policy-YYYY-MM-DD.md`; a test
-   fails without it.
+1. **Choose.** No file, no email, and each kind is its own choice:
+
+   | Email                  | When                                                            | How to write it                                                          |
+   | ---------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------ |
+   | `release-X.Y.Z.md`     | Only when the maintainer asks for one. Most releases have none. | `node scripts/release.mjs email` drafts it from the changelog            |
+   | `blog-YYYY-MM-DD.md`   | Weekly or every two weeks, when there are new posts             | `node scripts/release.mjs blog-email` lists the posts no email named yet |
+   | `policy-YYYY-MM-DD.md` | Only when the terms or the policy change; a test asks for it    | By hand                                                                  |
+
 2. **Look at it.** The preview deploy sends a test copy to preview's contact
    address, and the playground shows it under Emails.
 3. **Approve the release.** The run page of `deploy-prod` shows the text above the
    approval. The deploy sends a test copy to the production contact address.
-4. **Approve the emails.** `send-emails` waits for a second `production` approval.
-   Approve it, and everyone gets it once.
+4. **Approve each email.** Every email has a `send-emails` run of its own, named
+   after it, that waits for a `production` approval. Approve it, and it joins the
+   queue: the first goes out at once, the others six hours apart, policy before
+   release before blog ([ADR-0062](../decisions/0062-approved-emails-wait-in-a-queue.md)).
+   Reject it, and nobody gets it. An unanswered one holds the less important ones
+   for a day.
 
 **To fix a text**, reject the `send-emails` run. The release stays live and nobody
 got anything. Change the file through a PR and release again: that sends a new test
 copy and asks again. A text that was approved cannot be changed.
 
-**To go on** after a failure or the limit of 50 a day, run `send-emails` by hand from
-`main` with the same names. Nobody gets an email twice.
+**To go on** after a failure or the limit of 50 a day, do nothing: `email-queue`
+(W13) does. Nobody gets an email twice.
+
+**To send one now**, or to change the time between two: Actions → `send-emails` →
+Run workflow, from `main`. Name the email and tick **Send now**; it may already
+wait in the queue. Or leave the name empty and write the hours. Both ask for the
+`production` approval.
+
+### W13 — `email-queue` (cron, every half hour; workflow_dispatch)
+
+Asks production to send the approved email whose turn it is. No secret, no
+approval: what may go out, and when, is decided in the database
+(`news_email_turn`, `0187`). Most runs find nothing to do.
 
 ### Merge methods
 
@@ -709,8 +738,12 @@ the first preview deploy shipped to prod because of exactly that
 (caught in the run log: `Uploaded orbit`, prod URL in bindings).
 Custom domains are attached in the dashboard (they survive deploys;
 `routes` stays out of the config so deploys never fight the dashboard).
-**Disable each worker's `*.workers.dev` route** — the preview custom
-domain is Access-protected, the workers.dev route would bypass it.
+**The workers answer on their custom domains only**: `workers_dev` and
+`preview_urls` are `false` in `wrangler.jsonc`, for both environments.
+The preview custom domain is Access-protected and a workers.dev address
+would bypass it. Turning it off in the dashboard is not enough: without
+the setting in the config, every `wrangler deploy` turns it on again.
+`scripts/wrangler-config.test.mjs` keeps both settings off.
 
 **Placement (ADR-0027):** both environments run Smart Placement —
 `"placement": { "mode": "smart" }` at `wrangler.jsonc`'s top level,
@@ -732,6 +765,27 @@ Placement before/after; reverting is deleting the block.
 
 Secrets per env: `wrangler secret put SUPABASE_SECRET_KEY --env preview`
 vs no flag for prod. Same for `RESEND_*`, `VAPID_*`.
+
+## The links Worker
+
+`workers/links/` is a second Worker that reads public web pages for link
+previews ([ADR-0052](../decisions/0052-links-show-where-they-lead.md)):
+`orbit-links` in production, `orbit-links-preview` in preview. Wrangler builds
+it from source, so here `--env preview` at deploy time **does** choose the
+environment; without it the command deploys production. The workflows always
+name one, and `workers/links/config.test.ts` checks that they do.
+
+- **Order.** It is deployed before everything else. Cloudflare refuses to deploy
+  a Worker whose service binding names a Worker that does not exist, and a
+  refusal at this point leaves the environment untouched.
+- **First time.** The deploy creates it. Nothing to set up in the dashboard: no
+  domain, no secret. The API token must be allowed to edit Workers of the whole
+  account, not only of `orbit`.
+- **Check it.** It has no address to open. Cloudflare dashboard → Workers &
+  Pages → `orbit-links` → Logs: one line per read with `outcome` and `ms`, never
+  the address. `status-530` is a name that led to a private address, or to none.
+- **Removing it** goes the other way round: first Orbit without the binding,
+  then the Worker.
 
 ## Secrets (GitHub)
 
@@ -821,6 +875,25 @@ and `SUPABASE_SECRET_KEY`, plus `RESEND_*`, `VAPID_*` and `POSTHOG_KEY`)
 live in Cloudflare, not GitHub — `SUPABASE_URL` rides `wrangler.jsonc`
 `vars` per env, and CI's `server` job passes placeholder values for its
 tests (`quality.yml`); no GitHub secret or variable holds any of them.
+
+## Dependencies
+
+Dependabot opens its pull requests once a week: one for all small updates, one for
+each new major version. Work through them as they come, and leave none open at a
+release:
+
+1. `gh pr list --author app/dependabot` and the
+   [security alerts](https://github.com/tejus3131/orbit/security/dependabot).
+2. `pnpm outdated` shows the rest, also what `.github/dependabot.yml` holds back.
+   Each hold has a reason next to it. When the reason is gone, remove the hold.
+3. Green checks: merge. Red checks: fix our code in a branch of our own with the same
+   update. Dependabot closes its pull request when that lands.
+
+Read the notes of a Solid release even when it is a patch. Since 2.0.5 writing to a
+signal or a store in `onCleanup` is an error in development (return the cleanup from
+the effect or from `onSettled` instead). Between 2.0.4 and 2.0.6 `snapshot` stopped
+unwrapping stores inside a plain object, which would have ended offline saving without
+an error.
 
 ## CI hardening checklist (enforced in every workflow)
 

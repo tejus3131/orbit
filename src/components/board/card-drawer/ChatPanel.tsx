@@ -8,12 +8,21 @@ import { For, Show } from 'solid-js';
 import { useOffline } from '../../../lib/use-offline';
 import { Avatar } from '../../Avatar';
 import { PendingBadge } from '../../PendingBadge';
+import { SendButton } from '../../editor/SendButton';
 import { SmartTextarea } from '../SmartTextarea';
 import { AccessPanel } from '../chat/AccessPanel';
 import { whoDid } from '../../../lib/notification-text';
 import { AgentBadge, bubbleClass, messageColumnClass } from '../message-parts';
 import { Button } from '../../ui/Button';
-import { Icon } from '../../ui/Icon';
+import { splitFiles, type FileRef } from '../../../lib/file-refs';
+import { AddFilesButton, FileTray } from '../../files/AddFiles';
+import { MessageEdit } from '../MessageEdit';
+import { MessageFiles } from '../../files/FileView';
+import { createUploads } from '../../files/uploads';
+import { LinkPreviews } from '../LinkPreviews';
+import { SharedMessages } from '../SharedMessages';
+import { SendFailure } from '../SendFailure';
+import { MessageActions, MessageQuote, ReplyTo } from '../message-reply';
 import { tombstoneLine } from '../lines';
 import { chatRowKey } from '../../../lib/chat-rows';
 import { renderMarkdown, type MarkdownContext } from '../../../lib/markdown';
@@ -47,13 +56,19 @@ export function ChatPanel(props: {
   commentsEngine: Engine<CommentsSnapshot>;
   commentDraft: string;
   setCommentDraft: (draft: string) => void;
-  post: () => void;
+  post: (files?: FileRef[]) => boolean;
+  answering: CommentRow | null;
+  dropReply: () => void;
   canEditComment: (comment: CommentRow) => boolean;
   canDeleteComment: (comment: CommentRow) => boolean;
   startCommentEdit: (comment: CommentRow) => void;
-  saveCommentEdit: () => void;
+  saveCommentEdit: (files: FileRef[]) => boolean;
+  /** Answer this comment in the text box. */
+  startReply: (comment: CommentRow) => void;
+  copyLink: (id: string) => void;
+  /** A quote leads to the comment it quotes. */
+  onOpenQuote: (id: string) => void;
   askDeleteComment: (comment: CommentRow) => void;
-  confirmCommentId: string | null;
   commentEditKey: string | null;
   setEditingCommentId: (id: string | null) => void;
   setCommentEditKey: (key: string | null) => void;
@@ -72,7 +87,6 @@ export function ChatPanel(props: {
   isWsAdmin: boolean;
   markdownContext: () => MarkdownContext;
   onBodyClick: (event: MouseEvent) => void;
-  onBodyHover: (event: MouseEvent) => void;
 }) {
   // #260 — the offline honesty gate: an empty list is only "no comments
   // yet" when the engine ever saw an answer (live or saved). Offline
@@ -80,6 +94,10 @@ export function ChatPanel(props: {
   // the honest thing instead. Also hides the server-bound controls
   // (older pages, edit/delete of rows this device can only read).
   const offline = useOffline();
+  const uploads = createUploads(() => (props.card ? { cardId: props.card.id } : null));
+  const send = () => {
+    if (!uploads.busy() && props.post(uploads.refs())) uploads.clear();
+  };
   return (
     <>
       {/* ── comments label ──────────────────────────────────────────── */}
@@ -101,7 +119,7 @@ export function ChatPanel(props: {
           </button>
         </Show>
         <Show when={props.loadingEarlier}>
-          <span class="text-orb-xs text-orb-text-3">Loading…</span>
+          <span class="orb-wait text-orb-xs text-orb-text-3">Loading…</span>
         </Show>
         <OfflineNote />
       </div>
@@ -134,17 +152,26 @@ export function ChatPanel(props: {
                 const fromMe = () => comment.author_id !== null && comment.author_id === props.myId;
                 // Your side is what you typed: your agent speaks from the other one.
                 const mine = () => fromMe() && !comment.agent;
+                const editing = () => props.commentEditKey === chatRowKey(comment);
                 return (
                   <li
                     data-comment-id={comment.id}
-                    class={`group flex items-start gap-2 ${mine() ? 'flex-row-reverse' : ''}`}
+                    class={`group relative flex items-start gap-2 ${mine() ? 'flex-row-reverse' : ''}`}
                   >
-                    <Avatar src={comment.avatar_url} name={comment.author} size="sm" />
-                    <div class={messageColumnClass(mine())}>
+                    <Avatar
+                      src={comment.avatar_url}
+                      name={comment.author}
+                      size="sm"
+                      userId={comment.author_id}
+                    />
+                    <div class={messageColumnClass(mine(), editing())}>
                       <p
                         class={`flex items-center gap-2 text-orb-xs text-orb-text-3 ${mine() ? 'flex-row-reverse' : ''}`}
                       >
-                        <span class="font-semibold text-orb-text-2">
+                        <span
+                          class="font-semibold text-orb-text-2"
+                          data-user-id={comment.author_id ?? undefined}
+                        >
                           {whoDid(comment.author, fromMe(), comment.agent, comment.connection_name)}
                         </span>
                         <Show when={comment.agent}>
@@ -178,61 +205,20 @@ export function ChatPanel(props: {
                             op is still in flight — the engine's guard
                             already knows, the badge just shows it. */}
                         <PendingBadge when={props.commentsEngine.isSaving(comment.id)} />
-                        {/* Offline (#260) the row's edit/delete can never
-                            land (they don't queue like the composer), so
-                            the affordances wait for a connection — the
-                            OfflineNote in the header row carries why. */}
-                        <Show
-                          when={
-                            !offline() &&
-                            (props.canEditComment(comment) || props.canDeleteComment(comment))
-                          }
-                        >
-                          <span
-                            class={[
-                              'flex items-center gap-1 transition-opacity',
-                              props.confirmCommentId === chatRowKey(comment)
-                                ? 'opacity-100'
-                                : 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100',
-                            ]}
-                          >
-                            <Show when={props.canEditComment(comment)}>
-                              <button
-                                type="button"
-                                title="Edit comment"
-                                class="rounded-orb-xs p-0.5 hover:bg-orb-bg-2 hover:text-orb-text"
-                                onClick={() => props.startCommentEdit(comment)}
-                              >
-                                <Icon name="pencil-simple" />
-                              </button>
-                            </Show>
-                            <Show when={props.canDeleteComment(comment)}>
-                              <button
-                                type="button"
-                                title={
-                                  props.confirmCommentId === chatRowKey(comment)
-                                    ? 'Click again to delete'
-                                    : 'Delete comment'
-                                }
-                                class={[
-                                  'rounded-orb-xs p-0.5 text-orb-xs font-medium hover:bg-orb-bg-2 hover:text-orb-text',
-                                  {
-                                    'text-orb-danger':
-                                      props.confirmCommentId === chatRowKey(comment),
-                                  },
-                                ]}
-                                onClick={() => props.askDeleteComment(comment)}
-                              >
-                                {props.confirmCommentId === chatRowKey(comment) ? (
-                                  'Delete?'
-                                ) : (
-                                  <Icon name="trash" />
-                                )}
-                              </button>
-                            </Show>
-                          </span>
-                        </Show>
                       </p>
+                      <Show when={!comment.deleted_at && comment.quote}>
+                        {(quote) => (
+                          <MessageQuote
+                            quote={quote()}
+                            what="comment"
+                            rows={props.comments}
+                            myId={props.myId}
+                            members={props.members}
+                            teams={props.teams}
+                            onOpen={props.onOpenQuote}
+                          />
+                        )}
+                      </Show>
                       <Show
                         when={!comment.deleted_at}
                         fallback={
@@ -252,7 +238,6 @@ export function ChatPanel(props: {
                               props.markdownContext(),
                             )}
                             onClick={props.onBodyClick}
-                            onMouseOver={props.onBodyHover}
                           />
                         }
                       >
@@ -262,67 +247,83 @@ export function ChatPanel(props: {
                           // doesn't — an editor opened on a provisional
                           // row stays open across the swap, draft and
                           // focus intact.
-                          when={props.commentEditKey !== chatRowKey(comment)}
+                          when={!editing()}
                           fallback={
-                            <form
-                              class={[
-                                'mt-0.5 flex w-full flex-col gap-1.5',
-                                { 'text-left': mine() },
-                              ]}
-                              onSubmit={(event) => {
-                                event.preventDefault();
-                                props.saveCommentEdit();
+                            <MessageEdit
+                              what="comment"
+                              files={splitFiles(comment.body).files}
+                              filesTo={{ cardId: props.card?.id ?? '' }}
+                              draft={props.commentEditDraft}
+                              setDraft={props.setCommentEditDraft}
+                              save={props.saveCommentEdit}
+                              cancel={() => {
+                                props.setEditingCommentId(null);
+                                props.setCommentEditKey(null);
                               }}
-                            >
-                              <SmartTextarea
-                                value={props.commentEditDraft}
-                                onInput={props.setCommentEditDraft}
-                                members={props.members}
-                                teams={props.teams}
-                                cards={props.cards}
-                                workspaceTags={props.workspaceTags}
-                                workspaceId={props.workspaceId}
-                                crossCards={props.crossCards}
-                                workspaceBoards={props.workspaceBoards}
-                                boardName={props.boardName}
-                                board={{ id: props.card?.board_id ?? '', name: props.boardName }}
-                                rows={2}
-                                sendOnEnter
-                                onSend={() => props.saveCommentEdit()}
-                                placeholder="Edit comment…"
-                              />
-                              <div class="flex items-center justify-end gap-2 text-xs">
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => {
-                                    props.setEditingCommentId(null);
-                                    props.setCommentEditKey(null);
-                                  }}
-                                >
-                                  Cancel
-                                </Button>
-                                <Button
-                                  type="submit"
-                                  size="sm"
-                                  disabled={!props.commentEditDraft.trim()}
-                                >
-                                  Save
-                                </Button>
-                              </div>
-                            </form>
+                              mine={mine()}
+                              members={props.members}
+                              teams={props.teams}
+                              cards={props.cards}
+                              workspaceTags={props.workspaceTags}
+                              workspaceId={props.workspaceId}
+                              crossCards={props.crossCards}
+                              workspaceBoards={props.workspaceBoards}
+                              board={{ id: props.card?.board_id ?? '', name: props.boardName }}
+                            />
                           }
                         >
-                          <div
-                            class={bubbleClass(mine())}
-                            onClick={props.onBodyClick}
-                            onMouseOver={props.onBodyHover}
-                            // oxlint-disable-next-line solid/no-innerhtml -- renderMarkdown() sanitizes (DOMPurify) and re-whitelists iframe hosts
-                            innerHTML={renderMarkdown(comment.body, props.markdownContext())}
+                          <Show when={splitFiles(comment.body).text}>
+                            {(text) => (
+                              <div
+                                class={bubbleClass(mine())}
+                                onClick={props.onBodyClick}
+                                // oxlint-disable-next-line solid/no-innerhtml -- renderMarkdown() sanitizes (DOMPurify) and re-whitelists iframe hosts
+                                innerHTML={renderMarkdown(text(), props.markdownContext())}
+                              />
+                            )}
+                          </Show>
+                          <MessageFiles
+                            files={splitFiles(comment.body).files}
+                            row={comment.id}
+                            mine={mine()}
                           />
+                          <SharedMessages
+                            host={comment.id}
+                            saved={comment.seq != null}
+                            body={comment.body}
+                            mine={mine()}
+                            markdownContext={props.markdownContext}
+                            onBodyClick={props.onBodyClick}
+                          />
+                          <LinkPreviews body={splitFiles(comment.body).text} mine={mine()} />
                         </Show>
                       </Show>
                     </div>
+                    {/* A message still on its way cannot be answered or linked, and offline
+                        (#260) nothing but its link would work. */}
+                    <Show when={!editing() && !comment.deleted_at}>
+                      <MessageActions
+                        what="comment"
+                        onReply={
+                          props.canEdit && !offline() && comment.seq != null
+                            ? () => props.startReply(comment)
+                            : undefined
+                        }
+                        onCopyLink={
+                          comment.seq != null ? () => props.copyLink(comment.id) : undefined
+                        }
+                        onEdit={
+                          !offline() && props.canEditComment(comment)
+                            ? () => props.startCommentEdit(comment)
+                            : undefined
+                        }
+                        onDelete={
+                          !offline() && props.canDeleteComment(comment)
+                            ? () => props.askDeleteComment(comment)
+                            : undefined
+                        }
+                      />
+                    </Show>
                   </li>
                 );
               }}
@@ -348,25 +349,7 @@ export function ChatPanel(props: {
           setBlocked={props.setBlocked}
           setBlockedTeams={props.setBlockedTeams}
         />
-        <Show when={props.commentsEngine.failed().length > 0}>
-          <p class="mb-2 flex items-center gap-2 rounded-orb-sm bg-orb-danger-tint px-3 py-2 text-xs text-orb-danger">
-            Couldn't post that comment — {props.commentsEngine.failed()[0]?.error}
-            <button
-              type="button"
-              class="font-semibold underline"
-              onClick={() => props.commentsEngine.retry(props.commentsEngine.failed()[0]!.id)}
-            >
-              Retry
-            </button>
-            <button
-              type="button"
-              class="font-semibold underline"
-              onClick={() => props.commentsEngine.dismiss(props.commentsEngine.failed()[0]!.id)}
-            >
-              Dismiss
-            </button>
-          </p>
-        </Show>
+        <SendFailure engine={props.commentsEngine} />
         <Show
           when={props.canEdit}
           fallback={
@@ -383,12 +366,22 @@ export function ChatPanel(props: {
           }
         >
           <form
-            class="flex flex-col gap-2"
+            ref={(el) => uploads.listen(el)}
             onSubmit={(event) => {
               event.preventDefault();
-              props.post();
+              send();
             }}
           >
+            <FileTray uploads={uploads} />
+            <ReplyTo
+              row={props.answering}
+              what="comment"
+              rows={props.comments}
+              myId={props.myId}
+              members={props.members}
+              teams={props.teams}
+              onDrop={props.dropReply}
+            />
             <SmartTextarea
               value={props.commentDraft}
               onInput={props.setCommentDraft}
@@ -401,22 +394,22 @@ export function ChatPanel(props: {
               workspaceBoards={props.workspaceBoards}
               boardName={props.boardName}
               board={{ id: props.card?.board_id ?? '', name: props.boardName }}
-              rows={2}
+              rows={1}
               sendOnEnter
-              onSend={() => props.post()}
-              placeholder="Write a comment… markdown, @ to mention, # to cite a card"
+              onSend={send}
+              placeholder="Write a comment"
+              actions={
+                <>
+                  <AddFilesButton uploads={uploads} />
+                  <SendButton
+                    label="Send"
+                    disabled={
+                      uploads.busy() || (!props.commentDraft.trim() && uploads.list().length === 0)
+                    }
+                  />
+                </>
+              }
             />
-            <div class="flex items-center justify-between">
-              <span class="text-orb-xs text-orb-text-3">
-                <kbd class="rounded border border-orb-line-2 px-1">Enter</kbd> to send ·
-                <kbd class="rounded border border-orb-line-2 px-1">Shift+Enter</kbd> new line ·
-                <span class="font-semibold">@</span> mention ·<span class="font-semibold">#</span>{' '}
-                cite
-              </span>
-              <Button type="submit" size="sm" disabled={!props.commentDraft.trim()}>
-                Send
-              </Button>
-            </div>
           </form>
         </Show>
       </div>

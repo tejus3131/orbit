@@ -8,6 +8,7 @@ import { For, Show, createSignal } from 'solid-js';
 
 import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Dialog } from '../ui/Dialog';
 import { EntityChip } from '../ui/EntityChip';
 import { Icon } from '../ui/Icon';
@@ -128,11 +129,12 @@ export function MembersList(props: {
             {(member) => {
               const teams = () => teamsOf(member.user_id);
               return (
-                <li class="flex flex-wrap items-center gap-x-orb-3 gap-y-orb-2 px-orb-4 py-orb-3">
+                <li class="flex flex-wrap items-center gap-x-orb-3 sm:flex-nowrap gap-y-orb-2 px-orb-4 py-orb-3">
                   <Avatar src={member.avatar_url ?? undefined} name={nameOf(member)} size={32} />
-                  <div class="min-w-0 flex-1">
+                  <div class="min-w-0 flex-1 sm:min-w-44">
                     <p class="flex items-center gap-orb-2">
                       <a
+                        data-user-id={member.user_id}
                         href={
                           member.person_id
                             ? personPath(member.person_id, props.workspaceId)
@@ -149,13 +151,13 @@ export function MembersList(props: {
                     <p class="truncate text-orb-sm text-orb-text-2">{member.email}</p>
                   </div>
                   {/* A second line under the name on a phone; columns from `sm` up. */}
-                  <div class="order-1 flex w-full flex-wrap items-center gap-orb-2 pl-11 sm:order-none sm:w-auto sm:pl-0">
+                  <div class="order-1 flex w-full flex-wrap items-center gap-orb-2 pl-11 sm:order-none sm:w-auto sm:min-w-0 sm:flex-nowrap sm:pl-0">
                     <Show when={teams().length > 0}>
-                      <div class="flex flex-wrap gap-orb-1">
+                      <div class="flex min-w-0 flex-wrap gap-orb-1 sm:justify-end">
                         <For each={teams().slice(0, TEAMS_SHOWN)}>
                           {(team) => (
                             <EntityChip
-                              entity={{ kind: 'team', label: team.name }}
+                              entity={{ kind: 'team', label: team.name, id: team.id }}
                               href={teamPath(team.id, props.workspaceId)}
                             />
                           )}
@@ -167,16 +169,17 @@ export function MembersList(props: {
                         </Show>
                       </div>
                     </Show>
-                    <div class="order-first flex sm:order-none sm:w-28 sm:justify-end">
+                    <div class="order-first flex sm:order-none sm:w-28 sm:shrink-0 sm:justify-end">
                       <Show
                         when={canChangeRole(member)}
                         fallback={
-                          <span class="text-orb-sm text-orb-text-2 sm:px-orb-3">
+                          <span class="text-orb-md text-orb-text-2 sm:px-orb-3">
                             {ROLE_LABEL[member.role]}
                           </span>
                         }
                       >
                         <Select
+                          quiet
                           value={member.role}
                           disabled={offline()}
                           aria-label={`Role for ${nameOf(member)}`}
@@ -196,7 +199,7 @@ export function MembersList(props: {
                         button={<Icon name="dots-three" />}
                         items={[
                           {
-                            label: 'Remove from workspace',
+                            label: 'Remove from workspace…',
                             icon: 'sign-out',
                             danger: true,
                             disabled: offline(),
@@ -213,45 +216,32 @@ export function MembersList(props: {
         </ul>
       </Surface>
 
-      <Dialog
-        open={leaving() !== null}
-        title={
-          leaving()?.role === 'owner'
-            ? "You can't remove an owner"
-            : `Remove ${leaving() ? nameOf(leaving()!) : ''}?`
-        }
-        onClose={() => close()}
-        actions={
+      <Show when={leaving()}>
+        {(member) => (
           <Show
-            when={leaving()?.role !== 'owner'}
-            fallback={<Button onClick={() => close()}>Got it</Button>}
+            when={member().role !== 'owner'}
+            fallback={
+              <Dialog
+                open
+                title="You can't remove an owner"
+                onClose={close}
+                actions={<Button onClick={close}>Got it</Button>}
+              >
+                <p>Make them an admin or a member first, then remove them.</p>
+              </Dialog>
+            }
           >
-            <Button variant="ghost" onClick={() => close()}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              disabled={offline()}
-              onClick={() => leaving() && remove(leaving()!.user_id)}
-            >
-              Remove
-            </Button>
+            <ConfirmDialog
+              title={`Remove ${nameOf(member())}?`}
+              body={`They lose access to ${props.workspaceName ?? 'this workspace'}: boards, teams and open assignments.`}
+              note="Their cards, comments and messages stay, under their name."
+              action="Remove from workspace"
+              run={() => remove(member().user_id)}
+              onClose={close}
+            />
           </Show>
-        }
-      >
-        <Show
-          when={leaving()?.role !== 'owner'}
-          fallback={<p>Make them an admin or a member first, then remove them.</p>}
-        >
-          <p>
-            They lose access to {props.workspaceName ?? 'this workspace'}: boards, teams and open
-            assignments.
-          </p>
-          <p class="mt-orb-2 text-orb-text-2">
-            Their cards, comments and messages stay, under their name.
-          </p>
-        </Show>
-      </Dialog>
+        )}
+      </Show>
 
       <Show when={newRole()}>
         {(wanted) => (

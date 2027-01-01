@@ -137,8 +137,9 @@ test("a teammate's card changes arrive through the topic with zero snapshot read
     const renamed = `${title} renamed`;
     await card(olivia, renamed).click();
     await drawer.getByRole('tab', { name: 'Details' }).click();
-    await drawer.getByRole('button', { name: '+ Assign' }).click();
-    await drawer.getByRole('button', { name: 'Mia Member' }).click();
+    await drawer.getByRole('button', { name: 'Add people' }).click();
+    await drawer.getByRole('option', { name: 'Mia Member' }).click();
+    await olivia.keyboard.press('Escape');
     // The author's own echo retires; the observer reads the same join row.
     await expect(drawer.getByTitle('Unassign Mia Member')).toBeVisible();
     await drawer.getByRole('button', { name: 'Close', exact: true }).click();
@@ -159,11 +160,11 @@ test("a teammate's card changes arrive through the topic with zero snapshot read
     const tagName = `rt2-${run}`;
     await card(olivia, renamed).click();
     await drawer.getByRole('tab', { name: 'Details' }).click();
-    await drawer.getByPlaceholder('+ tag…').fill(tagName);
-    // A unique name: the create-with-description form, then Create & add.
-    await drawer.getByRole('button', { name: `+ Create “${tagName}”` }).click();
-    await drawer.getByRole('button', { name: 'Create & add' }).click();
+    await drawer.getByRole('button', { name: 'Add a tag' }).click();
+    await drawer.getByPlaceholder('Find or create a tag…').fill(tagName);
+    await drawer.getByRole('option', { name: `Create #${tagName}` }).click();
     await expect(drawer.getByText(`#${tagName}`).first()).toBeVisible();
+    await olivia.keyboard.press('Escape');
     // The drawer-close × (the header's; the chip's remove × is named the
     // same but sits later in the DOM).
     await drawer.getByRole('button', { name: 'Close', exact: true }).first().click();
@@ -206,7 +207,7 @@ test("a teammate's card changes arrive through the topic with zero snapshot read
   });
 
   await test.step('create a list', async () => {
-    await olivia.getByRole('button', { name: '+ Add list' }).click();
+    await olivia.getByRole('button', { name: 'Add list', exact: true }).click();
     await olivia.getByPlaceholder('List name…').fill(listName);
     await olivia.getByRole('button', { name: 'Add list', exact: true }).click();
     await expect(column(olivia, listName)).toBeVisible();

@@ -4,7 +4,8 @@ import { useParams } from '@solidjs/router';
 import { httpStatus } from '@solidjs/web';
 import { For, Loading, Show, createMemo } from 'solid-js';
 
-import { PostCard, PostMeta, coverOf } from '../../components/blog/PostCard';
+import { Cover } from '../../components/blog/Cover';
+import { PostCard, PostMeta } from '../../components/blog/PostCard';
 import { PublicFooter } from '../../components/PublicFooter';
 import { StatusPage } from '../../components/StatusPage';
 import { FOCUS } from '../../components/ui/styles';
@@ -57,12 +58,10 @@ function Article(props: { post: Post }) {
         {/* eslint-disable-next-line solid/no-innerhtml */}
         <script type="application/ld+json" innerHTML={postJsonLd(props.post)} />
         <article>
-          <img
-            src={coverOf(props.post.slug)}
+          <Cover
+            slug={props.post.slug}
             alt={props.post.cover}
-            width="1600"
-            height="840"
-            fetchpriority="high"
+            first
             class="h-auto w-full rounded-orb-lg border border-orb-line"
           />
           <div class="mx-auto max-w-[44rem]">
@@ -86,7 +85,7 @@ function Article(props: { post: Post }) {
                 <PostMeta post={props.post} />
               </p>
             </header>
-            <Loading fallback={<p class="text-base text-orb-text-3">Loading…</p>}>
+            <Loading fallback={<p class="orb-wait text-base text-orb-text-3">Loading…</p>}>
               {/* The repo's own Markdown, turned into HTML at build time. */}
               {/* eslint-disable solid/no-innerhtml */}
               <div

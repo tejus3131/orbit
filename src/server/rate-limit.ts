@@ -26,25 +26,33 @@ export async function clientIpKey(request: Request): Promise<string | null> {
 }
 
 /** One take against a keyed limit: returns the milliseconds the caller
- *  must wait, 0 when allowed. A failed call allows the request: the
- *  sign-in email right after needs the same database, so an unreachable
- *  counter already means the request cannot complete — refusing here
- *  would only add a sign-in outage to the database's own. */
+ *  must wait, 0 when allowed. A failed call allows the request, unless
+ *  `whenUnknown` says otherwise: the sign-in email right after needs the
+ *  same database, so an unreachable counter already means the request
+ *  cannot complete — refusing here would only add a sign-in outage to
+ *  the database's own. */
 export async function takeKeyedLimit(
   supabase: KeyedLimitClient,
-  limit: 'sign_in_email' | 'mcp_register' | 'mcp_token' | 'mcp_tool_call',
+  limit:
+    | 'sign_in_email'
+    | 'mcp_register'
+    | 'mcp_token'
+    | 'mcp_tool_call'
+    | 'link_preview'
+    | 'link_preview_site',
   key: string,
+  whenUnknown = 0,
 ): Promise<number> {
   try {
     const { data, error } = await supabase.rpc('rate_limit_take_keyed', {
       p_limit: limit,
       p_key: key,
     });
-    if (error) return 0;
+    if (error) return whenUnknown;
     const wait = Number(data ?? 0);
     return Number.isFinite(wait) && wait > 0 ? wait : 0;
   } catch {
-    return 0;
+    return whenUnknown;
   }
 }
 

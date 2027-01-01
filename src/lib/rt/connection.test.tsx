@@ -165,6 +165,30 @@ describe('refcounted channels (A6/L1 rule 4)', () => {
     expect(harness.calls).toEqual(['channel:board:b1:1']); // never re-created
   });
 
+  it('two parts of the app on one topic both hear it, and one may leave', async () => {
+    const harness = makeClient();
+    const first = makeTransport(harness, { onNotices: () => {} });
+    const heard: string[] = [];
+    const second = makeTransport(harness, {
+      onNotices: (notices) => heard.push(...notices.map((notice) => notice.id)),
+    });
+    first.transport.acquire(board());
+    second.transport.acquire(board());
+    await vi.waitFor(() => expect(harness.channels.length).toBe(1));
+    await settled();
+    first.transport.release(board());
+    expect(harness.removed).toEqual([]);
+    broadcast(harness, 0, {
+      entity: 'board',
+      id: '00000000-0000-4000-8000-000000000001',
+      op: 'update',
+      rev: 1,
+    });
+    await vi.waitFor(() => expect(heard).toEqual(['00000000-0000-4000-8000-000000000001']));
+    second.transport.dispose();
+    expect(harness.removed.length).toBe(1);
+  });
+
   it('the token is on the socket before subscribe (session-before-subscribe)', async () => {
     const harness = makeClient();
     const order: string[] = [];

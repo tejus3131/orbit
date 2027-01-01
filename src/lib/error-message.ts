@@ -31,6 +31,10 @@ export function errorMessage(cause: unknown, fallback = 'Something went wrong'):
   if (isRecord(cause) && cause.unknownFunction === true) return UPDATED_MESSAGE;
   const orbit = readOrbitError(cause);
   if (orbit && orbit.message) return orbit.message;
+  // The call came back without a reason: a status number tells nobody anything.
+  if (isRecord(cause) && String(cause.message).startsWith('Server function call failed')) {
+    return fallback;
+  }
   if (cause instanceof Error) return cause.message || fallback;
   if (typeof cause === 'string') return cause || fallback;
   if (cause && typeof cause === 'object') {

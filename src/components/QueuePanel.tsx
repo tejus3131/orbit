@@ -13,6 +13,7 @@
 // sends it.
 import { For, Show, createEffect, createSignal, onSettled } from 'solid-js';
 
+import { askFirst } from '../lib/confirm';
 import { connectivity, onConnectivityChange } from '../lib/offline-state';
 import {
   cancelQueued,
@@ -23,6 +24,7 @@ import {
   type QueuedAction,
 } from '../lib/offline-queue';
 import { closeQueuePanel, openQueuePanel, queuePanelOpen } from '../lib/queue-panel';
+import { Button, IconButton } from './ui/Button';
 import { Icon } from './ui/Icon';
 
 /** The state's plain word — the chip's colour never carries it alone. */
@@ -42,118 +44,66 @@ function stateLabel(state: QueuedAction['state']): string {
 function stateChipClass(state: QueuedAction['state']): string {
   switch (state) {
     case 'waiting':
-      return 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300';
+      return 'bg-orb-bg-2 text-orb-text-2';
     case 'sending':
       return 'bg-orb-info-tint text-orb-info';
     case 'failed':
-      return 'bg-red-50 text-red-600 dark:bg-red-950 dark:text-red-400';
+      return 'bg-orb-danger-tint text-orb-danger';
     case 'conflict':
-      return 'bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400';
+      return 'bg-orb-warning-tint text-orb-warning';
   }
 }
-
-/** A cancel waiting for its confirmation: the record that asked, and the
- *  other queued changes cancelQueued would remove with it. */
-type Confirming = { id: string; count: number; summaries: string[] };
 
 /** One queued change: its sentence, its state, and its actions. */
 function QueueRow(props: {
   action: QueuedAction;
-  /** The pending cancel confirmation, when this row is the one asking. */
-  confirming: Confirming | null;
-  onAskCancel: (id: string) => void;
-  onConfirmCancel: (id: string) => void;
-  onKeep: () => void;
+  onCancel: (action: QueuedAction) => void;
   onRetry: (id: string, applyAnyway: boolean) => void;
 }) {
   // Refused work (failed, conflict) carries its reason and a decision;
   // waiting work only cancels.
   const refused = () => props.action.state === 'failed' || props.action.state === 'conflict';
-  const confirm = () => (props.confirming?.id === props.action.id ? props.confirming : null);
 
   return (
-    <li class="rounded-xl border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-700 dark:bg-neutral-800/50">
-      <p class="text-sm font-medium text-neutral-900 dark:text-neutral-100">
-        {props.action.summary}
-      </p>
+    <li class="py-orb-3">
+      <p class="font-medium">{props.action.summary}</p>
       <span
         class={[
-          'mt-1.5 inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium',
+          'mt-orb-1 inline-flex items-center gap-orb-1 rounded-orb-full px-orb-2 text-orb-sm',
           stateChipClass(props.action.state),
         ]}
       >
         <Show when={props.action.state === 'sending'}>
-          <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-orb-info" />
+          <span class="size-1.5 animate-pulse rounded-orb-full bg-orb-info" />
         </Show>
         {stateLabel(props.action.state)}
       </span>
       <Show when={refused() && props.action.reason}>
-        <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{props.action.reason}</p>
+        <p class="mt-orb-1 text-orb-sm text-orb-text-2">{props.action.reason}</p>
       </Show>
-      <Show
-        when={confirm()}
-        fallback={
-          <div class="mt-2 flex flex-wrap items-center gap-2">
-            <Show
-              when={refused()}
-              fallback={
-                // A change on the wire can no longer be taken back.
-                <button
-                  hidden={props.action.state === 'sending'}
-                  type="button"
-                  class="rounded-md px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950"
-                  onClick={() => props.onAskCancel(props.action.id)}
-                >
-                  Cancel
-                </button>
-              }
-            >
-              <button
-                type="button"
-                class="rounded-md bg-orb-accent px-2 py-1 text-xs font-semibold text-orb-on-accent hover:bg-orb-accent-hover"
-                onClick={() => props.onRetry(props.action.id, props.action.state === 'conflict')}
-              >
-                {props.action.state === 'conflict' ? 'Apply anyway' : 'Try again'}
-              </button>
-              <button
-                type="button"
-                class="rounded-md px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950"
-                onClick={() => props.onAskCancel(props.action.id)}
-              >
-                Discard
-              </button>
+      <div class="mt-orb-2 flex flex-wrap items-center gap-orb-2">
+        <Show
+          when={refused()}
+          fallback={
+            // A change on the wire can no longer be taken back.
+            <Show when={props.action.state !== 'sending'}>
+              <Button variant="secondary" size="sm" onClick={() => props.onCancel(props.action)}>
+                Cancel
+              </Button>
             </Show>
-          </div>
-        }
-      >
-        {(asking) => (
-          <div class="mt-2 rounded-lg bg-red-50 p-2 dark:bg-red-950/40">
-            <p class="text-xs text-neutral-600 dark:text-neutral-300">
-              This takes {asking().count} other queued {asking().count === 1 ? 'change' : 'changes'}{' '}
-              with it. Cancel them all?
-            </p>
-            <ul class="mt-1 list-disc pl-4 text-xs text-neutral-600 dark:text-neutral-300">
-              <For each={asking().summaries}>{(summary) => <li>{summary}</li>}</For>
-            </ul>
-            <div class="mt-1.5 flex items-center gap-2">
-              <button
-                type="button"
-                class="rounded-md bg-red-600 px-2 py-1 text-xs font-semibold text-white hover:bg-red-500"
-                onClick={() => props.onConfirmCancel(props.action.id)}
-              >
-                Cancel all
-              </button>
-              <button
-                type="button"
-                class="rounded-md px-2 py-1 text-xs font-medium text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200"
-                onClick={() => props.onKeep()}
-              >
-                Keep
-              </button>
-            </div>
-          </div>
-        )}
-      </Show>
+          }
+        >
+          <Button
+            size="sm"
+            onClick={() => props.onRetry(props.action.id, props.action.state === 'conflict')}
+          >
+            {props.action.state === 'conflict' ? 'Apply anyway' : 'Try again'}
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => props.onCancel(props.action)}>
+            Discard
+          </Button>
+        </Show>
+      </div>
     </li>
   );
 }
@@ -167,7 +117,6 @@ export function QueuePanel() {
   // The combined verdict: while offline the banner is the entry, and
   // this chip would sit under it.
   const [status, setStatus] = createSignal(connectivity());
-  const [confirming, setConfirming] = createSignal<Confirming | null>(null);
 
   const attention = () =>
     queue().filter((action) => action.state === 'failed' || action.state === 'conflict');
@@ -185,23 +134,22 @@ export function QueuePanel() {
     if (fromPanel && entryEl?.isConnected) entryEl.focus();
   };
 
-  // Cancel routes through dependentsOf: a record other queued records
-  // depend on (a create whose followers are still queued) takes them
-  // with it, so the user confirms the group, not just the one row.
-  const askCancel = (id: string) => {
-    const dependents = dependentsOf(id);
-    if (dependents.length === 0) {
-      void cancelQueued(id);
-      return;
-    }
-    const summaries = queue()
-      .filter((action) => dependents.includes(action.id))
-      .map((action) => action.summary);
-    setConfirming({ id, count: dependents.length, summaries });
-  };
-  const confirmCancel = (id: string) => {
-    setConfirming(null);
-    void cancelQueued(id);
+  // A record other queued records depend on (a create whose followers are
+  // still queued) takes them with it, so the question names them all.
+  const cancel = (action: QueuedAction) => {
+    const dependents = dependentsOf(action.id);
+    const items = queue()
+      .filter((other) => dependents.includes(other.id))
+      .map((other) => other.summary);
+    askFirst({
+      title: items.length > 0 ? `Discard ${items.length + 1} changes?` : 'Discard this change?',
+      body: `“${action.summary}” is not sent and is lost.${items.length > 0 ? ' These go with it:' : ''}`,
+      items,
+      action: items.length > 0 ? 'Discard all' : 'Discard',
+      keep: 'Keep',
+      offline: true,
+      run: () => cancelQueued(action.id),
+    });
   };
   // Conflict clears the refusal AND the captured expected state; a
   // plain failure only clears the refusal.
@@ -272,7 +220,7 @@ export function QueuePanel() {
           ref={entryEl}
           type="button"
           title="Open the queued changes"
-          class="fixed bottom-4 left-4 z-[55] flex items-center gap-2 rounded-full bg-red-600 px-3 py-1.5 text-xs font-medium text-white shadow-lg hover:bg-red-500"
+          class="fixed bottom-orb-4 left-orb-4 z-[55] flex min-h-(--orb-control-md) items-center gap-orb-2 rounded-orb-full bg-orb-danger-solid px-orb-3 text-orb-sm font-medium text-orb-on-solid shadow-orb-2 hover:brightness-110 pointer-coarse:min-h-11"
           onClick={() => openQueuePanel()}
         >
           <Icon name="warning" />
@@ -289,36 +237,17 @@ export function QueuePanel() {
           aria-modal="false"
           aria-labelledby="queue-panel-heading"
           tabindex="-1"
-          class="fixed bottom-3 left-3 z-[56] max-h-[70vh] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-neutral-200 bg-white p-3 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900"
+          class="fixed bottom-orb-3 left-orb-3 z-[56] max-h-[70vh] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto rounded-orb-md border border-orb-line bg-orb-surface-2 px-orb-4 py-orb-3 text-orb-md text-orb-text shadow-orb-2"
         >
-          <div class="flex items-center justify-between px-1 pb-1 pt-0.5">
-            <h2
-              id="queue-panel-heading"
-              class="text-sm font-semibold text-neutral-900 dark:text-neutral-100"
-            >
+          <div class="flex items-center justify-between">
+            <h2 id="queue-panel-heading" class="text-orb-base font-semibold">
               Queued changes
             </h2>
-            <button
-              type="button"
-              aria-label="Close"
-              class="rounded-md px-1.5 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
-              onClick={() => close()}
-            >
-              ×
-            </button>
+            <IconButton icon="x" label="Close" onClick={() => close()} />
           </div>
-          <ul class="flex flex-col gap-2">
+          <ul class="divide-y divide-orb-line">
             <For each={queue()} keyed={(action) => action.id}>
-              {(action) => (
-                <QueueRow
-                  action={action()}
-                  confirming={confirming()}
-                  onAskCancel={askCancel}
-                  onConfirmCancel={confirmCancel}
-                  onKeep={() => setConfirming(null)}
-                  onRetry={retry}
-                />
-              )}
+              {(action) => <QueueRow action={action()} onCancel={cancel} onRetry={retry} />}
             </For>
           </ul>
         </div>

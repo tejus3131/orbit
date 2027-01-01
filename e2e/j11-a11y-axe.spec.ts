@@ -111,7 +111,7 @@ const APP_PAGES: SweptPage[] = [
     key: '/home/profile',
     route: '/home/profile',
     ready: async (page) => {
-      await expect(page.locator('h1')).toContainText('Profile');
+      await expect(page.locator('h1')).toContainText('Your account');
     },
   },
   {
@@ -132,7 +132,7 @@ const APP_PAGES: SweptPage[] = [
     key: '/w/:workspaceId/people',
     route: `/w/${WORKSPACE_ALPHA}/people`,
     ready: async (page) => {
-      await expect(page.locator('li').filter({ hasText: 'Mia Member' })).toBeVisible();
+      await expect(page.locator('main li').filter({ hasText: 'Mia Member' })).toBeVisible();
     },
   },
   {

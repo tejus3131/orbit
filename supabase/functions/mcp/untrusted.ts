@@ -33,6 +33,8 @@ const UNTRUSTED_TEXT_FIELDS = new Set([
   'name',
   'title',
   'description',
+  // What a channel is about.
+  'topic',
   'body',
   'display_name',
   'username',
@@ -54,6 +56,8 @@ const UNTRUSTED_TEXT_FIELDS = new Set([
   'from',
   'to',
   'list',
+  // A file's name, as it is written into a message.
+  'reference',
   // Names on card briefs and messages.
   'tags',
   'assignees',

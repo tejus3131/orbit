@@ -6,6 +6,8 @@ const { rpc, update, text } = vi.hoisted(() => ({
   text: { subject: 'New', html: '<a href="{{unsubscribe}}">', plain: 'Stop: {{unsubscribe}}' },
 }));
 vi.mock('virtual:solid-env/server', () => ({ env: { RESEND_API_KEY: 'k', RESEND_FROM: 'o@x' } }));
+const emailSent = vi.hoisted(() => vi.fn());
+vi.mock('./events', () => ({ emailSent }));
 vi.mock('./logger', () => ({ serverLog: vi.fn() }));
 vi.mock('./supabase', () => ({
   createSupabaseServiceClient: () => ({
@@ -50,6 +52,23 @@ describe('sendNewsEmail', () => {
     expect(await sendNewsEmail('release-1.0.0')).toEqual({ sent: 0, failed: true });
     expect(post).toHaveBeenCalledTimes(1);
     expect(rpc).not.toHaveBeenCalledWith('finish_news_email', expect.anything());
+    expect(emailSent.mock.calls).toEqual([['news', false, 429]]);
+  });
+
+  it('goes on after an address that can never get it', async () => {
+    post.mockImplementationOnce(async () => new Response('{}', { status: 422 }));
+    expect(await sendNewsEmail('release-1.0.0')).toEqual({ sent: 2, failed: false });
+  });
+
+  it('takes the email whose turn it is when none is named', async () => {
+    rpc.mockResolvedValueOnce({ data: 'policy-2030-01-01' });
+    expect(await sendNewsEmail(null)).toEqual({ sent: 2, failed: false });
+    expect(rpc).toHaveBeenCalledWith('claim_news_email', {
+      p_key: 'policy-2030-01-01',
+      p_limit: 10,
+    });
+    rpc.mockResolvedValueOnce({ data: null });
+    expect(await sendNewsEmail(null)).toEqual({ sent: 0, failed: false });
   });
 
   it('sends the test copy to our own address and to nobody else', async () => {

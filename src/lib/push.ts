@@ -4,6 +4,7 @@
 // the tab is closed.
 import { env } from 'virtual:solid-env/server';
 
+import { pushToUsers } from '../server/push';
 import { createSupabaseRequestClient } from '../server/supabase';
 import { requireUser } from './require-user';
 import { orbitFromPostgrest } from './errors/catalogue';
@@ -37,6 +38,28 @@ export async function savePushSubscription(input: {
   // subscription"); anything else stays generic.
   if (error) throw orbitFromPostgrest(error) ?? new Error('Could not save that push subscription');
   return true;
+}
+
+/** A notification to my own devices, to see that it arrives. */
+export async function sendTestPush(): Promise<'sent' | 'quiet' | 'nowhere'> {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  const user = await requireUser(supabase);
+  if (!user) return 'nowhere';
+  const { data } = await supabase
+    .from('accounts')
+    .select('display_name, avatar_url')
+    .eq('id', user.id)
+    .maybeSingle();
+  return pushToUsers([user.id], {
+    title: 'It works',
+    body: 'This is how Orbit reaches you when it is closed.',
+    url: '/home/notifications',
+    tag: 'test',
+    name: data?.display_name || 'You',
+    ...(data?.avatar_url?.startsWith('https://') ? { photo: data.avatar_url } : {}),
+    always: true,
+  });
 }
 
 /** How long the removal may take before sign-out stops waiting for it. */

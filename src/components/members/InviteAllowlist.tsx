@@ -3,15 +3,15 @@
 import { For, Show, createSignal } from 'solid-js';
 
 import { updateInviteDomains } from '../../lib/workspaces';
+import { askFirst } from '../../lib/confirm';
 import { errorMessage } from '../../lib/error-message';
 import { showToast } from '../../lib/toasts';
 import { useOffline } from '../../lib/use-offline';
 import type { WorkspaceOpPayload } from '../../lib/workspace-ops';
 import { Button, IconButton } from '../ui/Button';
-import { Dialog } from '../ui/Dialog';
 import { Input } from '../ui/Input';
 import { cleanDomain } from './invite-domains';
-import { SettingsSection } from './SettingsSection';
+import { Section } from '../profile/Section';
 
 export function InviteAllowlist(props: {
   workspaceId: string;
@@ -24,12 +24,17 @@ export function InviteAllowlist(props: {
   const [draft, setDraft] = createSignal('');
   const [invalid, setInvalid] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
-  /** The last domain, while we ask: without it anyone can be invited. */
-  const [opening, setOpening] = createSignal<string | null>(null);
-  const remove = (domain: string) => {
-    if (props.inviteDomains.length === 1) setOpening(domain);
-    else void save(props.inviteDomains.filter((d) => d !== domain));
-  };
+  const remove = (domain: string) =>
+    askFirst({
+      title: `Remove @${domain}?`,
+      body:
+        props.inviteDomains.length === 1
+          ? 'It is the only allowed domain. Without it, any email address can be invited.'
+          : 'People with an address there can no longer be invited.',
+      note: 'Members you already have stay.',
+      action: 'Remove domain',
+      run: () => save(props.inviteDomains.filter((d) => d !== domain)),
+    });
 
   const save = async (domains: string[]) => {
     if (busy()) return false;
@@ -56,12 +61,13 @@ export function InviteAllowlist(props: {
     }
   };
 
+  const rule = () =>
+    props.inviteDomains.length > 0 ? 'Only addresses at these domains.' : 'Any email address.';
+
   return (
-    <SettingsSection
+    <Section
       title="Who can be invited"
-      hint={
-        props.inviteDomains.length > 0 ? 'Only addresses at these domains.' : 'Any email address.'
-      }
+      hint={props.isOwner ? rule() : 'Only owners can change this.'}
     >
       <ul class="flex flex-col gap-orb-1">
         <For each={props.inviteDomains}>
@@ -80,10 +86,7 @@ export function InviteAllowlist(props: {
           )}
         </For>
       </ul>
-      <Show
-        when={props.isOwner}
-        fallback={<p class="text-orb-sm text-orb-text-2">Only owners can change this.</p>}
-      >
+      <Show when={props.isOwner} fallback={<p class="text-orb-md">{rule()}</p>}>
         <form class="mt-orb-2 flex gap-orb-2" onSubmit={add}>
           <div class="w-72 min-w-0">
             <Input
@@ -101,7 +104,8 @@ export function InviteAllowlist(props: {
           <Button
             type="submit"
             variant="secondary"
-            disabled={!draft().trim() || busy() || offline()}
+            busy={busy()}
+            disabled={!draft().trim() || offline()}
           >
             Add domain
           </Button>
@@ -112,36 +116,6 @@ export function InviteAllowlist(props: {
           </p>
         </Show>
       </Show>
-      <Show when={opening()}>
-        {(domain) => (
-          <Dialog
-            open
-            title="Let anyone be invited?"
-            onClose={() => setOpening(null)}
-            actions={
-              <>
-                <Button variant="ghost" onClick={() => setOpening(null)}>
-                  Cancel
-                </Button>
-                <Button
-                  variant="danger"
-                  disabled={busy() || offline()}
-                  onClick={() => {
-                    setOpening(null);
-                    void save([]);
-                  }}
-                >
-                  Remove domain
-                </Button>
-              </>
-            }
-          >
-            <p>
-              @{domain()} is the only allowed domain. Without it, any email address can be invited.
-            </p>
-          </Dialog>
-        )}
-      </Show>
-    </SettingsSection>
+    </Section>
   );
 }

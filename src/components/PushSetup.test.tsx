@@ -5,8 +5,9 @@
 // is surfaced — the bug class is silent breakage, so silence is the
 // failing state. The service worker and Notification globals are fakes
 // shaped like the browser's (jsdom ships neither).
+import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 
 const dbl = vi.hoisted(() => ({
   vapidKey: 'AA-current-key-base64url-encoded-value-00000000000000000000000000000000',
@@ -58,7 +59,23 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
+  Reflect.deleteProperty(navigator, 'brave');
   vi.restoreAllMocks();
+});
+
+it('asks for notifications, but not on a page with its own question', async () => {
+  installBrowser({ pushManager: {} });
+  Object.defineProperty(globalThis, 'Notification', {
+    configurable: true,
+    value: { permission: 'default', requestPermission: vi.fn() },
+  });
+  localStorage.clear();
+  const [quiet, setQuiet] = createSignal(false);
+  render(() => <PushSetup quiet={quiet()} />);
+  expect(await screen.findByText('Stay in the loop')).toBeInTheDocument();
+  setQuiet(true);
+  await waitFor(() => expect(screen.queryByText('Stay in the loop')).toBeNull());
 });
 
 describe('PushSetup renewal (#225)', () => {
@@ -102,18 +119,38 @@ describe('PushSetup renewal (#225)', () => {
     expect(document.querySelector('[role="status"]')).toBeNull();
   });
 
-  it('surfaces a failed renewal instead of staying silent', async () => {
+  const refused = () => {
     const subscribe = vi.fn(async () => {
-      throw new Error('push service down');
+      throw new Error('push service error');
     });
     installBrowser({ pushManager: { getSubscription: vi.fn(async () => null), subscribe } });
+    return subscribe;
+  };
+  const notice = () => document.querySelector('[role="status"]')?.textContent ?? '';
+
+  it('says when it fails, and stays closed once closed', async () => {
+    const subscribe = refused();
+    const first = render(() => <PushSetup />);
+    await waitFor(() => expect(notice()).toContain('can’t reach this browser'));
+    expect(notice()).not.toContain('Brave');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(notice()).toBe(''));
+    first.unmount();
 
     render(() => <PushSetup />);
+    await waitFor(() => expect(subscribe).toHaveBeenCalledTimes(2));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(notice()).toBe('');
+  });
 
-    await waitFor(() =>
-      expect(document.querySelector('[role="status"]')?.textContent).toContain(
-        "couldn't be renewed",
-      ),
-    );
+  it('names the setting in Brave, and goes away when a second try works', async () => {
+    Object.defineProperty(navigator, 'brave', { configurable: true, value: {} });
+    const subscribe = refused();
+    render(() => <PushSetup />);
+    await waitFor(() => expect(notice()).toContain('Use Google services for push messaging'));
+    subscribe.mockImplementation(async () => makeSubscription(dbl.vapidKey) as never);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(notice()).toBe(''));
+    expect(dbl.savePushSubscription).toHaveBeenCalledTimes(1);
   });
 });

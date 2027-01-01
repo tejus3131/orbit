@@ -272,6 +272,17 @@ export async function cacheGet<T>(key: string): Promise<T | null> {
   return entry.value as T;
 }
 
+/** Callers pass new objects that still hold store rows. Those are proxies,
+ *  which IndexedDB refuses to clone (DataCloneError), and `snapshot` only
+ *  unwraps what is a store itself. */
+function plainData(value: unknown): unknown {
+  const own = snapshot(value);
+  if (own !== value || own === null || typeof own !== 'object') return own;
+  if (Array.isArray(own)) return own.map(plainData);
+  if (Object.getPrototypeOf(own) !== Object.prototype) return own;
+  return Object.fromEntries(Object.entries(own).map(([key, held]) => [key, plainData(held)]));
+}
+
 /** Fire-and-forget write: never blocks, never throws. A write whose
  *  flight spans a clear is dropped, and from a purge (the sign-out
  *  path, #114) writes stay off until the next scope arrives — the
@@ -279,9 +290,8 @@ export async function cacheGet<T>(key: string): Promise<T | null> {
  *  retires entries past the TTL and trims the store back to
  *  MAX_ENTRIES (LRU by last write). */
 export function cachePut(key: string, value: unknown): void {
-  // Callers pass store rows, whose nested arrays are proxies IndexedDB
-  // refuses to clone (DataCloneError). Take plain data, as of this call.
-  const plain = snapshot(value);
+  // As of this call: the store may change before the write.
+  const plain = plainData(value);
   void (async () => {
     if (purged) return;
     await scopeKnown;

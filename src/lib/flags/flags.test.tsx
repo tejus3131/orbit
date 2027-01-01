@@ -331,6 +331,15 @@ describe('syncFlagClient — the override lifecycle', () => {
     expect(names(calls)).toEqual(['reset']);
   });
 
+  it('sends a new display name for the same user, and nothing else', () => {
+    const { client, calls } = fakeClient();
+    setFlagClientForTests(client);
+    syncFlagClient(state({ name: 'Ada' }), state({ name: 'Ada Lovelace' }));
+    expect(calls.map((c) => c.calls)).toEqual([
+      ['identify', [user.userId, { name: 'Ada Lovelace' }]],
+    ]);
+  });
+
   it('identifies again on a sign-in as a different user', () => {
     const { client, calls } = fakeClient();
     setFlagClientForTests(client);

@@ -1,13 +1,23 @@
 // A page in the middle of the frame: it scrolls itself, and back returns to
-// where it was (ADR-0036).
+// where it was (ADR-0036). Every page has the same width and the same first
+// line, so going from one to another moves nothing (ADR-0061).
 import type { JSX } from '@solidjs/web';
+import { Show } from 'solid-js';
 
-const WIDTHS = { '2xl': 'max-w-2xl', '3xl': 'max-w-3xl', '4xl': 'max-w-4xl', '5xl': 'max-w-5xl' };
-
-export function Page(props: { width?: keyof typeof WIDTHS; children: JSX.Element }) {
+export function Page(props: {
+  children: JSX.Element;
+  /** Stays at the bottom of the window when the page is short. */
+  foot?: JSX.Element;
+}) {
   return (
     <main data-scroll-area="main">
-      <div class={`mx-auto px-4 py-8 ${WIDTHS[props.width ?? '3xl']}`}>{props.children}</div>
+      <div class="mx-auto flex min-h-full max-w-5xl flex-col px-4 pt-8 pb-6">
+        {/* No item of the column: what is in it keeps its own margins. */}
+        <div class="min-w-0 pb-4">{props.children}</div>
+        <Show when={props.foot}>
+          <div class="mt-auto">{props.foot}</div>
+        </Show>
+      </div>
     </main>
   );
 }

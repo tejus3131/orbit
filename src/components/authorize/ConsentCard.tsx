@@ -68,6 +68,14 @@ export function ConsentCard(props: {
             onChange={props.onPermissionsChange}
           />
         </Show>
+        <p class="mt-orb-2 text-orb-sm text-orb-text-2">
+          <Show
+            when={props.grantAll}
+            fallback="Direct messages and channels are off until you tick them for a workspace."
+          >
+            This includes your direct messages and channels, with what others wrote to you there.
+          </Show>
+        </p>
       </div>
     </div>
   );

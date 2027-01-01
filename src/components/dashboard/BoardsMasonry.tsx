@@ -1,7 +1,7 @@
 // Extracted from the dashboard route (card #137): the boards section —
 // the header with its syncing chip, the resolved/empty gates, and the
 // masonry grid itself. A render-only panel (props in, events out): the
-// engine surfaces and the retire confirm state stay in the route, the
+// engine surfaces stay in the route, the
 // section just reads them through accessors.
 import { For, Show } from 'solid-js';
 
@@ -24,8 +24,6 @@ export function BoardsMasonry(props: {
   access: (boardId: string) => BoardAccessInfo | undefined;
   members: () => DashboardMember[];
   canRetire: (board: BoardSummary) => boolean;
-  confirmingId: () => string | null;
-  onAskRetire: (boardId: string) => void;
   onRetire: (boardId: string) => void;
 }) {
   return (
@@ -72,8 +70,6 @@ export function BoardsMasonry(props: {
                   access={props.access(board.id)}
                   members={props.members()}
                   canRetire={props.canRetire(board)}
-                  confirming={props.confirmingId() === board.id}
-                  onAskRetire={() => props.onAskRetire(board.id)}
                   onRetire={() => props.onRetire(board.id)}
                 />
               )}

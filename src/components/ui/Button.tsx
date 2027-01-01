@@ -41,12 +41,20 @@ export function buttonClass(variant: ButtonVariant = 'primary', size: ButtonSize
 type ButtonProps = Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, 'class'> & {
   variant?: ButtonVariant;
   size?: ButtonSize;
+  /** What it does is under way: the mark turns in it, and it takes no press. */
+  busy?: boolean;
 };
 
 export function Button(props: ButtonProps) {
-  const rest = omit(props, 'variant', 'size', 'type', 'children');
+  const rest = omit(props, 'variant', 'size', 'type', 'children', 'busy', 'disabled');
   return (
-    <button {...rest} type={props.type ?? 'button'} class={buttonClass(props.variant, props.size)}>
+    <button
+      {...rest}
+      type={props.type ?? 'button'}
+      disabled={props.disabled || props.busy}
+      aria-busy={props.busy ? 'true' : undefined}
+      class={buttonClass(props.variant, props.size)}
+    >
       {props.children}
     </button>
   );
@@ -54,7 +62,7 @@ export function Button(props: ButtonProps) {
 
 /** A button that is only an icon. `label` is its accessible name. */
 export function IconButton(
-  props: Omit<ButtonProps, 'children'> & { icon: IconName; label: string },
+  props: Omit<ButtonProps, 'children' | 'busy'> & { icon: IconName; label: string },
 ) {
   const rest = omit(props, 'variant', 'size', 'type', 'icon', 'label');
   return (

@@ -2,6 +2,7 @@
 // up — toasts, the bell panel. One place decides what each kind says and
 // where it clicks through to.
 import type { NotificationRow } from './notifications';
+import { excerptOf } from './excerpt';
 
 /** Split the mentions in markdown text (`[Name](team:<uuid>)` links) into
  *  people, as account ids, and group teams — the client-side twin of the
@@ -48,7 +49,21 @@ export function actorOf(
 const finishedOrStopped = (body: string | null | undefined): string =>
   !body || body.startsWith('Done: ') ? 'finished' : 'stopped work on';
 
-/** One line of prose for the row, plus its supporting detail. */
+/** Where it happened: `#12`, `#general`, the board, or a direct message. */
+export function placeOf(
+  row: Pick<NotificationRow, 'card_number' | 'board_name' | 'channel_id' | 'channel_name'>,
+): string {
+  if (row.channel_id) return row.channel_name ? `#${row.channel_name}` : 'a direct message';
+  return row.card_number !== null ? `#${row.card_number}` : (row.board_name ?? 'a board');
+}
+
+/** The thing it happened on, when the line does not say it in full. */
+export function aboutOf(row: Pick<NotificationRow, 'card_title' | 'board_name'>): string {
+  return row.card_title ? [row.card_title, row.board_name].filter(Boolean).join(' · ') : '';
+}
+
+/** One line of prose for the row, plus its supporting detail: what was said,
+ *  where something was said. */
 export function notificationLine(
   row: NotificationRow,
   meId: string | null,
@@ -57,12 +72,29 @@ export function notificationLine(
   const subject = row.subject_name ?? 'someone';
   const team = row.subject_team_name ?? row.subject_team_id ?? 'a team';
   const board = row.board_name ?? 'a board';
-  const where = row.card_number !== null ? `#${row.card_number}` : board;
+  const where = placeOf(row);
+  if (row.channel_id) {
+    const did = row.kind === 'reply' ? 'replied to you in' : 'mentioned you in';
+    return {
+      text:
+        row.kind !== 'message'
+          ? `${actor} ${did} ${where}`
+          : row.channel_name
+            ? `${actor} in ${where}`
+            : `${actor} sent you a message`,
+      detail: excerptOf(row.body ?? ''),
+    };
+  }
   switch (row.kind) {
     case 'mention':
       return {
-        text: `${actor} mentioned you on ${where}`,
-        detail: [row.card_title, board].filter(Boolean).join(' · '),
+        text: `${actor} mentioned you ${row.card_number !== null ? 'on' : 'in'} ${where}`,
+        detail: excerptOf(row.body ?? '') || (row.card_title ?? ''),
+      };
+    case 'reply':
+      return {
+        text: `${actor} replied to you ${row.card_number !== null ? 'on' : 'in'} ${where}`,
+        detail: excerptOf(row.body ?? '') || (row.card_title ?? ''),
       };
     case 'assignment':
       return {
@@ -72,7 +104,7 @@ export function notificationLine(
     case 'comment':
       return {
         text: `${actor} commented on ${where}`,
-        detail: [row.card_title, board].filter(Boolean).join(' · '),
+        detail: excerptOf(row.body ?? '') || (row.card_title ?? ''),
       };
     case 'finished':
       return {
@@ -127,11 +159,8 @@ export function notificationLine(
       };
     case 'chat':
       return {
-        text:
-          row.card_number !== null
-            ? `${actor} commented on ${where}`
-            : `${actor} messaged ${board}`,
-        detail: row.body ?? row.card_title ?? '',
+        text: row.card_number !== null ? `${actor} commented on ${where}` : `${actor} in ${board}`,
+        detail: excerptOf(row.body ?? '') || (row.card_title ?? ''),
       };
     case 'team_added':
       return {
@@ -152,7 +181,7 @@ export function notificationLine(
     case 'invite':
       return {
         text: `${actor} invited you to ${row.body ?? 'a workspace'}`,
-        detail: 'Tap to accept',
+        detail: '',
       };
   }
   // A kind this build doesn't know yet: degrade to the stored body
@@ -161,47 +190,4 @@ export function notificationLine(
     text: row.body ?? 'Notification',
     detail: '',
   };
-}
-
-/** Notification hrefs are stored as absolute URLs (they also ride email
- *  + OS notifications). The router wants a PATH — this normalizes. */
-export function hrefToPath(href: string): string {
-  if (/^https?:\/\//i.test(href)) {
-    try {
-      return new URL(href).pathname + new URL(href).search;
-    } catch {
-      return '/home';
-    }
-  }
-  return href.startsWith('/') ? href : `/${href}`;
-}
-
-/** Where clicking the row (toast, panel) goes. */
-export function notificationHref(row: NotificationRow): string {
-  if (row.href) return row.href;
-  switch (row.kind) {
-    case 'access_request':
-      return row.board_id ? `/b/${row.board_id}` : '/home';
-    case 'access_denied':
-    case 'team_added':
-    case 'team_removed':
-    case 'role_changed':
-    case 'access_revoked':
-      return '/home';
-    default:
-      if (row.card_id) {
-        // Comments and mentions open on the conversation.
-        const tab = ['comment', 'mention', 'chat'].includes(row.kind) ? '&tab=comments' : '';
-        return `/b/${row.board_id}?card=${row.card_id}${tab}`;
-      }
-      // Board-scope rows (chat + its mentions) land with the chat open.
-      if (row.board_id) return `/b/${row.board_id}?chat=1`;
-      return '/home';
-  }
-}
-
-/** The quiet rows: chat activity lives in the bell panel's hidden section
- *  (no sound, no toast, not in the unread badge). */
-export function isChatRow(row: Pick<NotificationRow, 'kind'>): boolean {
-  return row.kind === 'chat';
 }

@@ -23,7 +23,7 @@ export function CardQuestions(props: {
       when={open().length > 0}
       fallback={
         <Show when={waits()}>
-          <div class="shrink-0 px-5 pb-orb-2">
+          <div class="shrink-0 px-orb-4 pb-orb-2">
             <Reply
               about={props.card?.status_line ?? ''}
               onReply={(reply) => props.onMark({ reply })}
@@ -32,7 +32,7 @@ export function CardQuestions(props: {
         </Show>
       }
     >
-      <div class="flex max-h-[45%] shrink-0 flex-col gap-orb-2 overflow-y-auto px-5 pb-orb-2">
+      <div class="flex max-h-[45%] shrink-0 flex-col gap-orb-2 overflow-y-auto px-orb-4 pb-orb-2">
         <For each={open()} keyed={(q) => q.id}>
           {(question) => (
             <Question
@@ -56,7 +56,7 @@ export function Question(props: {
     <section
       data-question
       aria-label="Question from an agent"
-      class="flex flex-col gap-orb-2 rounded-orb-sm border border-orb-line-2 bg-orb-surface p-orb-3 text-orb-sm"
+      class="flex flex-col gap-orb-2 rounded-orb-md bg-orb-bg-1 p-orb-3 text-orb-md"
     >
       <p class="flex items-start gap-orb-2 break-words text-orb-base text-orb-text">
         <span class="mt-0.5 text-orb-text-3" title={props.question.connection_name}>
@@ -75,9 +75,9 @@ export function Question(props: {
                 type="button"
                 class={[
                   // A choice may be a sentence: the button grows with it.
-                  'inline-flex min-h-(--orb-control-sm) flex-wrap items-center gap-x-orb-2 rounded-orb-sm border px-orb-2 py-orb-1 text-left font-medium text-orb-text hover:bg-orb-bg-2 pointer-coarse:min-h-11',
+                  'inline-flex min-h-(--orb-control-sm) flex-wrap items-center gap-x-orb-2 rounded-orb-sm border px-orb-2 py-orb-1 bg-orb-surface text-left font-medium text-orb-text hover:bg-orb-bg-2 pointer-coarse:min-h-11',
                   choice === props.question.recommended
-                    ? 'border-orb-accent bg-orb-sel'
+                    ? 'border-orb-accent-strong'
                     : 'border-orb-line-2',
                   FOCUS,
                 ]}
@@ -85,7 +85,7 @@ export function Question(props: {
               >
                 {choice}
                 <Show when={choice === props.question.recommended}>
-                  <span class="text-orb-xs font-normal text-orb-text-3">Recommended</span>
+                  <span class="text-orb-sm font-normal text-orb-text-2">Recommended</span>
                 </Show>
               </button>
             )}

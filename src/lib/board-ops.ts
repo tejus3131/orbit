@@ -16,6 +16,7 @@ import { BOARD_ENTITY, cardGuard, listGuard } from './sync';
 import type { BoardSnapshot, CardView, ListRow } from './boards';
 import { FINISHED, linkKey, marked, openQuestions, type CardMark } from './card-links';
 import { placed, type ListPlace } from './list-layout';
+import type { Quote } from './quote';
 
 export type CreateCardOp = {
   kind: 'create-card';
@@ -104,6 +105,8 @@ export type CommentCreatedOp = {
    *  queue record stores it here so a takeover (another tab's drain, the
    *  app-wide drainer) resolves the card server-side the same way. */
   cardClientOp?: string | null;
+  /** The comment it answers (ADR-0051). */
+  quote?: Quote | null;
 };
 export type CreateListOp = {
   kind: 'create-list';

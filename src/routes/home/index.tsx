@@ -1,25 +1,47 @@
-// `/home`: what needs me, anywhere (journeys: Home) — Continue, Needs you,
-// your cards, recent boards and workspaces, across the account.
+// `/home`: where Orbit opens (ADR-0060). Your workspaces, then what needs you
+// and your cards across all of them; beside that, messages and boards you used
+// lately; then the blog. This page has no left pane.
 import { Title } from '@solidjs/meta';
-import { For, Show, createMemo, onSettled } from 'solid-js';
+import { For, Show, createMemo, lazy } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 
 import { Page } from '../../components/frame/Page';
-import { Block, BlockFailure, LIST, ROW, createBlockRead } from '../../components/home/Block';
+import { Block, BlockFailure, LIST, createBlockRead } from '../../components/home/Block';
 import { useBoards } from '../../components/frame/boards-context';
 import { SignedInOnly } from '../../components/home/SignedInOnly';
 import { PasskeyPrompt } from '../../components/PasskeyPrompt';
 import { OfflineNote } from '../../components/OfflineNote';
 import { CreateWorkspaceCard } from '../../components/dashboard/CreateWorkspaceCard';
+import { Skeleton } from '../../components/ui/Feedback';
+import { Workspaces } from '../../components/home/Workspaces';
+import { LazyPanel } from '../../components/LazyPanel';
+import { FOCUS } from '../../components/ui/styles';
 import { NeedsYou } from '../../components/home/NeedsYou';
-import { WorkspaceList } from '../../components/home/WorkspaceList';
-import { boardChanges, myCards, type Visit } from '../../lib/activity';
+import { CardRow } from '../../components/members/CardRow';
+import { myCards } from '../../lib/activity';
 import { getMe, type MeProfile } from '../../lib/auth';
 import { brand } from '../../lib/brand';
-import { useEntities } from '../../lib/entity-store';
-import { boardPath, workspacePath } from '../../lib/nav/addresses';
-import { loadPlaces, places } from '../../lib/nav/places';
-import { useOffline } from '../../lib/use-offline';
+import { BLOG, postPath, posts } from '../../lib/blog';
+import {
+  CONTACT,
+  MCP_DOCS,
+  PRIVACY,
+  TERMS,
+  boardPath,
+  workspacePath,
+} from '../../lib/nav/addresses';
+
+const Messages = lazy(() => import('../../components/home/Messages'));
+const RecentBoards = lazy(() => import('../../components/home/RecentBoards'));
+
+const MORE = [
+  ['Blog', BLOG],
+  ['Connect an agent', MCP_DOCS],
+  ['Contact', CONTACT],
+  ['Privacy', PRIVACY],
+  ['Terms', TERMS],
+] as const;
+
 export default function HomePage() {
   const me = createMemo(() => getMe());
   return (
@@ -32,119 +54,107 @@ export default function HomePage() {
 function Home(props: { me: () => MeProfile | null }) {
   const me = () => props.me();
   const navigate = useNavigate();
-  const offline = useOffline();
   const boards = useBoards();
   const cards = createBlockRead(
     () => 'mine',
     () => myCards(),
   );
-  onSettled(() => {
-    void loadPlaces();
-  });
-
-  const last = () => places()[0];
-  const entities = useEntities();
-  /** Boards used lately, newest first: from this device's trail and the live
-   *  board list, so a rename or retire shows at once, offline included. */
-  const recent = createMemo(() => {
-    const rows = boards()?.engine.view().boards ?? [];
-    const at = new Map<string, number>();
-    for (const place of places()) {
-      if (!at.has(place.boardId)) at.set(place.boardId, place.at);
-    }
-    return [...at]
-      .flatMap(([boardId, when]) => {
-        const row = rows.find((board) => board.id === boardId);
-        if (!row) return [];
-        return [{ boardId, at: when, name: entities.boardById(boardId)?.name ?? row.name }];
-      })
-      .slice(0, 6);
-  });
-  const changes = createBlockRead(
-    () => JSON.stringify(recent().map(({ boardId, at }) => ({ boardId, at }))),
-    (key) => boardChanges(JSON.parse(key) as Visit[]),
-  );
   const noWorkspace = () => boards() !== null && boards()!.workspaces().length === 0;
 
   return (
-    <Page>
+    <Page foot={<Foot />}>
       <Title>Home - {brand.name}</Title>
-      <h1 class="text-2xl font-semibold tracking-tight">Home</h1>
+      <h1 class="mb-orb-4 text-orb-xl font-semibold text-orb-text">Home</h1>
       <OfflineNote label="You’re offline: this is what was saved on this device" />
-      <Show when={me()}>
-        {(profile) => (
-          <div class="mt-orb-4">
-            <PasskeyPrompt profile={profile} />
-          </div>
-        )}
+      <div class="mb-orb-4 empty:hidden">
+        <Show when={me()}>{(profile) => <PasskeyPrompt profile={profile} />}</Show>
+      </div>
+
+      <Show
+        when={!noWorkspace()}
+        fallback={<CreateWorkspaceCard onCreated={(id) => navigate(workspacePath(id))} />}
+      >
+        <Show when={boards()} fallback={<Skeleton class="h-20 w-full" />}>
+          {(all) => <Workspaces workspaces={all().workspaces()} />}
+        </Show>
       </Show>
 
-      <Show when={noWorkspace()}>
-        <CreateWorkspaceCard onCreated={(id) => navigate(workspacePath(id))} />
-      </Show>
+      <div class="grid gap-x-orb-4 lg:grid-cols-3">
+        <div class="min-w-0 lg:col-span-2">
+          <NeedsYou meId={me()?.id ?? null} />
 
-      <Show when={last()}>
-        {(place) => (
-          <Block title="Continue">
-            <div class={LIST}>
-              <a href={place().href} class={ROW}>
-                <span class="truncate font-medium">{place().title}</span>
-                <span class="truncate text-orb-text-3">{place().context}</span>
-              </a>
-            </div>
-          </Block>
-        )}
-      </Show>
+          <BlockFailure when={cards.failed()} what="your cards" onRetry={cards.retry} />
+          <Show when={(cards.data()?.length ?? 0) > 0}>
+            <Block title="Your cards">
+              <ul class={LIST}>
+                <For each={cards.data() ?? []}>
+                  {(card) => (
+                    <CardRow
+                      id={card.id}
+                      href={`${boardPath(card.board_id)}?card=${card.id}`}
+                      number={card.number}
+                      title={card.title}
+                      where={card.board_name}
+                      priority={card.priority}
+                    />
+                  )}
+                </For>
+              </ul>
+            </Block>
+          </Show>
+        </div>
+        <div class="min-w-0">
+          <Show when={boards()?.workspaces().length}>
+            <LazyPanel name="messages" route="home">
+              <Messages workspaces={boards()!.workspaces()} />
+            </LazyPanel>
+          </Show>
+          <LazyPanel name="recent-boards" route="home">
+            <RecentBoards />
+          </LazyPanel>
+        </div>
+      </div>
 
-      <NeedsYou meId={me()?.id ?? null} />
-
-      <BlockFailure when={cards.failed()} what="your cards" onRetry={cards.retry} />
-      <Show when={(cards.data()?.length ?? 0) > 0}>
-        <Block title="Your cards">
-          <ul class={LIST}>
-            <For each={cards.data() ?? []}>
-              {(card) => (
-                <li>
-                  <a href={`${boardPath(card.board_id)}?card=${card.id}`} class={ROW}>
-                    <span class="text-orb-text-3 tabular-nums">#{card.number}</span>
-                    <span class="min-w-0 flex-1 truncate">{card.title}</span>
-                    <Show when={card.priority}>
-                      <span class="text-orb-sm text-orb-text-2 capitalize">{card.priority}</span>
-                    </Show>
-                    <span class="truncate text-orb-sm text-orb-text-3">{card.board_name}</span>
-                  </a>
-                </li>
-              )}
-            </For>
-          </ul>
-        </Block>
-      </Show>
-
-      <Show when={recent().length > 0}>
-        <Block title="Recent boards">
-          <ul class={LIST}>
-            <For each={recent()} keyed={(board) => board.boardId}>
-              {(board) => {
-                const count = () => changes.data()?.[board().boardId] ?? 0;
-                return (
-                  <li>
-                    <a href={boardPath(board().boardId)} class={ROW}>
-                      <span class="min-w-0 flex-1 truncate">{board().name}</span>
-                      <Show when={!offline() && count() > 0}>
-                        <span class="shrink-0 text-orb-sm text-orb-text-2 tabular-nums">
-                          {count() > 99 ? '99+' : count()} new
-                        </span>
-                      </Show>
-                    </a>
-                  </li>
-                );
-              }}
-            </For>
-          </ul>
-        </Block>
-      </Show>
-
-      <WorkspaceList workspaces={boards()?.workspaces() ?? []} />
+      <Block title="From the blog">
+        <ul class="grid gap-orb-4 md:grid-cols-3">
+          <For each={posts.slice(0, 3)}>
+            {(post) => (
+              <li>
+                <a
+                  href={postPath(post.slug)}
+                  class={`block h-full rounded-orb-md border border-orb-line bg-orb-surface p-orb-4 hover:border-orb-line-2 ${FOCUS}`}
+                >
+                  <span class="block text-orb-md font-medium text-orb-text">{post.title}</span>
+                  <span class="mt-orb-1 line-clamp-2 text-orb-sm text-orb-text-2">
+                    {post.description}
+                  </span>
+                </a>
+              </li>
+            )}
+          </For>
+        </ul>
+      </Block>
     </Page>
+  );
+}
+
+function Foot() {
+  return (
+    <nav aria-label={`About ${brand.name}`} class="border-t border-orb-line pt-orb-3">
+      <ul class="flex flex-wrap gap-x-orb-4 text-orb-sm text-orb-text-2">
+        <For each={MORE}>
+          {([label, href]) => (
+            <li>
+              <a
+                href={href}
+                class="inline-flex min-h-8 items-center hover:text-orb-text pointer-coarse:min-h-11"
+              >
+                {label}
+              </a>
+            </li>
+          )}
+        </For>
+      </ul>
+    </nav>
   );
 }

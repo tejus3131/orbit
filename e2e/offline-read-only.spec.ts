@@ -14,6 +14,7 @@ import {
 } from './support/board';
 import { dropMidSend } from './support/network';
 import { BOARDS, authFile } from './support/seed';
+import { sayYes } from './support/confirm';
 
 const queuedCount = (page: Page) =>
   page.evaluate(
@@ -72,7 +73,7 @@ test('offline: the board, its cards and chat read, and nothing can be changed', 
   await test.step('the board: no add, rename, resolve or drag', async () => {
     await expect(page.getByText('Offline · read only')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Add card', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: '+ Add list' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Add list', exact: true })).toHaveCount(0);
     await expect(page.getByTitle(/Resolve card/)).toHaveCount(0);
     await expect(card(page, 'Seed card 1')).not.toHaveAttribute('draggable', 'true');
     await expect(page.getByText('Offline — read only until you reconnect')).toBeVisible();
@@ -141,6 +142,7 @@ test('a change being sent when the connection drops is kept, and can be cancelle
   await banner.click();
   await expect(page.getByText(`Add card “${title}” to “In progress”`)).toBeVisible();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await sayYes(page, 'Discard');
 
   await expect.poll(() => queuedCount(page)).toBe(0);
   await expect(card(page, title)).toHaveCount(0);

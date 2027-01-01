@@ -8,6 +8,7 @@ import { useLocation } from '@solidjs/router';
 
 import { useOpFailures } from '../lib/op-failures';
 import { signInHref } from '../lib/next-path';
+import { Button, IconButton } from './ui/Button';
 import { Icon } from './ui/Icon';
 
 export function OpFailuresTray() {
@@ -32,73 +33,51 @@ export function OpFailuresTray() {
           type="button"
           title="Changes that didn’t save"
           aria-label={`Unsaved changes: ${list().length}`}
-          class="relative flex h-7 w-7 items-center justify-center rounded-lg text-sm text-red-600 hover:bg-neutral-100 dark:text-red-400 dark:hover:bg-neutral-800"
+          class="relative flex size-(--orb-control-md) items-center justify-center rounded-orb-sm text-orb-danger hover:bg-orb-bg-2 focus-visible:outline-2 focus-visible:outline-orb-accent-strong pointer-coarse:size-11"
           onClick={() => (failures.panelOpen() ? failures.close() : failures.open())}
         >
           <Icon name="warning" />
-          <span class="absolute -right-1 -top-1 rounded-full bg-red-600 px-1 text-orb-xs font-semibold leading-4 text-white">
+          <span class="absolute top-0 right-0 rounded-orb-full bg-orb-danger-solid px-1 text-orb-xs leading-4 font-semibold text-orb-on-solid">
             {list().length}
           </span>
         </button>
       </Show>
       <Show when={failures.panelOpen() && list().length > 0}>
-        <div class="fixed right-4 top-14 z-50 max-h-[70vh] w-96 overflow-y-auto rounded-2xl border border-red-200 bg-white p-3 shadow-xl dark:border-red-900 dark:bg-neutral-900">
-          <div class="mb-2 flex items-center justify-between px-1">
-            <h2 class="text-xs font-semibold uppercase tracking-wider text-neutral-400">
-              Didn’t save
-            </h2>
-            <button
-              type="button"
-              class="rounded-md px-1.5 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
-              aria-label="Close"
-              onClick={() => failures.close()}
-            >
-              ×
-            </button>
+        <div
+          data-failures-tray=""
+          class="fixed top-14 right-orb-4 z-50 max-h-[70vh] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-orb-md border border-orb-line bg-orb-surface-2 px-orb-4 py-orb-3 text-orb-md text-orb-text shadow-orb-2"
+        >
+          <div class="flex items-center justify-between">
+            <h2 class="text-orb-base font-semibold">Didn’t save</h2>
+            <IconButton icon="x" label="Close" onClick={() => failures.close()} />
           </div>
-          <ul class="flex flex-col gap-2">
+          <ul class="divide-y divide-orb-line">
             <For each={list()}>
               {(failure) => (
-                <li class="rounded-xl border border-red-100 bg-red-50/60 p-3 dark:border-red-900/60 dark:bg-red-950/30">
-                  <p class="text-sm font-medium text-neutral-900 dark:text-neutral-100">
-                    Couldn’t {failure.summary}
-                  </p>
-                  <p class="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
-                    {failure.reason}
-                  </p>
-                  <p class="mt-1 text-orb-xs font-medium uppercase tracking-wide text-neutral-400">
+                <li class="py-orb-3">
+                  <p class="font-medium">Couldn’t {failure.summary}</p>
+                  <p class="text-orb-sm text-orb-text-2">{failure.reason}</p>
+                  <p class="text-orb-sm text-orb-text-3">
                     {failure.stale ? `${failure.scope} · reverted when you left` : failure.scope}
                   </p>
-                  <div class="mt-2 flex items-center gap-2">
+                  <div class="mt-orb-2 flex items-center gap-orb-2">
                     <Show when={!failure.stale && failure.retryable}>
-                      <button
-                        type="button"
-                        class="rounded-md bg-orb-accent px-2 py-1 text-xs font-semibold text-orb-on-accent hover:bg-orb-accent-hover"
-                        onClick={() => failures.retry(failure.id)}
-                      >
+                      <Button size="sm" onClick={() => failures.retry(failure.id)}>
                         Retry
-                      </button>
+                      </Button>
                     </Show>
                     {/* #251 — a session refusal's way out. Offered even
                         on a stale line: the durable record outlives
                         its route, and signing back in is still the
                         user's next move either way. */}
                     <Show when={failure.signIn}>
-                      <button
-                        type="button"
-                        class="rounded-md bg-orb-accent px-2 py-1 text-xs font-semibold text-orb-on-accent hover:bg-orb-accent-hover"
-                        onClick={() => signInHere()}
-                      >
+                      <Button size="sm" onClick={() => signInHere()}>
                         Sign in
-                      </button>
+                      </Button>
                     </Show>
-                    <button
-                      type="button"
-                      class="rounded-md px-2 py-1 text-xs font-medium text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
-                      onClick={() => failures.dismiss(failure.id)}
-                    >
+                    <Button variant="ghost" size="sm" onClick={() => failures.dismiss(failure.id)}>
                       Dismiss
-                    </button>
+                    </Button>
                   </div>
                 </li>
               )}

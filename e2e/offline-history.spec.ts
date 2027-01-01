@@ -203,8 +203,13 @@ test('conversation history: viewed stays readable offline, unsaved says why, rec
   // The server-bound controls wait for a connection: no "Load
   // earlier", no editing or deleting a saved row.
   await expect(page.getByRole('button', { name: '↑ Load earlier' })).toBeHidden();
-  await expect(page.getByTitle('Edit comment')).toHaveCount(0);
-  await expect(page.getByTitle('Delete comment')).toHaveCount(0);
+  const menu = page.locator('[data-pointer-menu]');
+  await page.locator('.orb-bubble').last().click({ button: 'right' });
+  await expect(menu.getByText('Copy text', { exact: true })).toBeVisible();
+  await expect(menu.getByText('Reply', { exact: true })).toHaveCount(0);
+  await expect(menu.getByText('Edit', { exact: true })).toHaveCount(0);
+  await expect(menu.getByText('Delete', { exact: true })).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await drawer.getByRole('tab', { name: 'Activity' }).click();
   await expect(page.locator('ol.orb-timeline li').first()).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(ACTIVITY_OFFLINE)).toBeHidden();

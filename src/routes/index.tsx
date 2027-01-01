@@ -11,7 +11,7 @@ import { buttonClass } from '../components/ui/Button';
 import { getMe } from '../lib/auth';
 import { brand } from '../lib/brand';
 import { landingJsonLd } from '../lib/json-ld';
-import { AUTH, MCP_DOCS, OPEN } from '../lib/nav/addresses';
+import { CREATE_ACCOUNT, MCP_DOCS, OPEN } from '../lib/nav/addresses';
 import { canGoBack } from '../lib/nav/history';
 import { SeoHead } from '../lib/seo';
 
@@ -34,8 +34,8 @@ export default function Landing() {
   // so most visitors never see it change.
   const cta = () => (
     <div class="flex flex-wrap justify-center gap-orb-3">
-      <Loading fallback={primary(AUTH, 'Sign in or create an account')}>
-        <Show when={me()} fallback={primary(AUTH, 'Sign in or create an account')}>
+      <Loading fallback={primary(CREATE_ACCOUNT, 'Create an account')}>
+        <Show when={me()} fallback={primary(CREATE_ACCOUNT, 'Create an account')}>
           {primary(OPEN, `Open ${brand.name}`)}
         </Show>
       </Loading>
@@ -80,7 +80,9 @@ export default function Landing() {
         >
           <div aria-hidden="true" class="orb-sky" />
           <h2 class="text-3xl font-semibold tracking-tight sm:text-5xl">Put your work in orbit.</h2>
-          <p class="mt-orb-4 mb-orb-6 text-lg text-orb-text-2">Free to use. No new password.</p>
+          <p class="mt-orb-4 mb-orb-6 text-lg text-orb-text-2">
+            One place for your team, your boards and your agents.
+          </p>
           {cta()}
         </section>
       </main>

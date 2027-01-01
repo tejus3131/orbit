@@ -27,14 +27,21 @@ function ssrThemeIsDark(): boolean {
 
 export default function Document(props: ParentProps) {
   return (
-    <html lang="en" class={ssrThemeIsDark() ? 'dark' : undefined}>
+    <html
+      lang="en"
+      class={ssrThemeIsDark() ? 'dark' : undefined}
+      data-closed={getRequestEvent()?.locals.closedCountry ?? undefined}
+    >
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <link rel="icon" href={art('/favicon.ico')} />
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="apple-touch-icon" href={art('/icons/apple-touch-icon.png')} />
-        <meta name="theme-color" content={brand.themeColor} />
+        <meta
+          name="theme-color"
+          content={ssrThemeIsDark() ? brand.themeColor : brand.themeColorLight}
+        />
         {/* Self-hosted Inter Variable (latin subset): preloaded so the
             first paint has the real face, with font-display: swap in the
             @font-face so text never blocks on it. */}

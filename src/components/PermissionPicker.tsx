@@ -24,6 +24,7 @@ import {
   type PermissionSelection,
   type WorkspaceSelection,
 } from '../lib/mcp-permissions';
+import { Checkbox } from './ui/Choice';
 import { Icon } from './ui/Icon';
 
 type WsChoice = {
@@ -39,16 +40,18 @@ function TriState(props: { state: boolean | null; onChange: () => void; label?: 
   return (
     <button
       type="button"
+      role="checkbox"
+      aria-checked={props.state === null ? 'false' : props.state ? 'true' : 'mixed'}
       aria-label={props.label ?? 'toggle all'}
       onClick={(event) => {
         event.stopPropagation();
         props.onChange();
       }}
       class={[
-        'flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded border text-orb-xs font-bold leading-none',
+        'relative flex size-4 shrink-0 items-center justify-center rounded-orb-xs border-2 text-orb-xs leading-none font-bold after:absolute after:-inset-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orb-accent-strong',
         props.state === null
-          ? 'border-neutral-300 bg-white text-transparent hover:border-orb-text-3 dark:border-neutral-600 dark:bg-neutral-900'
-          : 'border-orb-accent bg-orb-accent text-orb-on-accent',
+          ? 'border-orb-text-3 bg-orb-surface text-transparent'
+          : 'border-orb-accent-strong bg-orb-accent text-orb-on-accent',
       ]}
     >
       {props.state === false ? '–' : props.state === true ? <Icon name="check" /> : ''}
@@ -115,8 +118,8 @@ export function PermissionPicker(props: {
     const key = ws.id;
     const expanded = () => openOrgs().has(key);
     return (
-      <div class="rounded-xl border border-neutral-200 dark:border-neutral-800">
-        <div class="flex items-center gap-2 px-3 py-2.5">
+      <div class="rounded-orb-md border border-orb-line bg-orb-surface">
+        <div class="flex items-center gap-orb-3 px-orb-4">
           <TriState
             state={orgState(ws)}
             label={`toggle everything in ${ws.name}`}
@@ -124,10 +127,10 @@ export function PermissionPicker(props: {
           />
           <button
             type="button"
-            class="flex flex-1 items-center justify-between text-left"
+            class="flex min-h-11 flex-1 items-center justify-between text-left"
             onClick={() => setOpenOrgs(toggleIn(openOrgs, key))}
           >
-            <span class="text-sm font-medium">{ws.name}</span>
+            <span class="text-orb-md font-medium">{ws.name}</span>
             <span class={['text-orb-text-3', { 'rotate-180': expanded() }]}>
               <Icon name="caret-down" />
             </span>
@@ -141,12 +144,12 @@ export function PermissionPicker(props: {
           <Show
             when={props.selection.workspaces[ws.id]}
             fallback={
-              <p class="border-t border-neutral-200 px-3 py-2.5 text-xs text-neutral-400 dark:border-neutral-800">
-                No access granted — turn this workspace on to choose what the agent may do in it.
+              <p class="border-t border-orb-line px-orb-4 py-orb-3 text-orb-sm text-orb-text-2">
+                No access. Turn this workspace on to choose what the agent may do in it.
               </p>
             }
           >
-            <div class="border-t border-neutral-200 px-3 py-2 dark:border-neutral-800">
+            <div class="divide-y divide-orb-line border-t border-orb-line pl-orb-5">
               <For each={WORKSPACE_ENTITIES}>
                 {(entity) => (
                   <Show when={offeredActions(entity, cap).length > 0}>
@@ -180,35 +183,34 @@ export function PermissionPicker(props: {
         : props.selection.account;
     /** One checkbox row for an action. */
     const actionCheckbox = (action: PermissionAction) => (
-      <label class="flex items-start gap-1.5 text-xs text-neutral-600 dark:text-neutral-300">
-        <input
-          type="checkbox"
-          class="mt-0.5"
-          checked={(bucketSel()[entityId] ?? []).includes(action.id)}
-          onChange={(event) =>
-            props.onChange(
-              toggleActionInSelection(
-                props.selection,
-                bucket,
-                bucketId,
-                entityId,
-                action.id,
-                event.currentTarget.checked,
-              ),
-            )
-          }
-        />
-        <span>
-          {action.label}
-          <Show when={action.hint}>
-            <span class="block text-orb-xs text-neutral-400">{action.hint}</span>
-          </Show>
-        </span>
-      </label>
+      <Checkbox
+        long
+        checked={(bucketSel()[entityId] ?? []).includes(action.id)}
+        label={
+          <span>
+            {action.label}
+            <Show when={action.hint}>
+              <span class="block text-orb-sm text-orb-text-2">{action.hint}</span>
+            </Show>
+          </span>
+        }
+        onChange={(checked) =>
+          props.onChange(
+            toggleActionInSelection(
+              props.selection,
+              bucket,
+              bucketId,
+              entityId,
+              action.id,
+              checked,
+            ),
+          )
+        }
+      />
     );
     return (
-      <div class="mb-1.5 rounded-lg bg-neutral-50 dark:bg-neutral-900/50">
-        <div class="flex items-center gap-2 px-2.5 py-2">
+      <div>
+        <div class="flex items-center gap-orb-3 pr-orb-4">
           <TriState
             state={entityState(bucket, bucketId, entityId, cap)}
             label={`toggle all ${entity.label}`}
@@ -220,17 +222,17 @@ export function PermissionPicker(props: {
           />
           <button
             type="button"
-            class="flex flex-1 items-center justify-between text-left"
+            class="flex min-h-11 flex-1 items-center justify-between text-left"
             onClick={() => setOpenEntities(toggleIn(openEntities, key))}
           >
-            <span class="text-sm font-medium">{entity.label}</span>
+            <span class="text-orb-md font-medium">{entity.label}</span>
             <span class={['text-orb-text-3', { 'rotate-180': expanded() }]}>
               <Icon name="caret-down" />
             </span>
           </button>
         </div>
         <Show when={expanded()}>
-          <div class="grid grid-cols-1 gap-1.5 border-t border-neutral-200 px-3 py-2 sm:grid-cols-2 dark:border-neutral-700">
+          <div class="grid grid-cols-1 gap-orb-2 pr-orb-4 pb-orb-3 pl-orb-5 sm:grid-cols-2">
             <For each={offeredActions(entity, cap)}>{(action) => actionCheckbox(action)}</For>
           </div>
         </Show>
@@ -239,11 +241,11 @@ export function PermissionPicker(props: {
   };
 
   return (
-    <div class="flex flex-col gap-2">
+    <div class="flex flex-col gap-orb-3">
       <For each={props.workspaces}>{(ws) => orgRow(ws)}</For>
 
-      <div class="rounded-xl border border-neutral-200 dark:border-neutral-800">
-        <div class="flex items-center gap-2 px-3 py-2.5">
+      <div class="rounded-orb-md border border-orb-line bg-orb-surface">
+        <div class="flex items-center gap-orb-3 px-orb-4">
           <TriState
             state={accountState(props.selection)}
             label="toggle everything across your account"
@@ -251,11 +253,11 @@ export function PermissionPicker(props: {
           />
           <button
             type="button"
-            class="flex flex-1 items-center justify-between gap-2 text-left"
+            class="flex min-h-11 flex-1 items-center justify-between gap-orb-2 text-left"
             onClick={() => setOpenAccount(!openAccount())}
           >
-            <span class="text-sm font-medium">Across your account</span>
-            <span class="flex items-center gap-2 text-xs text-neutral-400">
+            <span class="text-orb-md font-medium">Across your account</span>
+            <span class="flex items-center gap-orb-2 text-orb-sm text-orb-text-2">
               outside any single workspace
               <span class={['text-orb-text-3', { 'rotate-180': openAccount() }]}>
                 <Icon name="caret-down" />
@@ -264,7 +266,7 @@ export function PermissionPicker(props: {
           </button>
         </div>
         <Show when={openAccount()}>
-          <div class="border-t border-neutral-200 px-3 py-2 dark:border-neutral-800">
+          <div class="divide-y divide-orb-line border-t border-orb-line pl-orb-5">
             <For each={ACCOUNT_ENTITIES}>
               {(entity) => entityRow('account', null, entity.id, null)}
             </For>
@@ -272,9 +274,9 @@ export function PermissionPicker(props: {
         </Show>
       </div>
 
-      <p class="text-xs text-neutral-400">
+      <p class="text-orb-sm text-orb-text-2">
         Writes switch their reads on automatically, and switching a read off switches every
-        dependent write off — a write without its read can't be granted.
+        dependent write off.
       </p>
     </div>
   );

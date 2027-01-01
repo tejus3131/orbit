@@ -8,10 +8,10 @@ import { Dialog } from '../ui/Dialog';
 import { Field, Input } from '../ui/Input';
 import { Select } from '../ui/Select';
 import { inviteMember, type InviteRole } from '../../lib/workspaces';
+import { copyLink } from '../../lib/copy-link';
 import { errorMessage } from '../../lib/error-message';
 import { captureTeammateInvited } from '../../lib/telemetry';
 import { useOffline } from '../../lib/use-offline';
-import { showToast } from '../../lib/toasts';
 import { OfflineNote } from '../OfflineNote';
 
 export type RelayInvite = (
@@ -41,15 +41,6 @@ export const blockedEmail = (emails: string[], domains: string[]) =>
     : emails.find((email) => !domains.includes(email.split('@')[1] ?? ''));
 
 type Sent = { email: string; link: string | null };
-
-export async function copyLink(url: string) {
-  try {
-    await navigator.clipboard.writeText(url);
-    showToast({ message: 'Link copied' });
-  } catch {
-    showToast({ message: 'Could not copy — select the link text instead.', tone: 'danger' });
-  }
-}
 
 export function InviteDialog(props: {
   open: boolean;
@@ -144,7 +135,7 @@ export function InviteDialog(props: {
               />
             </Field>
           </div>
-          <Button type="submit" disabled={busy() || offline()}>
+          <Button type="submit" busy={busy()} disabled={offline()}>
             {busy() ? 'Inviting…' : 'Invite'}
           </Button>
         </div>

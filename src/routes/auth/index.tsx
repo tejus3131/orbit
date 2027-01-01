@@ -1,7 +1,8 @@
 import { useNavigate, useSearchParams, useSubmissions } from '@solidjs/router';
-import { revalidate } from '@solidjs/router';
-import { For, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
+import { Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
 
+import { AuthTabs, OrLine, ProviderButtons } from '../../components/auth/AuthForms';
+import { createDoors } from '../../components/auth/create-doors';
 import { Alert, InboxPanel } from '../../components/auth/InboxPanel';
 import { OfflineNote } from '../../components/OfflineNote';
 import { Button } from '../../components/ui/Button';
@@ -10,17 +11,16 @@ import { Surface } from '../../components/ui/Surface';
 import { CONTROL } from '../../components/ui/styles';
 import { getMe, signIn, signInWithProvider } from '../../lib/auth';
 import { brand } from '../../lib/brand';
-import { OPEN } from '../../lib/nav/addresses';
+import { OPEN, PRIVACY, TERMS } from '../../lib/nav/addresses';
 import { safeNext } from '../../lib/next-path';
 import { readSentTo, writeSentTo } from '../../lib/signin-sent';
 import { SeoHead } from '../../lib/seo';
-import { createPasskeyAutofillGate } from '../../lib/passkey-autofill';
-import { passkeysSupported, signInWithPasskey } from '../../lib/passkey';
-import { browserClient } from '../../lib/supabase-client';
 import { useOffline } from '../../lib/use-offline';
 
 /**
- * The sign-in screen: every visitor is offered the same two doors (#223),
+ * The sign-in screen, and the form to create an account beside it: whatever
+ * someone picks, an address without an account gets one, and the welcome page
+ * asks for the terms (ADR-0044). Every visitor is offered the same doors (#223),
  * the emailed link (a form posting the server action, so it works without
  * JavaScript) and the discoverable passkey ceremony, plus Google and
  * GitHub. Nothing about the typed email changes what the screen offers,
@@ -28,26 +28,16 @@ import { useOffline } from '../../lib/use-offline';
  * panel); a refusal shows in the form.
  */
 
-const PROVIDERS = [
-  { id: 'google', label: 'Continue with Google' },
-  { id: 'github', label: 'Continue with GitHub' },
-] as const;
-
 export default function SignIn() {
   const [search] = useSearchParams<{
     sent?: string;
     error?: string;
     next?: string;
     deletion?: string;
+    form?: string;
   }>();
   const navigate = useNavigate();
-  // Busy tracks only the passkey ceremony — the link request's in-flight
-  // state is the router's own `aria-busy` on the form (a signal written
-  // while the router runs an action settles with it, so it could never
-  // paint in flight).
-  const [busy, setBusy] = createSignal<false | 'passkey'>(false);
   const [notice, setNotice] = createSignal<string | null>(null);
-  const [cancelled, setCancelled] = createSignal(false);
 
   // Already signed in? The sign-in page is for the signed-out — bounce to
   // the dashboard (the query refreshes post-ceremony, so this also covers
@@ -57,6 +47,9 @@ export default function SignIn() {
   // The return path, validated once through the shared gate — the same
   // rule the server actions apply to their `next` form fields.
   const nextPath = createMemo(() => safeNext(search.next) ?? OPEN);
+  // Two forms on one page. The address says which, so both work without
+  // JavaScript and Back goes from one to the other.
+  const creating = () => search.form === 'create';
   createEffect(
     () => me()?.id,
     (id) => {
@@ -90,54 +83,16 @@ export default function SignIn() {
     if (stored && !input.value) input.value = stored.email;
   };
 
-  const usePasskey = async () => {
-    autofill.stop();
-    setCancelled(false);
-    setNotice(null);
-    if (!passkeysSupported() || !browserClient()) {
-      setNotice('Passkeys are unavailable in this browser — email a link instead.');
-      return;
-    }
-    setBusy('passkey');
-    const result = await signInWithPasskey();
-    setBusy(false);
-    if (!result.ok) {
-      // A dismissal is not an error: say so quietly and leave the form
-      // ready for another try (or the email fallback).
-      setCancelled(result.cancelled === true);
-      setNotice(result.cancelled ? null : (result.error ?? 'Passkey sign-in failed.'));
-      return;
-    }
-    // The ceremony wrote the session cookies; the page's cached queries
-    // still think this visitor is signed out (me/workspaces were read
-    // before the session existed) — refresh them BEFORE navigating, or
-    // the landing renders one more time and the dashboard needs a manual
-    // reload.
-    revalidate('me');
-    revalidate('workspaces');
-    // Land where the flow asked (invite acceptance) or home.
-    navigate(nextPath());
-  };
-
-  // Passkey autofill (#110): the gate owns the conditional request —
-  // start once the screen is up, abort on any explicit take-over, and
-  // only act on a resolution the person actually caused. The rules and
-  // their reasons live with the gate (src/lib/passkey-autofill.ts).
-  const autofill = createPasskeyAutofillGate({
-    onSignedIn: () => {
-      // Same landing as the button: refresh the cached signed-out
-      // queries before navigating, or the dashboard needs a reload.
-      revalidate('me');
-      revalidate('workspaces');
-      navigate(nextPath());
-    },
-    onFailed: (message) => setNotice(message),
+  const { busy, going, nowBusy, cancelled, autofill, usePasskey } = createDoors({
+    provider: signInWithProvider,
+    next: nextPath,
+    onNotice: setNotice,
   });
 
   onSettled(() => {
     // Only while the sign-in form is live: not on the "check your
     // inbox" panel, not for a visitor who is already signed in.
-    if (search.sent || me()?.id) return;
+    if (search.sent || creating() || me()?.id) return;
     void autofill.start();
     return autofill.stop;
   });
@@ -170,8 +125,20 @@ export default function SignIn() {
               />
             }
           >
-            <p class="mt-orb-1 text-orb-md text-orb-text-2">
-              Sign in or create an account. There is no password.
+            <AuthTabs
+              creating={creating()}
+              next={nextPath()}
+              onSwitch={() => {
+                autofill.stop();
+                setNotice(null);
+                clearRefusals();
+              }}
+            />
+
+            <p class="mt-orb-3 text-orb-md text-orb-text-2">
+              {creating()
+                ? 'Choose how you want to sign in from now on.'
+                : 'Choose how you want to sign in.'}
             </p>
 
             <form
@@ -188,6 +155,7 @@ export default function SignIn() {
                 });
               }}
             >
+              <input type="hidden" name="form" value={creating() ? 'create' : 'sign_in'} />
               <label class="text-orb-md font-medium" for="email">
                 Email
               </label>
@@ -197,7 +165,7 @@ export default function SignIn() {
                 // conditional request below runs while the person types,
                 // and browsers without Conditional UI offer nothing here —
                 // the passkey door stays the button below for them.
-                autocomplete="username webauthn"
+                autocomplete={creating() ? 'email' : 'username webauthn'}
                 data-orb=""
                 ref={prefill}
                 id="email"
@@ -220,57 +188,50 @@ export default function SignIn() {
                   flight the router's `aria-busy` dims the form and stops
                   further clicks. */}
               <Button type="submit" size="lg" disabled={busy() !== false || offline()}>
-                Email me a sign-in link
+                {creating() ? 'Create account with email' : 'Email me a sign-in link'}
               </Button>
             </form>
 
-            <div class="my-orb-3 flex items-center gap-orb-3">
-              <span class="h-px flex-1 bg-orb-line" />
-              <span class="text-orb-sm text-orb-text-3">or</span>
-              <span class="h-px flex-1 bg-orb-line" />
-            </div>
+            <OrLine />
 
             <div class="flex flex-col gap-orb-2">
-              <Button
-                variant="secondary"
-                size="lg"
-                disabled={busy() !== false || offline()}
-                onClick={() => void usePasskey()}
-              >
-                <Show when={busy() !== 'passkey'} fallback="Waiting for your passkey…">
-                  <Icon name="lock" />
-                  Sign in with a passkey
-                </Show>
-              </Button>
+              {/* A passkey belongs to an account, so a new one has none yet. */}
+              <Show when={!creating()}>
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  busy={busy() === 'passkey' || busy() === 'signed-in'}
+                  disabled={busy() !== false || offline()}
+                  onClick={() => void usePasskey()}
+                >
+                  <Show
+                    when={busy() !== 'passkey' && busy() !== 'signed-in'}
+                    fallback={
+                      busy() === 'passkey' ? 'Waiting for your passkey…' : `Opening ${brand.name}…`
+                    }
+                  >
+                    <Icon name="lock" />
+                    Sign in with a passkey
+                  </Show>
+                </Button>
+              </Show>
               <Show when={cancelled()}>
                 <p role="status" class="text-orb-sm text-orb-text-2">
-                  Cancelled — nothing was signed in. Try again, or use the email link.
+                  Sign-in was cancelled. Try again, or use the email link.
                 </p>
               </Show>
 
-              <For each={[...PROVIDERS]}>
-                {(provider) => (
-                  <form
-                    action={signInWithProvider}
-                    method="post"
-                    class="flex flex-col"
-                    onSubmit={() => autofill.stop()}
-                  >
-                    <input type="hidden" name="provider" value={provider.id} />
-                    <Show when={nextPath() !== OPEN}>
-                      <input type="hidden" name="next" value={nextPath()} />
-                    </Show>
-                    <Button
-                      type="submit"
-                      variant="secondary"
-                      size="lg"
-                      disabled={busy() !== false || offline()}
-                    >
-                      {provider.label}
-                    </Button>
-                  </form>
-                )}
-              </For>
+              <ProviderButtons
+                action={signInWithProvider}
+                creating={creating()}
+                next={nextPath()}
+                disabled={busy() !== false || offline()}
+                going={going()}
+                onSubmit={(provider) => {
+                  autofill.stop();
+                  nowBusy(provider);
+                }}
+              />
             </div>
           </Show>
           <div class="mt-orb-2 empty:hidden">
@@ -279,12 +240,12 @@ export default function SignIn() {
         </div>
       </Surface>
       <p class="mt-orb-4 text-center text-orb-sm text-orb-text-3">
-        You stay signed in on this device. By continuing you accept the{' '}
-        <a href="/terms" class="underline hover:text-orb-text">
+        You stay signed in on this device. Read our{' '}
+        <a href={TERMS} class="underline hover:text-orb-text">
           Terms
         </a>{' '}
         and{' '}
-        <a href="/privacy" class="underline hover:text-orb-text">
+        <a href={PRIVACY} class="underline hover:text-orb-text">
           Privacy Policy
         </a>
         .

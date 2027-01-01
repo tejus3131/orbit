@@ -1,5 +1,6 @@
 // Extracted from the board route (phase 6): shared display text for
 // tombstone rows — used by the chat panel and the card drawer.
+import { encodeLabel } from '../../lib/reference-label';
 import type { Member, TeamView } from '../../lib/workspaces';
 
 export /**
@@ -11,7 +12,7 @@ export /**
 function tombstoneLine(
   row: {
     deleted_by?: string | null;
-    deleted_as?: 'author' | 'owner' | 'admin' | 'team_admin' | null;
+    deleted_as?: 'author' | 'owner' | 'admin' | 'team_admin' | 'channel_manager' | null;
     deleted_as_team_id?: string | null;
     author_id: string | null;
   },
@@ -23,15 +24,12 @@ function tombstoneLine(
   const nameOf = (id: string | null | undefined): string => {
     if (!id) return 'a former member';
     const member = members.find((entry) => entry.user_id === id);
-    return (member?.display_name ?? member?.email?.split('@')[0] ?? 'a former member').replace(
-      /[\][()]/g,
-      '',
-    );
+    return member?.display_name ?? member?.email?.split('@')[0] ?? 'a former member';
   };
   /** A mention chip when the person is still here, else just the name. */
   const mention = (id: string | null | undefined): string => {
     const person = members.find((entry) => entry.user_id === id)?.person_id;
-    return person ? `[${nameOf(id)}](team:${person})` : nameOf(id);
+    return person ? `[${encodeLabel(nameOf(id))}](team:${person})` : encodeLabel(nameOf(id));
   };
   // The author's own delete reads as a simple line — no role needed.
   if (row.deleted_as === 'author') {
@@ -44,8 +42,10 @@ function tombstoneLine(
       ? ' as Owner'
       : row.deleted_as === 'admin'
         ? ' as Admin'
-        : row.deleted_as === 'team_admin'
-          ? ` as ${teams.find((t) => t.id === row.deleted_as_team_id)?.name ?? 'a team'} team admin`
-          : '';
+        : row.deleted_as === 'channel_manager'
+          ? ' as a manager of this channel'
+          : row.deleted_as === 'team_admin'
+            ? ` as ${encodeLabel(teams.find((t) => t.id === row.deleted_as_team_id)?.name ?? 'a team')} team admin`
+            : '';
   return `${mention(row.deleted_by)} deleted a ${kind} from ${mention(row.author_id)}${role}`;
 }

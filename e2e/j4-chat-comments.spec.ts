@@ -21,6 +21,8 @@ import { expect, test, type Locator, type Page, type Route } from './support/tes
 
 import { card, gotoHydrated, liveBoard } from './support/board';
 import { authFile, BOARDS, USERS } from './support/seed';
+import { sayYes } from './support/confirm';
+import { messageMenu } from './support/message';
 
 /**
  * Hold the server-function POST whose args carry `marker` — a
@@ -75,9 +77,7 @@ test('board chat: mention a member, edit, delete', async ({ page }) => {
   await liveBoard(page).getByTitle('Board chat').click();
 
   await test.step('send a message mentioning Vic', async () => {
-    const composer = page.locator(
-      '[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]',
-    );
+    const composer = page.locator('[data-placeholder^="Message "]');
     await composer.click();
     await composer.type(`${body} @`);
     // The mention menu's option: the display name, the email as the hint.
@@ -94,8 +94,8 @@ test('board chat: mention a member, edit, delete', async ({ page }) => {
 
   await test.step('the author edits her just-posted message (no reload)', async () => {
     const row = page.locator('[data-msg-id]').filter({ hasText: body });
-    await row.getByTitle('Edit message').click();
-    const editor = page.locator('[data-placeholder="Edit message…"]');
+    await messageMenu(row, 'Edit');
+    const editor = page.locator('[data-placeholder="Edit message"]');
     await editor.click();
     // Replace the whole draft: the contenteditable holds text + chip.
     await editor.press('ControlOrMeta+a');
@@ -115,8 +115,8 @@ test('board chat: mention a member, edit, delete', async ({ page }) => {
     // chat — count the delta, don't assume a fresh board.
     const before = await tombstones.count();
     const row = messages.filter({ hasText: edited });
-    await row.getByTitle('Delete message').click();
-    await row.getByRole('button', { name: 'Delete?' }).click();
+    await messageMenu(row, 'Delete');
+    await sayYes(page, 'Delete message');
     await expect(tombstones).toHaveCount(before + 1);
     // The deleted message's text is gone from the chat.
     await expect(messages.filter({ hasText: edited })).toHaveCount(0);
@@ -134,9 +134,7 @@ test('card comments: cite a card, edit, delete', async ({ page }) => {
   await drawer.getByRole('tab', { name: /Comments/ }).click();
 
   await test.step('comment citing the next card', async () => {
-    const composer = drawer.locator(
-      '[data-placeholder="Write a comment… markdown, @ to mention, # to cite a card"]',
-    );
+    const composer = drawer.locator('[data-placeholder="Write a comment"]');
     await composer.click();
     await composer.type(`${body} about #`);
     // The citation menu: the card's number with its title as the hint.
@@ -151,8 +149,8 @@ test('card comments: cite a card, edit, delete', async ({ page }) => {
 
   await test.step('the author edits her just-posted comment (no reload)', async () => {
     const row = drawer.locator('[data-comment-id]').filter({ hasText: body });
-    await row.getByTitle('Edit comment').click();
-    const editor = drawer.locator('[data-placeholder="Edit comment…"]');
+    await messageMenu(row, 'Edit');
+    const editor = drawer.locator('[data-placeholder="Edit comment"]');
     await editor.click();
     await editor.press('ControlOrMeta+a');
     await editor.type(edited);
@@ -167,8 +165,15 @@ test('card comments: cite a card, edit, delete', async ({ page }) => {
     // Earlier runs left their own tombstones on the seeded card.
     const before = await tombstones.count();
     const row = comments.filter({ hasText: edited });
-    await row.getByTitle('Delete comment').click();
-    await row.getByRole('button', { name: 'Delete?' }).click();
+    // Esc answers the question only: the card under it stays open.
+    await messageMenu(row, 'Delete');
+    await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: 'Delete this comment?' })).toHaveCount(0);
+    await expect(row).toBeVisible();
+
+    await messageMenu(row, 'Delete');
+    await sayYes(page, 'Delete comment');
     await expect(tombstones).toHaveCount(before + 1);
     // The deleted comment's text is gone from the thread.
     await expect(comments.filter({ hasText: edited })).toHaveCount(0);
@@ -187,9 +192,7 @@ test('board chat: an editor opened mid-window survives the id swap (unguarded)',
 
   await test.step('open the editor on the provisional row, then let the swap land', async () => {
     const hold = await holdPost(page, body);
-    const composer = page.locator(
-      '[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]',
-    );
+    const composer = page.locator('[data-placeholder^="Message "]');
     await composer.click();
     await composer.type(body);
     await page.getByRole('button', { name: 'Send', exact: true }).click();
@@ -199,8 +202,8 @@ test('board chat: an editor opened mid-window survives the id swap (unguarded)',
     const provisionalId = (await row.getAttribute('data-msg-id')) ?? '';
     expect(provisionalId).toBeTruthy(); // the client temp id, pre-swap
 
-    await row.getByTitle('Edit message').click();
-    const editor = page.locator('[data-placeholder="Edit message…"]');
+    await messageMenu(row, 'Edit');
+    const editor = page.locator('[data-placeholder="Edit message"]');
     await editor.click();
     await editor.press('ControlOrMeta+a');
     await editor.type(typed);
@@ -214,7 +217,7 @@ test('board chat: an editor opened mid-window survives the id swap (unguarded)',
   });
 
   await test.step('the editor kept its draft and focus; Save edits the durable row', async () => {
-    const editor = page.locator('[data-placeholder="Edit message…"]');
+    const editor = page.locator('[data-placeholder="Edit message"]');
     await expect(editor).toBeVisible();
     await expect(editor).toBeFocused();
     await expect(editor).toHaveText(typed, { useInnerText: true });
@@ -238,9 +241,7 @@ test('board chat: an editor reopened mid-edit survives the guarded swap', async 
 
   await test.step('save an edit inside the window, then reopen the editor', async () => {
     const hold = await holdPost(page, body);
-    const composer = page.locator(
-      '[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]',
-    );
+    const composer = page.locator('[data-placeholder^="Message "]');
     await composer.click();
     await composer.type(body);
     await page.getByRole('button', { name: 'Send', exact: true }).click();
@@ -253,8 +254,8 @@ test('board chat: an editor reopened mid-edit survives the guarded swap', async 
     // Edit 1 lands inside the provisional window: its op parks behind
     // the still-unacked create, so the row is GUARDED by it — the
     // merge's in-place path when the swap arrives.
-    await row.getByTitle('Edit message').click();
-    const editor = page.locator('[data-placeholder="Edit message…"]');
+    await messageMenu(row, 'Edit');
+    const editor = page.locator('[data-placeholder="Edit message"]');
     await editor.click();
     await editor.press('ControlOrMeta+a');
     await editor.type(firstEdit);
@@ -264,7 +265,7 @@ test('board chat: an editor reopened mid-edit survives the guarded swap', async 
 
     // Reopen: the editor now shares the row with the in-flight edit —
     // the exact frame where the swap rewrites row.id in place.
-    await firstRow.getByTitle('Edit message').click();
+    await messageMenu(firstRow, 'Edit');
     await editor.click();
     await editor.press('ControlOrMeta+a');
     await editor.type(secondEdit);
@@ -274,7 +275,7 @@ test('board chat: an editor reopened mid-edit survives the guarded swap', async 
   });
 
   await test.step('the editor survived the in-place swap; Save persists', async () => {
-    const editor = page.locator('[data-placeholder="Edit message…"]');
+    const editor = page.locator('[data-placeholder="Edit message"]');
     await expect(editor).toBeVisible();
     await expect(editor).toBeFocused();
     await editingRow(page, 'data-msg-id')
@@ -299,9 +300,7 @@ test('card comments: an editor and an armed delete survive the id swap', async (
 
   await test.step('a comment editor opened mid-window survives the swap', async () => {
     const hold = await holdPost(page, body);
-    const composer = drawer.locator(
-      '[data-placeholder="Write a comment… markdown, @ to mention, # to cite a card"]',
-    );
+    const composer = drawer.locator('[data-placeholder="Write a comment"]');
     await composer.click();
     await composer.type(body);
     await page.getByRole('button', { name: 'Send', exact: true }).click();
@@ -311,8 +310,8 @@ test('card comments: an editor and an armed delete survive the id swap', async (
     const provisionalId = (await row.getAttribute('data-comment-id')) ?? '';
     expect(provisionalId).toBeTruthy();
 
-    await row.getByTitle('Edit comment').click();
-    const editor = drawer.locator('[data-placeholder="Edit comment…"]');
+    await messageMenu(row, 'Edit');
+    const editor = drawer.locator('[data-placeholder="Edit comment"]');
     await editor.click();
     await editor.press('ControlOrMeta+a');
     await editor.type(typed);
@@ -333,9 +332,7 @@ test('card comments: an editor and an armed delete survive the id swap', async (
 
   await test.step('a delete armed on the provisional row still fires after the swap', async () => {
     const hold = await holdPost(page, second);
-    const composer = drawer.locator(
-      '[data-placeholder="Write a comment… markdown, @ to mention, # to cite a card"]',
-    );
+    const composer = drawer.locator('[data-placeholder="Write a comment"]');
     await composer.click();
     await composer.type(second);
     await page.getByRole('button', { name: 'Send', exact: true }).click();
@@ -345,18 +342,18 @@ test('card comments: an editor and an armed delete survive the id swap', async (
     const provisionalId = (await row.getAttribute('data-comment-id')) ?? '';
     expect(provisionalId).toBeTruthy();
 
-    // Arm the first click while the row is still provisional.
-    await row.getByTitle('Delete comment').click();
-    await expect(row.getByRole('button', { name: 'Delete?' })).toBeVisible();
+    // Asked while the row is still provisional.
+    await messageMenu(row, 'Delete');
+    const asked = page.getByRole('dialog', { name: 'Delete this comment?' });
+    await expect(asked).toBeVisible();
 
-    // The swap lands with the confirm armed — it must stay armed (the
-    // armed state is keyed by client_op, not the row id) so the second
-    // click fires on the durable row, not re-arms from scratch.
+    // The swap lands with the question open: it stays open, and the yes
+    // deletes the durable row (found again by client_op, not the old id).
     await hold.release();
     await expect(row).not.toHaveAttribute('data-comment-id', provisionalId);
     const durableId = (await row.getAttribute('data-comment-id')) ?? '';
-    await expect(row.getByRole('button', { name: 'Delete?' })).toBeVisible(); // still armed
-    await row.getByRole('button', { name: 'Delete?' }).click();
+    await expect(asked).toBeVisible();
+    await sayYes(page, 'Delete comment');
 
     // Row-scoped, not a global tombstone count: repeats of this test
     // share the seeded card, so a count would drift with their
