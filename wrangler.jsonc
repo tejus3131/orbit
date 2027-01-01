@@ -17,6 +17,11 @@
   "main": "virtual:solid-ssr-handler",
   "compatibility_date": "2026-07-22",
   "compatibility_flags": ["nodejs_compat"],
+  // Custom domains only. Left out, wrangler turns workers.dev back on at
+  // every deploy, whatever the dashboard says, and that address skips
+  // Cloudflare Access on preview. Inherited by `env.preview`.
+  "workers_dev": false,
+  "preview_urls": false,
   // Smart Placement: the Worker runs near its most-consulted upstream (the
   // Supabase project) instead of near each request — the app makes 8-12 DB
   // round trips per snapshot read, so colocating with the database wins.
