@@ -56,7 +56,9 @@ test('invite → the accept page joins the workspace → the roster updates live
       await otto.getByRole('button', { name: 'Join workspace' }).click();
       await expect(otto).toHaveURL(`/w/${WORKSPACE_ALPHA}`);
       // His current workspace is the one he just joined.
-      await expect(otto.getByTitle('Switch workspace')).toHaveText(/Seed Alpha/);
+      await expect(
+        otto.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Seed Alpha/ }),
+      ).toHaveAttribute('aria-current', 'true');
     });
 
     await test.step('the roster updates without a reload on the owner’s page', async () => {
@@ -87,7 +89,7 @@ test('invite → the accept page joins the workspace → the roster updates live
       await gotoHydrated(restore, `/w/${WORKSPACE_ALPHA}/people`);
       // The roster has rendered — a seed member's row proves the list
       // is live — before Otto's row is judged.
-      await expect(restore.locator('li').filter({ hasText: 'Mia Member' })).toBeVisible();
+      await expect(restore.locator('main li').filter({ hasText: 'Mia Member' })).toBeVisible();
       const ottoRow = restore.locator('li').filter({ hasText: 'Otto Outsider' });
       // On a green journey Otto MUST be here — the roster step proved
       // the join — so wait, never skip: a silently skipped restore
@@ -104,7 +106,7 @@ test('invite → the accept page joins the workspace → the roster updates live
         // the #154 bug reports). A fresh load re-reads the roster; the
         // restore counts only if the removal survives it.
         await gotoHydrated(restore, `/w/${WORKSPACE_ALPHA}/people`);
-        await expect(restore.locator('li').filter({ hasText: 'Mia Member' })).toBeVisible();
+        await expect(restore.locator('main li').filter({ hasText: 'Mia Member' })).toBeVisible();
         await expect(ottoRow).toHaveCount(0);
       }
     } catch (restoreError) {

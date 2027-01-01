@@ -38,7 +38,7 @@ const linkedTo = (me: MeProfile | null): string | null =>
   me && (!me.consent || me.consent.tracking === true) ? me.id : null;
 
 export function FlagSync(props: { me: () => MeProfile | null }) {
-  // The same request-scoped query WorkspaceSwitcher reads — no extra
+  // The same request-scoped query the frame reads — no extra
   // fetch, and the workspace list is already serialized for hydration.
   // #251 — this is PUBLIC CHROME, mounted for the no-cookie visitor on
   // /auth and every public page, and the query refuses that visitor

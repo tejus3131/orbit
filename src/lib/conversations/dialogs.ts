@@ -3,7 +3,7 @@
 import { createSignal } from 'solid-js';
 
 export type ConversationDialog =
-  | { kind: 'direct'; workspaceId: string; with?: string[] }
+  | { kind: 'direct'; workspaceId: string; with?: string[]; choose?: boolean }
   | { kind: 'channel'; workspaceId: string }
   | { kind: 'people'; id: string }
   | { kind: 'details'; id: string };

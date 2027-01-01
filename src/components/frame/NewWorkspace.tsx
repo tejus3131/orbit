@@ -9,6 +9,7 @@ export default function NewWorkspace(props: { onClose: () => void }) {
   return (
     <Dialog open title="New workspace" onClose={props.onClose}>
       <CreateWorkspaceCard
+        plain
         onCreated={(id) => {
           props.onClose();
           navigate(workspacePath(id));

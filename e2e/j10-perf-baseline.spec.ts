@@ -367,7 +367,7 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
   //    dashboard.
   await timed('back-to-dashboard', async () => {
     await page.getByRole('complementary').getByTitle('Close').click();
-    await page.getByRole('link', { name: 'Overview' }).click();
+    await page.getByRole('navigation', { name: 'Main' }).locator('a[href^="/w/"]').first().click();
     await expect(page.getByPlaceholder('Search boards…')).toBeVisible();
   });
   // The frame kept the boards source, so this return opens nothing: the warm

@@ -186,7 +186,6 @@ const ALLOW = {
   'src/components/tags/tag-feed.ts': ['getTagEvents'],
   'src/components/team/TeamMembers.tsx': ['addTeamMember', 'removeTeamMember', 'setTeamMemberRole'],
   'src/components/UserMenu.tsx': ['endServerSession', 'removePushSubscription', 'signOut'],
-  'src/components/WorkspaceSwitcher.tsx': ['createWorkspace'],
 };
 
 // ── module resolution ────────────────────────────────────────────────────

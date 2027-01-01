@@ -28,13 +28,13 @@ import {
 
 import {
   addCard,
+  BOARDS_PATH,
   card,
   column,
   gotoHydrated,
   liveBoard,
-  scrollToCard,
-  BOARDS_PATH,
   openFromHome,
+  scrollToCard,
 } from './support/board';
 import { magicLinkFrom, messageIds, signInWithMagicLink } from './support/auth';
 import {
@@ -640,7 +640,7 @@ test('session removed: an in-app trip to the dashboard ends at sign-in, never th
     // The left pane is an in-app navigation (no document load, no
     // auth-guard 302): the overview's reads must refuse the dead session
     // and leave for sign-in — never an empty workspace.
-    await page.getByRole('link', { name: 'Overview' }).click();
+    await openFromHome(page, 'Seed Alpha');
     await page.waitForURL(/\/auth\?next=/, { timeout: 15_000 });
 
     // The ceremony returns to the workspace it left, boards and all.
