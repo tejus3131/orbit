@@ -58,6 +58,27 @@ test('a direct message reaches the other person, and only them', async ({ page, 
     await expect(answer.locator('[data-quote]')).toContainText('are you there?');
   });
 
+  await test.step('in sight behind another window, she is told and nothing is read', async () => {
+    const away = (gone: boolean) =>
+      mia.evaluate((value) => {
+        document.hasFocus = () => !value;
+        window.dispatchEvent(new Event(value ? 'blur' : 'focus'));
+      }, gone);
+    const row = mia
+      .getByRole('list', { name: 'Direct messages' })
+      .getByRole('link', { name: /Olivia Owner/ });
+    await away(true);
+    await page.locator('[data-placeholder^="Message "]').click();
+    await page.keyboard.type(`${run} still there?`);
+    await page.keyboard.press('Enter');
+    await expect(
+      mia.getByRole('button', { name: new RegExp(`sent you a message ${run} still`) }),
+    ).toBeVisible();
+    await expect(row).toContainText('unread');
+    await away(false);
+    await expect(row).not.toContainText('unread');
+  });
+
   await test.step('a third person cannot open it', async () => {
     const third = await browser.newContext({ storageState: authFile('admin') });
     const ada = await third.newPage();

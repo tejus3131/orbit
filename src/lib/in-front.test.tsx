@@ -39,7 +39,7 @@ describe('telling the server that Orbit is in front', () => {
 
   it('says it at once and again while it stays', async () => {
     expect(said).toEqual([true]);
-    await vi.advanceTimersByTimeAsync(45_000);
+    await vi.advanceTimersByTimeAsync(12_000);
     expect(said).toEqual([true, true]);
   });
 

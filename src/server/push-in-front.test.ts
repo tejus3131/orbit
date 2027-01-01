@@ -39,3 +39,32 @@ it('goes on for the others, and for the test from the settings', async () => {
   rows.pages_in_front = [{ account_id: 'mia' }];
   expect(await pushToUsers(['mia'], { ...PAYLOAD, always: true })).toBe('nowhere');
 });
+
+it('looks again at what it held back, and sends what was not read', async () => {
+  vi.useFakeTimers();
+  const asked = vi.fn();
+  rows.pages_in_front = [{ account_id: 'mia' }];
+  rows.notifications = [{ account_id: 'mia' }];
+  Object.defineProperty(rows, 'push_subscriptions', {
+    configurable: true,
+    enumerable: true,
+    get: () => (asked(), []),
+  });
+  expect(await pushToUsers(['mia'], PAYLOAD)).toBe('quiet');
+  // Still there: the page said it.
+  await vi.advanceTimersByTimeAsync(21_000);
+  expect(asked).not.toHaveBeenCalled();
+  // Gone meanwhile.
+  await pushToUsers(['mia'], PAYLOAD);
+  delete rows.pages_in_front;
+  await vi.advanceTimersByTimeAsync(21_000);
+  expect(asked).toHaveBeenCalledTimes(1);
+  // Gone, but read before that.
+  rows.pages_in_front = [{ account_id: 'mia' }];
+  await pushToUsers(['mia'], PAYLOAD);
+  delete rows.pages_in_front;
+  rows.notifications = [];
+  await vi.advanceTimersByTimeAsync(21_000);
+  expect(asked).toHaveBeenCalledTimes(1);
+  vi.useRealTimers();
+});

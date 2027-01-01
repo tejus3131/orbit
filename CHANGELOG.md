@@ -22,6 +22,8 @@ fixes bumps the patch.
 
 - On a phone the messages stay in sight when the keyboard opens
 - The top of Orbit no longer looks blurred on an iPhone
+- Orbit in sight behind another window no longer counts as read: you are told, there and
+  on your phone. A push held back because you were in Orbit comes if you leave unread
 
 ## [0.7.0] - 2027-01-01
 
