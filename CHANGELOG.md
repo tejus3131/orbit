@@ -8,6 +8,8 @@ fixes bumps the patch.
 
 ## [Unreleased]
 
+## [0.7.1] - 2027-01-01
+
 ### Changed
 
 - A conversation has one bar: its name is at the top, and a press on it opens everything
