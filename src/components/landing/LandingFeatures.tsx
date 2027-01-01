@@ -22,7 +22,8 @@ const FEATURES: {
     title: 'Talk where the work is',
     text: 'No more hunting through chats for the decision. It is on the card.',
     points: [
-      'Comment on a card, or chat with everyone on the board.',
+      'Comment on a card, chat on the board, or write to one person or a channel.',
+      'Add pictures, PDFs and videos, and open them right there.',
       'Mention a person or a team, and it reaches them.',
       'Changes show for everyone looking, without a refresh.',
     ],

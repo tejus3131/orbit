@@ -1,6 +1,6 @@
 # Feature: Assignees
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-08 · **Describes:** current · **Cards:** n/a
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2027-01-01 · **Describes:** current · **Cards:** n/a
 **Purpose:** Who is responsible for a card: several people or teams per card, with a notification when you're assigned.
 
 ## What it does (user's words)
@@ -62,4 +62,3 @@ None.
 
 - **You can assign someone who can't see the board.** They get no
   notification. Self-assignment doesn't notify.
-- Delete-then-insert replacement isn't atomic (audit A-34).

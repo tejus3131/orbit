@@ -1,12 +1,12 @@
 # Backup and restore
 
 **Type:** Runbook
-**Status:** Proposed (sections 2–3 are not implemented)
+**Status:** Active (a copy by hand works; the weekly copy in section 2 is a proposal)
 **Owner:** Tejus Gupta
 **Created:** 2026-12-01
-**Last verified:** 2026-12-01
-**Describes:** current (section 1) · target (sections 2–3)
-**Purpose:** What protects Orbit's data today, a proposed scheduled logical backup, and the restore drill.
+**Last verified:** 2027-01-01
+**Describes:** current (sections 1 and 1b) · target (sections 2–3)
+**Purpose:** What protects Orbit's data today, how to take a copy by hand before a release, a proposed weekly copy, and the restore drill.
 
 Orbit's data lives in two free-tier Supabase projects (prod and preview,
 ADR-12, [ci-cd.md](ci-cd.md) → Environments). Prod holds real user
@@ -20,27 +20,105 @@ data. Preview holds CI-owned test data and needs no backup.
 
 ## 1. What exists today
 
-| Protection                | Status in this repo                                                                                                                                                                                                                                                                  |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Supabase platform backups | Free plan: as far as I know, **no downloadable daily backups and no point-in-time recovery**. Both are paid-plan features. **Verify in dashboard** (Database → Backups).                                                                                                             |
-| Project pausing           | Free projects pause after a week of inactivity. `.github/workflows/keep-alive.yml` pings both projects weekly (Mondays 04:17 UTC) to prevent it. A paused project keeps its data, but restoring it is manual and time-limited. **Verify the current window in dashboard.**           |
-| Logical backup (pg_dump)  | **None.** No workflow, script, or artifact.                                                                                                                                                                                                                                          |
-| Schema                    | Fully rebuildable from `supabase/migrations/**` (the only schema path, ADR-12). `supabase db reset` replays it locally.                                                                                                                                                              |
-| Storage (avatars)         | Since `0086_avatar_from_auth_metadata.sql` the avatar URL comes from Supabase Auth metadata (`custom_avatar_url` for uploads, else the provider image). The uploaded image files sit in Supabase Storage, and a DB dump doesn't cover them. **Verify bucket contents in dashboard.** |
-| Auth users (`auth.users`) | Lives in the same Postgres, so a full-database dump includes the `auth` schema. A `public`-only dump does not.                                                                                                                                                                       |
+| Protection                | Status in this repo                                                                                                                                                                                                                                                                                                        |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Supabase platform backups | Free plan: as far as I know, **no downloadable daily backups and no point-in-time recovery**. Both are paid-plan features. **Verify in dashboard** (Database → Backups).                                                                                                                                                   |
+| Project pausing           | Free projects pause after a week of inactivity. `.github/workflows/keep-alive.yml` pings both projects weekly (Mondays 04:17 UTC) to prevent it. A paused project keeps its data, but restoring it is manual and time-limited. **Verify the current window in dashboard.**                                                 |
+| Logical backup (pg_dump)  | By hand, before a release (section 1b). Nothing runs by itself.                                                                                                                                                                                                                                                            |
+| Schema                    | Fully rebuildable from `supabase/migrations/**` (the only schema path, ADR-12). `supabase db reset` replays it locally.                                                                                                                                                                                                    |
+| Storage (avatars, files)  | Since `0086_avatar_from_auth_metadata.sql` the avatar URL comes from Supabase Auth metadata (`custom_avatar_url` for uploads, else the provider image). Uploaded pictures and the files in chats and on cards (`0178`) sit in Supabase Storage, and a DB dump doesn't cover them. **Verify bucket contents in dashboard.** |
+| Auth users (`auth.users`) | Lives in the same Postgres, so a full-database dump includes the `auth` schema. A `public`-only dump does not.                                                                                                                                                                                                             |
 
 Consequences today:
 
 - **Schema loss is recoverable.** Migrations rebuild it.
-- **Data loss isn't recoverable.** A bad migration, a mistaken purge
+- **Data loss is recoverable only up to the last copy.** Without one, a bad migration, a mistaken purge
   (`purge_board`, `purge_workspace_boards`), or an account-level problem
-  can't be undone from anything this repo controls.
+  can't be undone.
 - Some guards cut the risk without being backups. Cards, tags, and teams
   with members can't be deleted except through an explicit purge path
-  (`guard_card_delete`, `guard_tag_delete`, `guard_team_delete`,
-  `guard_workspace_delete`, latest definitions in
-  `supabase/migrations/0085_rebrand_orbit.sql`), and migrations are
+  (`guard_card_delete`, `guard_tag_delete`, `guard_team_delete` in
+  `supabase/migrations/0085_rebrand_orbit.sql`, `guard_workspace_delete` in
+  `supabase/migrations/0144_conversations_are_channels.sql`), and migrations are
   forward-only ([rollback.md](./rollback.md)).
+
+## 1b. Take a copy by hand (before every release with migrations)
+
+Ten minutes. You need the Supabase CLI, Docker running, and `psql`. The password stays
+in your terminal: it is not shown and not in its history.
+
+**1. A private folder outside the repository.** The copy holds everybody's data.
+
+```bash
+mkdir -p ~/orbit-backup && chmod 700 ~/orbit-backup && cd ~/orbit-backup
+```
+
+**2. The address.** In the Supabase dashboard open the **production** project, then
+**Connect**, then **Session pooler**, and copy the address. Put your database password
+in place of `[YOUR-PASSWORD]` (a character such as `@` or `/` has to be written as
+`%40` or `%2F`). Run this, paste the address, and press Enter. Nothing shows.
+
+```bash
+read -rs DB
+```
+
+**3. The copy:** roles, tables, then the data.
+
+```bash
+supabase db dump --db-url "$DB" --role-only -f roles.sql
+```
+
+```bash
+supabase db dump --db-url "$DB" -f schema.sql
+```
+
+```bash
+supabase db dump --db-url "$DB" --data-only --use-copy -f data.sql
+```
+
+**4. Is everything in it?** The first command counts the rows in the copy, the second
+in production. The numbers must match, or differ by what people did in between.
+
+```bash
+awk '/^COPY /{t=$2;n=0;on=1;next} on&&/^\\\.$/{print t,n;on=0} on{n++}' data.sql | grep -E '"(users|workspaces|boards|cards|messages|events)"'
+```
+
+```bash
+psql "$DB" -c "select (select count(*) from auth.users) users, (select count(*) from workspaces) workspaces, (select count(*) from boards) boards, (select count(*) from cards) cards, (select count(*) from messages) messages, (select count(*) from events) events"
+```
+
+**5. Can it be read back?** This puts it into an empty database on your computer and
+counts the cards there. Errors about `auth` are expected: an empty database has no
+sign-in tables. Everything of Orbit's own must come back.
+
+```bash
+docker run -d --rm --name orbit-restore-check -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:55432:5432 public.ecr.aws/supabase/postgres:17.12.0.002
+```
+
+Wait ten seconds.
+
+```bash
+(cat roles.sql schema.sql; echo "set session_replication_role = replica;"; cat data.sql) | psql -q postgresql://supabase_admin:postgres@127.0.0.1:55432/postgres 2> restore.log
+```
+
+```bash
+psql postgresql://supabase_admin:postgres@127.0.0.1:55432/postgres -c "select (select count(*) from boards) boards, (select count(*) from cards) cards, (select count(*) from messages) messages"
+```
+
+```bash
+docker stop orbit-restore-check
+```
+
+**6. Tidy up.** Forget the address, and keep the folder on an encrypted disk. Delete it
+when the next copy is there.
+
+```bash
+unset DB
+```
+
+What the copy does not have: the pictures and files themselves (Storage), and the
+settings of the dashboard. These steps were tried on the local database on 2027-01-01,
+with every row of Orbit's own tables back. They were not run on production.
 
 ## 2. Proposal: scheduled logical backup (not implemented)
 

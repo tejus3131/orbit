@@ -8,9 +8,29 @@ fixes bumps the patch.
 
 ## [Unreleased]
 
+## [0.7.0] - Unreleased
+
 ### Added
 
-- **Reply** to a message in a board's chat or to a comment. Your answer shows what it
+- **Direct messages and channels.** Write to one person, a few people or a whole channel.
+  A channel is open to the workspace or private. Only the people in a direct message or
+  a private channel can read it, not even the owner of the workspace
+- **Files** in comments, chats and on cards: pictures, PDFs, videos and sound. Paste,
+  drop or pick them, and open them large right there. Editing a message can add a file
+  or take one out
+- **Home** is one page with all your workspaces, what needs you, your cards, your messages
+  and new blog posts. Orbit opens there
+- A right-click shows what you can do with a card, message, link, file or page. On a phone,
+  press and hold a message
+- A web link in a message shows the title of its page, and asks before it opens
+- The link of a message, put into another chat, shows that message to everyone there
+- **Message** on a person's card starts a direct message
+- Agents can work in direct messages and channels, if you tick that for a workspace, and
+  can add, read and remove files
+- A page where you start: it asks you to agree to the terms and, as a question of its own,
+  whether Orbit may record how you use it. Everything works the same if you say no. You
+  can change your answer under Your data
+- **Reply** to any message or comment. Your answer shows what it
   answers, a press on that goes there, and whoever wrote it is told
 - **Copy link** on every message and comment. The link opens the conversation right there
 - A link to a card, board, tag, team, person or message in Orbit shows as its name
@@ -46,13 +66,24 @@ fixes bumps the patch.
 - Point at a person, team, tag, card or board anywhere in Orbit and one card tells you the
   essentials: status, email, members, open cards. It waits for you, so you can copy the email
   or a link, or open the thing. The keyboard opens it too
-- Phones use their whole width: the strip at the side is gone, and a button at the top
-  opens the left pane
+- One top bar on every page, with search, notifications and your picture always in the same
+  place. Only a workspace has a pane on the left, with its boards, channels and
+  direct messages
+- Phones use their whole width: the strip at the side is gone
+- Every notification works the same way: one list by day, with who wrote, where and what.
+  Each chat is one line, and opening it takes you to the message
+- A notification on your phone or computer shows plain words and who wrote them, and goes
+  away once you have read it here
+- Orbit is open in India, the United States and the United Kingdom, for people who are 18 or
+  older. From anywhere else you can still get your data or delete your account
+- Emails to everyone come one at a time, hours apart
+- The privacy policy and the terms are new: they tell who can read your messages, what a
+  shared message shows, and where your data is stored
 - The path at the top names the team, person, tag or connection you are looking at, and so
   does the browser tab
 - Editing a message shows a mentioned person's current name, and the whole box with Save
   comes into view
-- Long chats keep still instead of shifting by themselves
+- Long chats keep still instead of shifting by themselves, and stay at the newest message
 - After you allow or deny an agent, the page says so and stays that way. If a desktop app
   opened, it tells you that you can close the tab, with a button in case the app didn't open
 - Orbit asks the same way, in one dialog, before anything is deleted, removed, revoked,

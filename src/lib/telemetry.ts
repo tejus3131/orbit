@@ -158,10 +158,24 @@ export function captureCardCompleted(input: { boardId: string }): void {
   });
 }
 
-export function captureChatMessageSent(input: { boardId: string; length: number }): void {
+/** A message on its way: how long it is, whether it answers one, its files. */
+export type Sent = { length: number; reply: boolean; files: number };
+
+export function captureChatMessageSent(input: { boardId: string } & Sent): void {
   telemetryRuntime()?.capture('chat_message_sent', {
     board_id: input.boardId,
     message_length_bucket: messageLengthBucket(input.length),
+    reply: input.reply,
+    files: input.files,
+  });
+}
+
+export function captureCommentCreated(input: { boardId: string } & Sent): void {
+  telemetryRuntime()?.capture('comment_created', {
+    board_id: input.boardId,
+    message_length_bucket: messageLengthBucket(input.length),
+    reply: input.reply,
+    files: input.files,
   });
 }
 
@@ -171,6 +185,12 @@ export function captureTeammateInvited(input: { channel: 'email' | 'link' }): vo
     channel: input.channel,
   });
 }
+
+export type FileKind = 'image' | 'video' | 'audio' | 'pdf' | 'other';
+
+/** What the menu at the pointer is about, and how it was opened. */
+export type MenuPlace = 'card' | 'message' | 'comment' | 'link' | 'row' | 'page';
+export type MenuWay = 'right_click' | 'hold' | 'button' | 'click';
 
 /** What people do, by name. Values are choices from a list, counts and yes or
  *  no: never what was typed (docs/runbooks/observability.md). */
@@ -189,7 +209,17 @@ type Behavior = {
     offline: boolean;
     ms: number;
   };
-  conversation_message_sent: { kind: 'dm' | 'channel' };
+  conversation_message_sent: { kind: 'dm' | 'channel'; reply: boolean; files: number };
+  file_added: {
+    place: 'card' | 'comment' | 'board_chat' | 'conversation';
+    kind: FileKind;
+    ok: boolean;
+  };
+  file_opened: { kind: FileKind };
+  /** `message`: the link in the text. `shared_message`: "Open in …" under it. */
+  link_opened: { kind: 'message' | 'shared_message' | 'web_preview' };
+  link_copied: { of: 'page' | 'message' | 'file' };
+  menu_used: { on: MenuPlace; item: string; how: MenuWay };
   conversation_opened: { kind: 'dm' | 'channel'; how: 'new' };
   command_run: { command: string; how: 'keys' | 'palette' };
   undo_used: Record<string, never>;

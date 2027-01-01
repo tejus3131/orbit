@@ -1,8 +1,9 @@
 // The files being added in one text box: picked, dropped or pasted.
 import { createSignal, onCleanup, untrack } from 'solid-js';
 
-import { MOST_FILES, type FileRef } from '../../lib/file-refs';
+import { MOST_FILES, fileKind, type FileRef } from '../../lib/file-refs';
 import { addFile, knownFile, removeFile, type FileInfo, type FilePlace } from '../../lib/files';
+import { track } from '../../lib/telemetry';
 import { showToast } from '../../lib/toasts';
 
 /** `kept`: it is in the message already, and only saving the message removes it. */
@@ -23,6 +24,15 @@ const inMessage = ({ id, name }: FileRef, key: number): Upload => ({
     url: null,
   },
 });
+
+const placeOf = (to: FilePlace) =>
+  'cardId' in to
+    ? to.onCard
+      ? 'card'
+      : 'comment'
+    : 'channelId' in to
+      ? 'conversation'
+      : 'board_chat';
 
 const carries = (data: DataTransfer | null) => !!data && [...data.types].includes('Files');
 
@@ -50,16 +60,20 @@ export function createUploads(place: () => FilePlace | null, editing?: readonly 
     const room = MOST_FILES - list().length;
     if (files.length > room) say(`At most ${MOST_FILES} files in one message.`);
     for (const file of files.slice(0, Math.max(0, room))) {
+      const added = (ok: boolean) =>
+        track('file_added', { place: placeOf(to), kind: fileKind(file.type), ok });
       const key = (next += 1);
       setList((all) => [...all, { key, name: file.name || 'file', info: null }]);
       addFile(file, to).then(
         (info) => {
+          added(true);
           // Taken out, or the box closed, while it was on its way.
           if (gone || !list().some((entry) => entry.key === key))
             return void removeFile(info.id).catch(() => {});
           setList((all) => all.map((entry) => (entry.key === key ? { ...entry, info } : entry)));
         },
         (error: unknown) => {
+          added(false);
           if (gone) return;
           setList((all) => all.filter((entry) => entry.key !== key));
           say(error instanceof Error ? error.message : 'The file could not be added.');

@@ -14,6 +14,8 @@ import {
   untrack,
 } from 'solid-js';
 
+import { menuItemName } from '../../lib/menu-item-name';
+import { track } from '../../lib/telemetry';
 import { Icon } from './Icon';
 import {
   closePointerMenu,
@@ -232,8 +234,16 @@ export default function PointerMenuHost(props: {
     window.removeEventListener('contextmenu', unanswered);
   });
 
-  const choose = (item: PointerItem) => {
+  /** `within`: the group it is in. What a group lists can be people's words. */
+  const choose = (item: PointerItem, within: string | null = null) => {
     if (item.items) return openGroup(item.label, true);
+    const menu = shown();
+    if (menu)
+      track('menu_used', {
+        on: menu.on,
+        item: menuItemName(within ?? item.label),
+        how: menu.how,
+      });
     if (!item.keepOpen) {
       closePointerMenu();
       // Closed for good, so that the focus an action sets is the last word.
@@ -300,7 +310,7 @@ export default function PointerMenuHost(props: {
         <Rows
           items={instead() ? inGroup() : all()}
           open={beside() ? group() : null}
-          onChoose={choose}
+          onChoose={(item) => choose(item, instead() ? group() : null)}
           onRest={rest}
         />
       </div>
@@ -315,7 +325,11 @@ export default function PointerMenuHost(props: {
         onKeyDown={onKey}
         onPointerEnter={() => clearTimeout(timer)}
       >
-        <Rows items={beside() ? inGroup() : []} open={null} onChoose={choose} />
+        <Rows
+          items={beside() ? inGroup() : []}
+          open={null}
+          onChoose={(item) => choose(item, group())}
+        />
       </div>
     </div>
   );

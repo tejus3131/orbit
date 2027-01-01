@@ -27,7 +27,7 @@ the reason for a decision stays with the work.
 
 - **On a board**, Needs you opens a side panel with every card that waits for
   someone. You can answer right there.
-- **On Home**, you see the cards that wait for you on any board.
+- **On Home**, you see the cards that wait for you in all your workspaces.
 - **In your notifications**, a question reaches you, also on your phone if you
   turned push on. It goes away once somebody has answered.
 

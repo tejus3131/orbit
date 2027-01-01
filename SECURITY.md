@@ -2,12 +2,13 @@
 
 ## Supported versions
 
-Orbit deploys continuously from `main`; there are no versioned
-releases. Security fixes apply to the latest `main` only.
+Orbit runs in one place, at the latest release. Security fixes go into the
+next one; older versions get none.
 
-| Version | Supported |
-| ------- | --------- |
-| `main`  | ✅        |
+| Version            | Supported |
+| ------------------ | --------- |
+| The latest release | ✅        |
+| Older              | No        |
 
 ## Reporting a vulnerability
 
@@ -39,7 +40,7 @@ infrastructure, response times depend on my availability.
   vulnerabilities by themselves; a policy that allows a wrong user's
   write or read is.
 - Secrets must never be committed. Publishable values (`VITE_*`,
-  Supabase URL/anon key) are configuration, not secrets — see
+  Supabase URL and publishable key) are configuration, not secrets — see
   [`docs/runbooks/ci-cd.md`](docs/runbooks/ci-cd.md) for the split.
 - Dependency vulnerabilities are gated in CI: every pull request runs
   `pnpm audit --prod --audit-level=high`, so a PR that introduces a

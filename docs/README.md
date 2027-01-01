@@ -17,7 +17,11 @@ was last verified against the code. The rules are in
 ## `product/` — what Orbit is and does
 
 - [Vision](./product/vision.md) — who Orbit is for, the promise, what it isn't
-- [Feature specs](./product/features/) — one living spec per shipped feature
+- [Feature specs](./product/features/) — one living spec per shipped feature:
+  - Work: [boards and access](./product/features/boards-and-access.md) · [lists](./product/features/lists.md) · [cards](./product/features/cards.md) · [assignees](./product/features/assignees.md) · [tags](./product/features/tags.md) · [timeline and events](./product/features/timeline-and-events.md)
+  - Talk: [card comments](./product/features/card-comments.md) · [board chat](./product/features/board-chat.md) · [direct messages and channels](./product/features/conversations.md) · [files and links](./product/features/files-and-links.md) · [mentions and access requests](./product/features/mentions-and-access-requests.md) · [notifications and push](./product/features/notifications-and-push.md)
+  - Around it: [home and navigation](./product/features/home-and-navigation.md) · [search](./product/features/search.md) · [workspaces and roles](./product/features/workspaces-and-roles.md) · [status](./product/features/status.md) · [offline and PWA](./product/features/offline-and-pwa.md) · [emails](./product/features/emails.md)
+  - Getting in: [sign-in and passkeys](./product/features/sign-in-and-passkeys.md) · [welcome and consent](./product/features/welcome-and-consent.md) · [agent connections](./product/features/mcp-connections-and-permissions.md)
 - [Redesign journeys](./product/journeys/README.md) — start here: layout, navigation, Home, history, leaving and every journey; proposed (card #165)
 - [Brand guidelines](./product/brand-guidelines.md) — the brand source of truth
 - [Content & discovery guidelines](./product/content-and-discovery-guidelines.md) — the editorial operating guide
@@ -42,6 +46,8 @@ was last verified against the code. The rules are in
 - [Offline model](./rfcs/2026-12-offline-model.md) — the capability matrix, conflict policy, queue semantics, and queued-data security for offline edits (card #143, accepted as ADR-0022)
 - [Automations and sprints](./rfcs/2026-12-automations-and-sprints.md) — GitHub events move cards, cards start agents, and where sprints fit (in review)
 - [Realtime transport v2](./rfcs/2026-12-realtime-transport-v2.md) — typed broadcast events on one board topic + one workspace topic per viewer (card #133); direction agreed, spike pending
+- [Data model](./rfcs/2026-12-data-model.md) — people are teams of one, every conversation is a channel (cards #340, #341); accepted
+- [Redesign implementation plan](./rfcs/2026-12-redesign-implementation-plan.md) — the order of the redesign and its one release (card #165); accepted
 - [UI redesign foundations](./rfcs/2026-12-ui-redesign-foundations.md) — theme engine, tokens, and the technical foundations under the redesign journeys (card #165); proposed
 
 ## `standards/` — rules every change follows
@@ -63,6 +69,7 @@ was last verified against the code. The rules are in
 - [Add a realtime event](./guides/add-a-realtime-event.md) — from a database change to every open screen
 - [Add a route or a panel](./guides/add-a-route-or-panel.md) — file routes, data wiring, sign-in, service worker lists
 - [Add a feature flag](./guides/add-a-feature-flag.md) — register, read, test, retire
+- [Write a database or end-to-end test](./guides/testing.md) — where the suites live, what the seed gives them
 - [Write a reliable test](./guides/reliable-tests.md) — keep a red CI run meaning the code is wrong
 - [Solid 2.0 primer](./guides/solid-2.md) — the rules that differ from React and Solid 1.x
 

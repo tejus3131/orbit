@@ -122,8 +122,9 @@ export default function McpDocsPage() {
                 name: 'Cannot be undone',
                 text: (
                   <p>
-                    <code>delete_list</code>, <code>merge_tags</code>, <code>delete_comment</code>{' '}
-                    and <code>delete_board_message</code>.
+                    <code>delete_list</code>, <code>merge_tags</code>, <code>remove_file</code>,{' '}
+                    <code>delete_comment</code>, <code>delete_board_message</code> and{' '}
+                    <code>delete_conversation_message</code>.
                   </p>
                 ),
               },

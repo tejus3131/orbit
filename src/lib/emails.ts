@@ -199,7 +199,7 @@ const policyEmail = (sender: Sender, changes: readonly string[]): Email => ({
   body: [
     'What changed, in short:',
     changes,
-    'If you do not agree, you can delete your account in Orbit under Home, Your data.',
+    'If you do not agree, you can delete your account in Orbit under your profile picture, Your data.',
   ],
   action: { label: 'Read the privacy policy', href: `${sender.url}/privacy` },
   note: `The terms are at ${sender.url}/terms.`,

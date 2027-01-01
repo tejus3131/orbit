@@ -1,6 +1,6 @@
 # Feature: Boards and access
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-08 · **Describes:** current · **Cards:** #75→#111, #115, #118, #221, #250
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2027-01-01 · **Describes:** current · **Cards:** #75→#111, #115, #118, #221, #250
 **Purpose:** Boards, who can see and edit each one, view-only access, and access delegation.
 
 ## What it does (user's words)
@@ -62,7 +62,7 @@ board. I can let editors invite others themselves."
   it from workspace settings (`revive_board`). Nothing is deleted —
   hard delete is a database rule with no user surface: a board that
   ever had a card or a chat message never deletes
-  (`guard_board_delete`, latest in `0119`).
+  (`guard_board_delete`, latest in `0144`).
 - **Access delegation** (`boards.access_delegation`, `0021`): off by
   default. When on, anyone with `edit` may grant access. When off, only
   workspace owners/admins can, plus team admins on boards their team can
@@ -84,7 +84,8 @@ read it split by kind. Notifications `access_granted`, `access_revoked`.
 
 ## Web surface
 
-- `/`: the dashboard's board list (the workspace topics' board notices, `src/lib/boards/rt-dashboard.ts`).
+- `/w/[workspaceId]`: the workspace's boards, also in the left pane (the workspace topics' board
+  notices, `src/lib/boards/rt-dashboard.ts`).
 - `/b/[boardId]`: the board. **Settings** is a tab of the board's side
   panel (`BoardSettings.tsx`): name, description, delegation, per-person
   and per-team access, resolved cards, and — for the retire right — the
@@ -130,7 +131,7 @@ IndexedDB cache (`board:<id>`) and is read only.
 
 Open time is the `board-open` perf mark, reported as `page_open`.
 `board_created` fires on the create op's echo retirement
-(`src/routes/index.tsx`); `is_from_template` is always `false` — no
+(`src/components/dashboard/dashboard-sync.ts`); `is_from_template` is always `false` — no
 templates exist yet.
 
 ## Known gaps
@@ -141,4 +142,3 @@ templates exist yet.
   in a workspace the viewer doesn't belong to no longer wakes them at
   all — the re-snapshot remains for the viewer's own workspaces, which
   is the #133 delivery gap.)
-- No error boundary: a failing board read takes down the page (#118).

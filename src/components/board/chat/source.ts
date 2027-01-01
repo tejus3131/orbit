@@ -16,7 +16,7 @@ import {
   getBoardChatSnapshot,
   postBoardMessage,
 } from '../../../lib/boards';
-import { captureChatMessageSent } from '../../../lib/telemetry';
+import { captureChatMessageSent, type Sent } from '../../../lib/telemetry';
 
 /** In what role somebody deletes the message of another. */
 export type DeletesAs = {
@@ -48,7 +48,7 @@ export type ChatSource = {
   called: string;
   /** Why somebody named here hears nothing: "they ___." */
   shutOut: string;
-  onSent: (id: string, length: number) => void;
+  onSent: (id: string, sent: Sent) => void;
 };
 
 export function boardSource(props: {
@@ -110,6 +110,6 @@ export function boardSource(props: {
     queueKind: CHAT_QUEUE_KIND,
     called: 'the board chat',
     shutOut: "can't see this board",
-    onSent: (boardId, length) => captureChatMessageSent({ boardId, length }),
+    onSent: (boardId, sent) => captureChatMessageSent({ boardId, ...sent }),
   };
 }

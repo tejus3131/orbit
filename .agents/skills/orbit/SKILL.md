@@ -357,6 +357,7 @@ one that removes, unless they asked for exactly that.
 | `revoke_invite`                                                         | The link stops working.                                                                                     | `invite_member`                             |
 | `delete_list`                                                           | The list is gone. Its resolved cards stay. Refuses while it has open cards.                                 | None                                        |
 | `merge_tags`                                                            | Cards and mentions move to the other tag, and the source is gone.                                           | None                                        |
+| `remove_file`                                                           | A file on a card, or one not posted yet, is gone.                                                           | None                                        |
 | `delete_comment`, `delete_board_message`, `delete_conversation_message` | A line stays that says who deleted it.                                                                      | None                                        |
 
 Older instructions may say `delete_board`, `delete_team`,

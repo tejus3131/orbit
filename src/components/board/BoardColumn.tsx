@@ -541,6 +541,7 @@ export function BoardColumn(props: {
                   onContextMenu={(event) =>
                     openOnRightClick(event, {
                       label: `Card ${card.title}`,
+                      on: 'card',
                       items: () => props.cardMenu?.(card.id) ?? [],
                       about: event.currentTarget,
                       from: event.currentTarget,

@@ -116,7 +116,12 @@ export function conversationSource(conversation: () => Conversation | undefined)
     queueKind: TALK_QUEUE_KIND,
     called: 'a conversation',
     shutOut: 'are not in this conversation',
-    onSent: () => track('conversation_message_sent', { kind: conversation()?.kind ?? 'channel' }),
+    onSent: (_, { reply, files }) =>
+      track('conversation_message_sent', {
+        kind: conversation()?.kind ?? 'channel',
+        reply,
+        files,
+      }),
   };
 }
 

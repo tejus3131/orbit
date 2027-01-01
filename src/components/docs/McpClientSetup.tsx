@@ -80,12 +80,13 @@ export function McpClientSetup() {
           <li>For each one, tick what it may read, create, update or delete.</li>
         </ol>
         <p>
-          You can change this or stop the agent at any time in <a href={AGENTS}>Home → Agents</a>.
+          You can change this or stop the agent at any time in{' '}
+          <a href={AGENTS}>your profile → Agents</a>.
         </p>
 
         <h3>If your app asks for a token</h3>
         <p>
-          Make one in <a href={AGENTS}>Home → Agents</a> and put it in the app’s settings:
+          Make one in <a href={AGENTS}>your profile → Agents</a> and put it in the app’s settings:
         </p>
         <CodeBlock label="Settings with a token" code={TOKEN} />
       </section>
