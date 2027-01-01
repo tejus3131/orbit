@@ -17,7 +17,7 @@ import { decodeShare } from './share';
 
 /** The account area. */
 export const HOME = '/home';
-/** Where the app starts: the last place you were, else Home. */
+/** Where the app starts: it goes on to Home. */
 export const OPEN = '/open';
 /** The one sign-in and sign-up page; only for the signed out. */
 export const AUTH = '/auth';

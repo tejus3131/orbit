@@ -82,7 +82,8 @@ function hangNetwork(context: BrowserContext): { unhang: () => Promise<void> } {
 
 /** The member's face in the nav: the avatar button's title, scoped to
  *  the nav (the same title sits on card assignee faces). */
-const avatarOf = (page: Page) => page.getByRole('navigation').first().getByTitle(ROLES.member.name);
+const avatarOf = (page: Page) =>
+  page.locator('[data-you-menu]').and(page.getByTitle(ROLES.member.name));
 const signInFace = (page: Page) => page.getByRole('button', { name: /Sign in with a passkey/ });
 const roadmapLink = (page: Page) => page.locator(`a[href$="/b/${BOARDS.roadmap}"]`).first();
 

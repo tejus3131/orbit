@@ -56,9 +56,7 @@ test('invite → the accept page joins the workspace → the roster updates live
       await otto.getByRole('button', { name: 'Join workspace' }).click();
       await expect(otto).toHaveURL(`/w/${WORKSPACE_ALPHA}`);
       // His current workspace is the one he just joined.
-      await expect(
-        otto.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: /^Seed Alpha/ }),
-      ).toHaveAttribute('aria-current', 'true');
+      await expect(otto.getByRole('button', { name: /^Seed Alpha.*workspace menu/ })).toBeVisible();
     });
 
     await test.step('the roster updates without a reload on the owner’s page', async () => {

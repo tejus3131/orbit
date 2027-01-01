@@ -96,9 +96,11 @@ test('offline reads: every cache-backed surface paints from the device, and noth
   await expect(page.getByPlaceholder('Search boards…')).toBeVisible();
   await openSearch(page);
   await expect(page.getByRole('searchbox', { name: 'Search cards' })).toBeEnabled();
+  // By way of Home, so its page is on this device too.
+  await openFromHome(page, 'Seed Alpha');
   await openInWorkspace(page, 'People');
   await expect(page.getByRole('heading', { name: 'People' })).toBeVisible();
-  await expect(page.getByText('Olivia Owner')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Olivia Owner')).toBeVisible();
 
   // ── the offline leg: zero successful network calls from here on ──────
   // Only requests SENT after the cut count. The members page's own read
@@ -115,7 +117,7 @@ test('offline reads: every cache-backed surface paints from the device, and noth
   });
 
   await test.step('roster: the members page keeps its rows', async () => {
-    await expect(page.getByText('Olivia Owner')).toBeVisible();
+    await expect(page.getByRole('main').getByText('Olivia Owner')).toBeVisible();
     await expectNoLeakage(page);
   });
 

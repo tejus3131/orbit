@@ -13,6 +13,7 @@ import { getMe } from '../../lib/auth';
 import { brand } from '../../lib/brand';
 import { ACCOUNT_SECTION_LABELS } from '../../components/frame/account-sections';
 import { ACCOUNT_SECTIONS, type AccountSection } from '../../lib/nav/addresses';
+import { AccountNav } from '../../components/frame/AccountNav';
 import { Page } from '../../components/frame/Page';
 import { CursorSwitch } from '../../components/frame/CursorSwitch';
 import { SingleKeysSwitch } from '../../components/frame/SingleKeysSwitch';
@@ -76,6 +77,7 @@ export default function AccountPage(props: RouteProps<'/home/:section'>) {
               <Title>
                 {ACCOUNT_SECTION_LABELS[name()].label} - {brand.name}
               </Title>
+              <AccountNav current={name()} />
               <h1 class="text-orb-xl font-semibold text-orb-text">
                 {ACCOUNT_SECTION_LABELS[name()].label}
               </h1>

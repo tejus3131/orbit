@@ -134,7 +134,7 @@ test('offline profile disables account controls with the reason, and re-enables'
 
   await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();
   const section = (name: string) =>
-    page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name }).click();
+    page.getByRole('navigation', { name: 'Account' }).getByRole('link', { name }).click();
   await section('Your data');
   await expect(page.getByRole('button', { name: 'Delete account…' })).toBeDisabled();
   await expect(page.getByRole('link', { name: 'Export my data' })).toHaveAttribute(

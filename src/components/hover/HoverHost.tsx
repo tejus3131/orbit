@@ -1,12 +1,14 @@
 // The one hover card of the app: the frame mounts it once, as its own file,
 // and it finds what to show by itself (lib/hover-card.ts).
-import { useLocation } from '@solidjs/router';
+import { useLocation, useNavigate } from '@solidjs/router';
 import { Show, createEffect, createMemo, createSignal } from 'solid-js';
 
+import type { MeProfile } from '../../lib/auth';
 import { useEntities } from '../../lib/entity-store';
 import { createHoverCard, type HoverTarget } from '../../lib/hover-card';
 import { createHoverReader, knownDetail, type HoverDetail } from '../../lib/hover-detail';
 import { boardIn, panelOf, withPanel } from '../../lib/nav/panel';
+import { writeTo } from '../conversations/write-to';
 import { place } from '../ui/Popover';
 import { HoverCard, hoverAddress, hoverName } from './HoverCard';
 
@@ -22,9 +24,13 @@ function joined(known: HoverDetail | null, read: HoverDetail | null): HoverDetai
   return { ...read, ...known } as HoverDetail;
 }
 
-export default function HoverHost(props: { workspaceId: () => string | null }) {
+export default function HoverHost(props: {
+  me: () => MeProfile | null;
+  workspaceId: () => string | null;
+}) {
   const entities = useEntities();
   const location = useLocation();
+  const navigate = useNavigate();
   const read = createHoverReader();
   const ui = createHoverCard((target) => {
     // Asked early, so most cards open complete.
@@ -80,6 +86,18 @@ export default function HoverHost(props: { workspaceId: () => string | null }) {
     );
     return joined(known, got);
   });
+  /** Somebody else, in a workspace we share. */
+  const message = () => {
+    const it = detail();
+    if (it?.kind !== 'person' || !it.personId || !it.workspaceId) return undefined;
+    const me = props.me();
+    if (!me || me.id === it.person.id) return undefined;
+    const { personId, workspaceId } = it;
+    return () => {
+      ui.close();
+      void writeTo(personId, workspaceId, (to) => navigate(to));
+    };
+  };
   const waiting = () => !!target() && !answer()?.done;
 
   // A card opens beside the page when its board is already here.
@@ -149,7 +167,13 @@ export default function HoverHost(props: { workspaceId: () => string | null }) {
       >
         <Show when={detail()}>
           {(it) => (
-            <HoverCard detail={it()} waiting={waiting()} href={href()} onDone={() => ui.close()} />
+            <HoverCard
+              detail={it()}
+              waiting={waiting()}
+              href={href()}
+              onDone={() => ui.close()}
+              onMessage={message()}
+            />
           )}
         </Show>
       </div>

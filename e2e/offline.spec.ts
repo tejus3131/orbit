@@ -152,7 +152,7 @@ test('offline board open (full load, SW shell) stays signed-in and names the con
   expect(page.url(), 'the SW answered, not the browser error page').toContain('localhost:3000');
   await expect(page.getByText(OFFLINE, { exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole('link', { name: 'Back to Home' })).toBeVisible();
-  await expect(page.getByRole('navigation').first().getByTitle('Mia Member')).toBeVisible();
+  await expect(page.locator('[data-you-menu]').and(page.getByTitle('Mia Member'))).toBeVisible();
   await expectNoTransportLeakage(page);
   await ctx.close();
 });
@@ -217,6 +217,7 @@ test('offline workspace create is disabled with the reason, never the raw fetch 
   // server write that can never queue, so Create states its condition
   // BEFORE the click — disabled, with the reason — instead of a submit
   // left to fail (#255's members-setting treatment).
+  await page.getByRole('link', { name: 'Home', exact: true }).first().click();
   await page.getByRole('button', { name: 'New workspace' }).click();
   await page.getByRole('textbox', { name: 'Workspace name' }).fill('Offline WS');
   await ctx.setOffline(true);

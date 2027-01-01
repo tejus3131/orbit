@@ -1,12 +1,14 @@
-// The mark in the top bar: whatever the person just started, and wherever it
-// was started, it turns while that is on its way (ADR-0045). Its place is
-// kept, so nothing moves when it comes. The words are the button's or the
+// The mark in the top bar: the way Home from everywhere. Whatever the person
+// just started, and wherever it was started, it turns while that is on its way
+// (ADR-0045). The words are the button's or the
 // toast's; a screen reader hears those.
-import { Show, onSettled } from 'solid-js';
+import { onSettled } from 'solid-js';
 
 import { createActivity, followActivity } from '../../lib/in-progress';
 import { watchLeaving } from '../../lib/leaving';
+import { HOME } from '../../lib/nav/addresses';
 import { OrbitMark } from '../ui/OrbitMark';
+import { FOCUS } from '../ui/styles';
 
 export function ActivityMark() {
   const activity = createActivity();
@@ -23,14 +25,14 @@ export function ActivityMark() {
     };
   });
   return (
-    <span class="flex size-6 shrink-0 items-center justify-center" data-activity="">
-      <Show when={activity.mark()}>
-        {(state) => (
-          <span class="orb-popin">
-            <OrbitMark state={state()} size={22} />
-          </span>
-        )}
-      </Show>
-    </span>
+    <a
+      href={HOME}
+      aria-label="Home"
+      title="Home  G H"
+      data-activity=""
+      class={`flex size-8 shrink-0 items-center justify-center rounded-orb-sm hover:bg-orb-bg-2 pointer-coarse:size-11 ${FOCUS}`}
+    >
+      <OrbitMark state={activity.mark() ?? 'still'} size={24} />
+    </a>
   );
 }

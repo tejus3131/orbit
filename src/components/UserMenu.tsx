@@ -1,4 +1,5 @@
-// You, at the bottom of the left pane: status, theme, the account pages and
+// You, at the bottom of the left pane, or in the top bar where there is no pane:
+// status, theme, the account pages and
 // signing out. Click-away and Escape close it.
 import { revalidate, useAction, useNavigate } from '@solidjs/router';
 import { For, Show, createEffect, createSignal, onSettled } from 'solid-js';
@@ -36,7 +37,11 @@ const QUICK_THEMES: { value: Theme; icon: IconName; label: string }[] = [
 
 const ITEM = `flex min-h-(--orb-control-md) w-full items-center gap-orb-2 rounded-orb-sm px-orb-2 text-left hover:bg-orb-bg-2 disabled:opacity-50 pointer-coarse:min-h-11 ${FOCUS}`;
 
-export function UserMenu(props: { profile: () => MeProfile }) {
+export function UserMenu(props: {
+  profile: () => MeProfile;
+  /** In the top bar: the picture alone, and the menu below it. */
+  inBar?: boolean;
+}) {
   const [open, setOpen] = createSignal(false);
   const [passkeyBusy, setPasskeyBusy] = createSignal(false);
   // #273 — the browser's push endpoint, captured when the menu opens so
@@ -139,7 +144,7 @@ export function UserMenu(props: { profile: () => MeProfile }) {
         data-you-menu
         aria-expanded={open() ? 'true' : 'false'}
         title={props.profile().display_name ?? props.profile().email}
-        class={[ITEM, 'text-orb-md']}
+        class={[ITEM, 'text-orb-md', { 'justify-center': !!props.inBar }]}
         onClick={() => {
           const next = !open();
           setOpen(next);
@@ -154,7 +159,7 @@ export function UserMenu(props: { profile: () => MeProfile }) {
           email={props.profile().email}
           size="sm"
         />
-        <span class="min-w-0 flex-1 truncate">
+        <span class={props.inBar ? 'sr-only' : 'min-w-0 flex-1 truncate'}>
           {props.profile().display_name || props.profile().email}
         </span>
       </button>
@@ -162,7 +167,10 @@ export function UserMenu(props: { profile: () => MeProfile }) {
       <Show when={open()}>
         <div
           role="menu"
-          class="absolute bottom-full left-0 z-50 mb-2 w-56 rounded-orb-md border border-orb-line bg-orb-surface-2 p-orb-1 text-orb-md text-orb-text shadow-orb-2"
+          class={[
+            'absolute z-50 w-56 rounded-orb-md border border-orb-line bg-orb-surface-2 p-orb-1 text-orb-md text-orb-text shadow-orb-2',
+            props.inBar ? 'top-full right-0 mt-2' : 'bottom-full left-0 mb-2',
+          ]}
         >
           <a
             role="menuitem"

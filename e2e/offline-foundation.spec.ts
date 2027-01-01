@@ -94,7 +94,8 @@ async function expectNoTransportLeakage(page: Page): Promise<void> {
 
 /** The member's face in the nav: the avatar button's title. */
 // Scoped to the nav: the same title sits on card assignee faces.
-const avatarOf = (page: Page) => page.getByRole('navigation').first().getByTitle(ROLES.member.name);
+const avatarOf = (page: Page) =>
+  page.locator('[data-you-menu]').and(page.getByTitle(ROLES.member.name));
 const signInLink = (page: Page) => page.getByRole('link', { name: 'Sign in', exact: true });
 const roadmapLink = (page: Page) =>
   page.locator(`[data-boards] a[href="/w/${WORKSPACE_ALPHA}/b/${BOARDS.roadmap}"]`).first();
@@ -298,13 +299,13 @@ test('offline sign-out with queued edits asks before losing them', async ({ brow
   // dialog must say so, and accepting it signs the device out anyway.
   // Owner's avatar, scoped to the nav like avatarOf: the board's own
   // presence faces carry the same title.
-  await page.getByRole('navigation').first().getByTitle(ROLES.owner.name).click();
+  await page.locator('[data-you-menu]').and(page.getByTitle(ROLES.owner.name)).click();
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
   await expect(page.getByText('1 change not sent yet will be lost.')).toBeVisible();
   await sayYes(page, 'Sign out');
 
   await expect(signInLink(page)).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole('navigation').first().getByTitle(ROLES.owner.name)).toBeHidden();
+  await expect(page.locator('[data-you-menu]').and(page.getByTitle(ROLES.owner.name))).toBeHidden();
   // Reconnect: the pending sign-out ends the server session, the
   // queued edit is gone with it (purged, ADR-0022) — no replay under a
   // future session.
